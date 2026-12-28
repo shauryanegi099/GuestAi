@@ -1,0 +1,43 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .steps {
+    display: flex;
+    margin-right: -12px;
+  }
+  .step {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--press);
+    height: var(--press);
+    color: var(--ink);
+    /* Holding it goes on counting and does not select or open anything. */
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .step::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 8px;
+    background: rgb(var(--shade) / 0);
+    transition: background-color 0.2s;
+  }
+  @media (hover: hover) {
+    .step:hover::before {
+      background: rgb(var(--shade) / 0.075);
+      transition-duration: 0.06s;
+    }
+  }
+  .step:active::before {
+    background: rgb(var(--shade) / 0.14);
+    transition-duration: 0s;
+  }
+  .step[aria-disabled] {
+    color: var(--soft);
+    opacity: 0.55;
+  }
+}

@@ -1,0 +1,142 @@
+.pane {
+  display: flex;
+  flex-direction: column;
+  max-height: min(60svh, 560px);
+  padding: 12px 8px 14px 18px;
+  border-radius: 24px;
+  background: var(--light);
+  box-shadow: var(--float);
+  animation: grow 0.32s var(--settle);
+  transform-origin: 50% 100%;
+  --quiet: rgb(var(--shade) / 0.065);
+  --quiet-hover: rgb(var(--shade) / 0.125);
+  --quiet-press: rgb(var(--shade) / 0.19);
+  --bare-hover: rgb(var(--shade) / 0.075);
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+.head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+}
+.asked {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 2px 0;
+}
+.foot {
+  flex: none;
+  align-items: center;
+  margin-top: 12px;
+  padding-right: 10px;
+}
+.how {
+  margin-left: auto;
+  color: var(--soft);
+}
+.coming {
+  margin-top: 6px;
+  white-space: pre-line;
+}
+
+.done li {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+}
+.steps li {
+  display: flex;
+  gap: 12px;
+  padding: 5px 0;
+}
+.more {
+  margin-top: 2px;
+  color: var(--soft);
+  white-space: pre-line;
+}
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choice {
+  height: auto;
+  max-width: 100%;
+  padding-block: 7px;
+  white-space: normal;
+}
+.rows {
+  margin: 0 -10px;
+}
+.row {
+  display: flex;
+  /* What does not fit beside it stands below it. */
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  justify-content: space-between;
+  gap: 2px 16px;
+  width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  text-align: left;
+}
+button.row:active {
+  background: rgb(var(--shade) / 0.13);
+}
+.examples {
+  margin-top: -8px;
+}
+.examples button {
+  min-height: 30px;
+  padding: 5px 0;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--shade) / 0.3);
+  text-underline-offset: 4px;
+}
+@media (hover: hover) {
+  button.row:hover {
+    background: rgb(var(--shade) / 0.065);
+  }
+  .examples button:hover {
+    text-decoration-color: currentColor;
+  }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .row,
+  .examples button {
+    min-height: 44px;
+  }
+  .row {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 720px) {
+  .foot > [data-go] {
+    flex: 1;
+    min-height: 48px;
+    border-radius: 24px;
+  }
+}

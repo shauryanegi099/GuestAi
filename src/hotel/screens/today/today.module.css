@@ -1,0 +1,606 @@
+/* docs/LOOK.md. The columns are the same in the light and below it, so that a guest keeps their place when the light goes to them. */
+.today {
+  --cols: 78px 52px minmax(0, 1fr) clamp(300px, 50vw - 420px, 1200px) 78px 84px;
+  --band: 140px;
+  position: relative;
+  /* The hotel lies under the words, and it still takes every press that hits no word. */
+  isolation: isolate;
+  display: grid;
+  grid-template: 'lead lead' 1fr 'tabs tabs' auto 'now now' auto 'list others' auto / minmax(0, 1fr) var(--ai);
+  column-gap: var(--gap);
+  min-height: calc(100svh - var(--head));
+  padding: 0 var(--edge) 16px;
+}
+.hotel {
+  z-index: -1;
+  top: -40px;
+  right: calc(var(--edge) * -1);
+  left: 24%;
+  height: 560px;
+}
+
+.lead {
+  grid-area: lead;
+  justify-self: start;
+  padding: 34px 0 40px;
+}
+.when {
+  margin-top: 18px;
+  color: var(--soft);
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 12px 36px;
+  margin-top: 28px;
+}
+.count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+}
+.count svg {
+  transition: transform 0.5s var(--settle);
+}
+.count b {
+  display: block;
+  font-weight: 250;
+  font-size: 28px;
+  line-height: 26px;
+  letter-spacing: -0.03em;
+}
+.count em {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--soft);
+  transition: color 0.2s;
+}
+.slim {
+  display: none;
+}
+.tabs {
+  grid-area: tabs;
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  max-width: calc(100% + 24px);
+  margin: 0 0 10px -12px;
+}
+
+/* ---- the light */
+.now {
+  --pool: 0 calc(var(--edge) * -1 - 50px) 0 -24px;
+  grid-area: now;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: var(--band);
+  padding: 14px 0;
+}
+.what {
+  min-width: 0;
+  animation: come 0.32s 0.12s var(--settle) both;
+}
+.offer {
+  min-width: 0;
+  animation: come 0.32s 0.12s var(--settle) both;
+}
+/* Beside the list it stands where an answer grows. See useUnder. */
+@media (min-width: 1001px) {
+  .offer > * {
+    transition: opacity 0.2s;
+  }
+  .offer[data-under] > * {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s, visibility 0s 0.2s;
+  }
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.guest {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: baseline;
+  row-gap: 1px;
+  border-radius: 12px;
+}
+.guest:focus-visible {
+  outline-offset: 10px;
+  border-radius: 14px;
+}
+.name {
+  min-width: 0;
+  padding-right: 16px;
+  overflow-wrap: anywhere;
+}
+.guest .tube {
+  align-self: center;
+  top: 2px;
+}
+.guest .more {
+  grid-column: 3;
+  color: var(--soft);
+}
+.guest .hours {
+  grid-column: 4;
+}
+.guest .why {
+  grid-column: 3 / -1;
+  font-weight: 500;
+}
+.guest .ready {
+  font-weight: 600;
+  color: var(--ink);
+}
+.guest .key {
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--soft);
+}
+.words,
+.says {
+  display: block;
+  max-width: 780px;
+  margin-right: 16px;
+}
+.quote {
+  margin-top: 6px;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.says {
+  margin-top: 12px;
+}
+.says li + li {
+  margin-top: 4px;
+}
+.acts {
+  margin-top: 10px;
+}
+.error {
+  margin-bottom: 10px;
+}
+/* Only where the list of them has no room above the box. */
+.then {
+  display: none;
+  align-self: center;
+  margin-left: 6px;
+}
+
+/* ---- everybody else, on the ground */
+.list {
+  grid-area: list;
+  padding-top: 12px;
+}
+.row {
+  position: relative;
+  border-radius: 8px;
+}
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 1px -14px;
+  border-radius: 8px;
+  background: var(--light);
+  opacity: 0;
+  filter: blur(3px);
+  transition: opacity 0.35s;
+}
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  min-height: var(--row);
+}
+.line:focus-visible {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.at {
+  color: var(--soft);
+  white-space: nowrap;
+}
+.guest .at {
+  color: inherit;
+}
+.urgent {
+  font-weight: 500;
+  color: var(--ink);
+}
+.night {
+  grid-column: 1 / 3;
+}
+.room {
+  font-weight: 500;
+}
+.who {
+  min-width: 0;
+  padding-right: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who b {
+  margin-right: 6px;
+}
+.row .more,
+.text {
+  font-size: 13px;
+  color: var(--soft);
+}
+.text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ready,
+.open,
+.wide {
+  padding-left: 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ready {
+  color: var(--soft);
+}
+.wide {
+  grid-column: 5 / -1;
+}
+/* The button takes the place of the last two columns while somebody is at this line. */
+.act {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 0;
+  min-width: 146px;
+  margin-top: -14px;
+  opacity: 0;
+  --quiet: rgb(var(--shade) / 0.08);
+  --quiet-hover: rgb(var(--shade) / 0.14);
+}
+.always .act,
+.row:focus-within .act {
+  opacity: 1;
+}
+.always .wide,
+.row:focus-within .act ~ *,
+.row:focus-within:has(.act) :is(.ready, .open, .wide) {
+  visibility: hidden;
+}
+.gone {
+  color: var(--soft);
+}
+.gone .wide {
+  color: var(--ink);
+}
+.empty {
+  padding: 7px 0;
+  color: var(--soft);
+}
+.all {
+  margin: 4px 0 0 -14px;
+}
+.sort {
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 4px -14px;
+}
+.sort [aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .count:hover svg {
+    transform: translateY(-3px);
+  }
+  .count:hover em {
+    color: var(--ink);
+  }
+  .guest:hover .name,
+  .words:is(button):hover :global(.name) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+  }
+  .row:hover::before {
+    opacity: 0.62;
+  }
+  .row:hover .act {
+    opacity: 1;
+  }
+  .row:hover:has(.act) :is(.ready, .open, .wide) {
+    visibility: hidden;
+  }
+}
+.row:focus-within::before {
+  opacity: 0.62;
+}
+.row:active::before {
+  opacity: 0.95;
+  transition-duration: 0.05s;
+}
+
+/* ---- what else waits */
+.others {
+  grid-area: others;
+  min-height: 150px;
+  padding: 12px 0 110px;
+}
+.also {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.also button {
+  margin-right: -14px;
+  color: var(--soft);
+}
+.others ul {
+  margin: 0 -12px;
+}
+.other {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  font-weight: 500;
+}
+/* The last line has to stay above the box, also on a low window. */
+@media (max-height: 940px) and (min-width: 1001px) {
+  .few li:nth-child(n + 3) {
+    display: none;
+  }
+}
+.other:active {
+  background: rgb(var(--shade) / 0.12);
+}
+@media (hover: hover) {
+  .other:hover {
+    background: rgb(255 255 255 / 0.44);
+  }
+}
+
+@media (max-width: 1380px), (max-height: 850px) {
+  .today {
+    --cols: 74px 46px minmax(0, 1fr) 236px 78px 82px;
+    --band: 134px;
+    padding-bottom: 14px;
+  }
+  .lead {
+    padding: 24px 0 26px;
+  }
+  .when {
+    margin-top: 14px;
+  }
+  .counts {
+    margin-top: 20px;
+    gap: 8px 30px;
+  }
+  .tabs {
+    margin-bottom: 6px;
+  }
+  .list {
+    padding-top: 10px;
+  }
+  .hotel {
+    height: 500px;
+  }
+}
+/* On a low window the list has to begin above the bottom edge. */
+@media (max-height: 800px) and (min-width: 1001px) {
+  .lead h1 br {
+    display: none;
+  }
+  /* The headline is one long line here. The hotel begins where it ends. */
+  .hotel {
+    left: 34%;
+  }
+}
+@media (max-height: 760px) and (min-width: 1001px) {
+  .then {
+    display: block;
+  }
+}
+@media (max-width: 1140px) {
+  .today {
+    --cols: 70px 44px minmax(0, 1fr) 160px 80px 90px;
+  }
+  .hotel {
+    left: 31%;
+  }
+  .row .more {
+    display: none;
+  }
+}
+@media (max-width: 1140px) and (max-height: 800px) and (min-width: 1001px) {
+  .fills .hotel {
+    left: 43%;
+  }
+}
+@media (max-width: 1000px) {
+  .today {
+    --cols: 70px 44px minmax(0, 1fr) 26vw 80px 90px;
+    grid-template: 'lead' auto 'now' auto 'others' auto 'tabs' auto 'list' auto / minmax(0, 1fr);
+    padding-bottom: 130px;
+  }
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 14px;
+    padding: 18px 0;
+  }
+  .others {
+    min-height: 0;
+    padding: 18px 0 14px;
+  }
+  .acts {
+    margin-top: 14px;
+  }
+}
+@media (max-width: 720px) {
+  .today {
+    --cols: 66px 40px minmax(0, 1fr) auto;
+    padding: 0 var(--edge) calc(var(--dock-high) + 24px);
+  }
+  .today {
+    grid-template: 'lead' auto 'hotel' 186px 'now' auto 'others' auto 'tabs' auto 'list' 1fr / minmax(0, 1fr);
+  }
+  /* Its lit front, right above the light that falls from it. */
+  .hotel {
+    position: relative;
+    grid-area: hotel;
+    inset: auto;
+    height: auto;
+    margin: 0 calc(var(--edge) * -1);
+  }
+  .lead {
+    justify-self: stretch;
+    padding: 6px 0 0;
+  }
+  .lead h1 br {
+    display: none;
+  }
+  .when {
+    margin-top: 8px;
+  }
+  .when span {
+    display: none;
+  }
+  .counts {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 0;
+    margin-top: 12px;
+  }
+  .count {
+    flex-wrap: wrap;
+    gap: 0 6px;
+    max-width: 78px;
+    min-height: 44px;
+  }
+  .count svg {
+    width: 30px;
+    height: 29px;
+  }
+  .count > span {
+    display: contents;
+  }
+  .count b {
+    font-size: 22px;
+  }
+  .count em {
+    width: 100%;
+  }
+  .long {
+    display: none;
+  }
+  .slim {
+    display: inline;
+  }
+  .now {
+    --pool: 0 -70px;
+  }
+  .guest {
+    row-gap: 2px;
+  }
+  .guest .at {
+    order: 1;
+    color: var(--soft);
+  }
+  .guest .room {
+    order: 2;
+  }
+  .guest .open:not(.key) {
+    order: 3;
+    grid-column: 4;
+    padding: 0;
+    color: var(--soft);
+  }
+  .guest .name {
+    order: 4;
+    grid-column: 1 / -1;
+    margin-top: 2px;
+  }
+  .guest .more {
+    order: 5;
+    grid-column: 1 / -1;
+  }
+  .guest .why {
+    order: 6;
+    grid-column: 1 / -1;
+  }
+  .guest .tube {
+    order: 7;
+    grid-column: 1 / -1;
+    margin-top: 12px;
+  }
+  .guest .hours {
+    order: 8;
+    grid-column: 1 / -1;
+  }
+  .guest .ready,
+  .guest .key {
+    display: none;
+  }
+  .tabs {
+    max-width: none;
+    margin: 0 calc(var(--edge) * -1) 4px;
+    padding: 0 8px;
+  }
+  .list {
+    padding-top: 0;
+  }
+  .line {
+    grid-template-columns: 72px 40px minmax(0, 1fr) 102px;
+    grid-template-rows: 24px 18px;
+    align-content: center;
+    row-gap: 1px;
+    height: 60px;
+  }
+  .row::before {
+    inset: 2px -10px;
+  }
+  .line .open,
+  .line .wide {
+    grid-column: 4;
+    grid-row: 1;
+    padding: 0;
+    text-align: right;
+  }
+  .line .tube,
+  .line .text {
+    grid-column: 1 / 4;
+    grid-row: 2;
+    margin-right: 12px;
+  }
+  .line .ready {
+    grid-column: 4;
+    grid-row: 2;
+    padding: 0;
+    text-align: right;
+  }
+  .act {
+    display: none;
+  }
+  .always .act {
+    display: inline-flex;
+    height: 44px;
+    margin-top: -22px;
+  }
+  .night {
+    grid-column: 1 / 3;
+  }
+  .other {
+    min-height: 44px;
+    padding: 12px;
+  }
+}

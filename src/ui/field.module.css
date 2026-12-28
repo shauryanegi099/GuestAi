@@ -1,0 +1,164 @@
+@layer base, simple, parts;
+
+@layer simple {
+  .field {
+    min-width: 0;
+  }
+  .label {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-bottom: 6px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: 10px;
+    background: var(--field, rgb(255 255 255 / 0.42));
+    cursor: text;
+  }
+  .input,
+  .area,
+  .copy {
+    min-width: 0;
+    padding: calc((var(--press) - 20px) / 2) 12px;
+  }
+  .input {
+    flex: 1;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+  .input:focus-visible,
+  .area:focus-visible {
+    outline: none;
+  }
+  /* It cannot be changed now. Safari would make it paler still. */
+  .input:disabled,
+  .area:disabled {
+    color: var(--soft);
+    -webkit-text-fill-color: currentcolor;
+    opacity: 1;
+    cursor: default;
+  }
+  .input::placeholder,
+  .area::placeholder {
+    color: var(--soft);
+    opacity: 1;
+  }
+  /* What a browser filled in keeps our colours. Its own blue would be a room that is being prepared. */
+  .input:autofill,
+  .area:autofill {
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: var(--ink);
+  }
+  .ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--field-line, rgb(var(--shade) / 0.2));
+    pointer-events: none;
+  }
+  .input:focus ~ .ring,
+  .area:focus ~ .ring {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+
+  .start,
+  .end {
+    flex: none;
+    color: var(--soft);
+    white-space: nowrap;
+  }
+  .start {
+    padding-left: 12px;
+  }
+  .start + .input {
+    padding-left: 6px;
+  }
+  .end {
+    padding-right: 12px;
+  }
+  .show {
+    position: relative;
+    z-index: 1;
+    min-height: 28px;
+    margin-right: -6px;
+    padding: 0 8px;
+    border-radius: 8px;
+    color: var(--ink);
+  }
+  .show:disabled {
+    color: var(--soft);
+    cursor: default;
+  }
+  .show:focus-visible {
+    outline-offset: 0;
+  }
+  /* As high as the whole field, so that a finger finds it. */
+  .show::after {
+    content: '';
+    position: absolute;
+    inset: calc((28px - var(--press)) / 2) -6px calc((28px - var(--press)) / 2) -4px;
+  }
+
+  .grow {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+  }
+  .copy,
+  .area {
+    grid-area: 1 / 1;
+    min-height: calc(var(--least) * 20px + var(--press) - 20px);
+    max-height: calc(var(--most) * 20px + var(--press) - 20px);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+  .copy {
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .area {
+    width: 100%;
+    resize: none;
+    overscroll-behavior: contain;
+  }
+  /* An iPhone keeps 3 px more for itself inside a textarea, so its lines are shorter. */
+  @supports (-webkit-touch-callout: none) {
+    .copy {
+      padding-inline: 15px;
+    }
+  }
+
+  .below {
+    padding-top: 6px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 18px;
+    text-wrap: pretty;
+  }
+  .says {
+    color: var(--ink);
+  }
+  .error {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  @media (hover: hover) {
+    .show:hover {
+      background: rgb(var(--shade) / 0.08);
+    }
+  }
+  @media (max-width: 720px), (pointer: coarse) {
+    .copy {
+      font-size: 16px;
+    }
+  }
+}

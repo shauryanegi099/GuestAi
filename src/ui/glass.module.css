@@ -1,0 +1,213 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .glass {
+    flex: none;
+    overflow: visible;
+    --line: 3px;
+  }
+  .small {
+    --line: 5.4px;
+  }
+  .large {
+    --line: 1.9px;
+  }
+
+  /* The glass: clear, a little lighter than what is behind it, with a crisp edge */
+  .walls {
+    fill: rgb(255 255 255 / 0.34);
+  }
+  .lid {
+    fill: rgb(255 255 255 / 0.3);
+  }
+  .shadow {
+    fill: none;
+    stroke: rgb(var(--shade) / 0.26);
+    stroke-width: calc(var(--line) * 1.5);
+    transform: translate(0.5px, 1.1px);
+  }
+  .rim {
+    fill: none;
+    stroke: #fff;
+    stroke-linejoin: round;
+    stroke-width: var(--line);
+  }
+  .rim path:first-child {
+    stroke-width: calc(var(--line) * 0.6);
+    opacity: 0.8;
+  }
+  .body,
+  .rim,
+  .frame,
+  .missing {
+    transition: opacity 0.7s var(--glide);
+  }
+
+  /* What is in it. All three are always there and move together; the one that counts is seen.
+     It comes in the first half of the way and the other one goes in the second, so that nothing ever shines through. */
+  .fill {
+    transform: translateY(calc((var(--now) - var(--own)) * 1px));
+    opacity: 0;
+    transition:
+      transform 0.7s var(--glide),
+      opacity 0.35s linear 0.35s;
+  }
+  .occupied .is-occupied,
+  .service .is-service,
+  .available .is-available {
+    opacity: 1;
+    transition:
+      transform 0.7s var(--glide),
+      opacity 0.35s linear;
+  }
+  .is-occupied {
+    --top: #f4ad50;
+    --side: #ee9d29;
+    --right: #d3860c;
+  }
+  .is-service {
+    --top: #7497ee;
+    --side: #5a84e2;
+    --right: #4269c6;
+  }
+  .is-available {
+    --top: #55b98a;
+    --side: #3da673;
+    --right: #2b8f5f;
+  }
+  .calm .is-occupied {
+    --top: #f7d6a3;
+    --side: #f1c88a;
+    --right: #dfb06a;
+  }
+  .calm .is-service {
+    --top: #bccdf5;
+    --side: #aabff0;
+    --right: #8fa8df;
+  }
+  .calm .is-available {
+    --top: #b4dec8;
+    --side: #a0d2b8;
+    --right: #88c0a3;
+  }
+  .side {
+    fill: var(--side);
+  }
+  .top {
+    fill: var(--top);
+  }
+  .right {
+    fill: var(--right);
+  }
+  .edge {
+    fill: var(--side);
+    opacity: 0.36;
+  }
+  .window {
+    fill: #fce5b4;
+  }
+  .drops {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.78);
+    stroke-linecap: round;
+    stroke-width: 2.8px;
+  }
+
+  /* A closed room has no glass: an empty frame */
+  .frame {
+    fill: none;
+    stroke: #4a3a43;
+    stroke-linejoin: round;
+    stroke-width: calc(var(--line) * 0.95);
+    opacity: 0;
+  }
+  .calm .frame {
+    stroke: #948990;
+  }
+  .plate {
+    fill: var(--closed);
+  }
+  .calm .plate {
+    fill: var(--closed-calm);
+  }
+  .missing {
+    fill: none;
+    stroke: rgb(var(--shade) / 0.55);
+    stroke-width: calc(var(--line) * 0.9);
+    stroke-dasharray: calc(var(--line) * 3) calc(var(--line) * 2.4);
+    opacity: 0;
+  }
+  .closed .frame,
+  .none .missing {
+    opacity: 1;
+  }
+  .closed .body,
+  .closed .rim,
+  .none .body,
+  .none .rim {
+    opacity: 0;
+  }
+
+  .number {
+    fill: var(--ink);
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+    transition:
+      transform 0.7s var(--glide),
+      fill 0.7s var(--glide);
+  }
+  .closed .number {
+    fill: var(--light);
+  }
+
+  /* Twelve pixels wide: only the glass, its level and its colour */
+  .ground {
+    fill: var(--field, rgb(255 255 255 / 0.55));
+  }
+  .colour {
+    fill: var(--colour, transparent);
+    transform: translateY(calc(var(--now) * 1px));
+    transition:
+      transform 0.7s var(--glide),
+      fill 0.7s var(--glide);
+  }
+  .occupied {
+    --colour: var(--occupied);
+  }
+  .service {
+    --colour: var(--preparing);
+  }
+  .available {
+    --colour: var(--available);
+  }
+  .occupied.calm {
+    --colour: var(--occupied-calm);
+  }
+  .service.calm {
+    --colour: var(--preparing-calm);
+  }
+  .available.calm {
+    --colour: var(--available-calm);
+  }
+  .empty {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 1.4px;
+    transition: stroke 0.7s var(--glide);
+  }
+  .closed .empty {
+    stroke: var(--closed);
+  }
+  .closed.calm .empty {
+    stroke: var(--closed-calm);
+  }
+  .none .empty {
+    stroke: rgb(var(--shade) / 0.5);
+    stroke-dasharray: 2.4 2;
+  }
+  .closed .ground,
+  .none .ground {
+    fill: transparent;
+  }
+}

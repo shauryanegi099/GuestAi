@@ -1,0 +1,61 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .tabs {
+    display: flex;
+    gap: 4px;
+    max-width: calc(100% + 24px);
+    margin: 0 -12px;
+    white-space: nowrap;
+  }
+  .tabs button {
+    flex: none;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 16px;
+    color: var(--soft);
+    transition:
+      color 0.2s,
+      background-color 0.2s;
+  }
+  .tabs button:active {
+    background: rgb(var(--shade) / 0.1);
+  }
+  .tabs button[aria-selected='true'] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .tabs span {
+    display: inline-grid;
+  }
+  .tabs span::after {
+    content: attr(data-text);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .tabs button:hover:not(:active) {
+      color: var(--ink);
+      background: var(--bare-hover, rgb(255 255 255 / 0.4));
+    }
+  }
+  @media (max-width: 720px) {
+    /* More words than fit: they are pushed sideways, from one edge of the screen to the other. */
+    .tabs {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: calc(100% + 2 * var(--edge));
+      margin: 0 calc(var(--edge) * -1);
+      padding: 0 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .tabs button {
+      height: 44px;
+      border-radius: 22px;
+    }
+  }
+}

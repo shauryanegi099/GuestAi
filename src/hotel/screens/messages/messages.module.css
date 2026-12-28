@@ -1,0 +1,459 @@
+/* Two lines hold everything: the names at the left edge of the page, and the words of the conversation. */
+.page.page {
+  --row: 62px;
+  /* From the edge of the window to the light */
+  --list: calc(var(--edge) + 344px);
+  /* From the edge of the light to the words */
+  --in: 44px;
+}
+/* The light of the room falls through the bottom edge of the picture, so that has to stay open. */
+.page[data-lit] > header > a::after {
+  background: linear-gradient(90deg, var(--ground) 12%, rgb(227 222 225 / 0) 42%);
+}
+/* The list fades out itself, and the light goes down to the edge of the window. */
+.page.page::after {
+  display: none;
+}
+.sub {
+  color: var(--soft);
+  line-height: var(--press);
+  padding-left: 2px;
+  margin-right: 10px;
+}
+.slim {
+  display: none;
+}
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / var(--list) minmax(0, 1fr);
+}
+.nobody {
+  grid-column: 1 / -1;
+  padding: 0 var(--edge);
+}
+
+/* ---- who has written */
+.list {
+  /* It reaches a little under the light of the conversation, so that the light of a row runs into it. */
+  margin: -14px -36px 0 0;
+  padding: 14px 0 90px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -webkit-mask: linear-gradient(#000 calc(100% - 90px), transparent calc(100% - 20px));
+  mask: linear-gradient(#000 calc(100% - 90px), transparent calc(100% - 20px));
+}
+.list[data-down] {
+  -webkit-mask: linear-gradient(transparent, #000 26px calc(100% - 90px), transparent calc(100% - 20px));
+  mask: linear-gradient(transparent, #000 26px calc(100% - 90px), transparent calc(100% - 20px));
+}
+.rows {
+  position: relative;
+}
+.light {
+  position: absolute;
+  inset: 0 -30px auto calc(var(--edge) - 18px);
+  height: var(--row);
+  border-radius: 16px 0 0 16px;
+  background: var(--light);
+  filter: blur(3px);
+  opacity: 0;
+  transform: translateY(calc(var(--row) * var(--at)));
+  transition:
+    transform 0.5s var(--settle),
+    opacity 0.6s var(--glide);
+}
+.on {
+  opacity: 1;
+}
+.person {
+  display: grid;
+  grid-template: 20px 20px / minmax(0, 1fr) auto;
+  gap: 0 14px;
+  align-content: center;
+  height: 100%;
+  margin: 0 64px 0 var(--edge);
+}
+.person:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+  margin-left: calc(var(--edge) - 10px);
+  padding-left: 10px;
+  margin-right: 54px;
+  padding-right: 10px;
+}
+.person > b {
+  font-weight: 400;
+}
+.waits > b {
+  font-weight: 500;
+}
+.now > b {
+  font-weight: 600;
+}
+.at,
+.via,
+.last {
+  color: var(--soft);
+  font-size: 13px;
+}
+.at,
+.via {
+  text-align: right;
+  white-space: nowrap;
+}
+.last b {
+  color: var(--ink);
+}
+.done {
+  height: 100%;
+  margin: 0 64px 0 var(--edge);
+  padding-top: 32px;
+  color: var(--soft);
+}
+@media (hover: hover) {
+  .person:hover > b {
+    text-decoration: underline;
+    text-decoration-color: rgb(var(--shade) / 0.35);
+    text-underline-offset: 3px;
+  }
+}
+
+/* ---- the conversation */
+.talk {
+  --wide: 660px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--edge) calc(var(--dock-high) + var(--line-more, 0px) + 14px) var(--in);
+}
+/* Mostly as high as this, so that the buttons stay where they are from guest to guest and the answer stands near the question. A long conversation takes what there is. */
+.inner {
+  display: flex;
+  flex-direction: column;
+  min-height: min(100%, 532px);
+  max-height: 100%;
+}
+/* The light comes from above and reaches the edges of the window. */
+.talk > [data-pool] {
+  inset: -20px 0 0;
+}
+.talk > [data-pool]::before {
+  display: none;
+}
+.talk > [data-pool]::after {
+  filter: none;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 36px), linear-gradient(transparent, #000 40px);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #000 36px), linear-gradient(transparent, #000 40px);
+  mask-composite: intersect;
+}
+.talk > .near,
+.talk > .back {
+  display: none;
+}
+.words {
+  flex: 1 1 auto;
+  min-height: 104px;
+  display: flex;
+  flex-direction: column;
+  animation: come 0.2s;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+.who {
+  flex: none;
+  padding-top: 14px;
+  max-width: var(--wide);
+}
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.name h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.who p {
+  margin-top: 4px;
+  text-wrap: pretty;
+}
+.said {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: calc(var(--wide) + 20px);
+  margin-top: 8px;
+  padding: 16px 20px 24px 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--shade) / 0.24) transparent;
+  -webkit-mask: linear-gradient(transparent, #000 16px calc(100% - 24px), transparent);
+  mask: linear-gradient(transparent, #000 16px calc(100% - 24px), transparent);
+}
+.said ul {
+  display: grid;
+  gap: 18px;
+}
+.said li p + p {
+  margin-top: 4px;
+}
+.text {
+  white-space: pre-wrap;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* What the hotel wrote stands further in. */
+.ours {
+  padding-left: 34px;
+}
+.said .earlier {
+  margin: 0 0 12px -14px;
+}
+/* The buttons stand always at the same place, above the box. */
+.foot {
+  flex: none;
+  max-width: var(--wide);
+}
+.missing {
+  padding: 14px var(--edge) 0 var(--in);
+}
+
+/* ---- something is open beside it */
+@media (min-width: 1181px) {
+  :global([data-open]) .talk {
+    padding-right: calc(var(--panel) + 34px);
+  }
+}
+@media (max-width: 1380px) {
+  .page.page {
+    --list: calc(var(--edge) + 300px);
+    --in: 36px;
+  }
+}
+@media (min-width: 721px) and (max-width: 1180px) {
+  .page.page {
+    --list: calc(var(--edge) + min(260px, 28vw));
+    --in: 30px;
+  }
+  /* There it lies over the conversation. Some parts of a field show themselves again, so each one is hidden. */
+  :global([data-open]) .talk,
+  :global([data-open]) .talk * {
+    visibility: hidden;
+    transition: visibility 0s 0.32s;
+  }
+  :global([data-open]) .long {
+    display: none;
+  }
+  :global([data-open]) .slim {
+    display: inline;
+  }
+}
+@media (max-width: 1100px) {
+  .long {
+    display: none;
+  }
+  .slim {
+    display: inline;
+  }
+}
+/* A low window: the conversation scrolls as a whole. */
+@media (max-height: 700px) and (min-width: 721px) {
+  .inner {
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--shade) / 0.24) transparent;
+    /* So that the line around a field is not cut off. */
+    margin: 0 -8px;
+    padding: 0 8px 4px;
+  }
+  .words {
+    flex: none;
+    min-height: 0;
+  }
+  .said {
+    overflow: visible;
+    -webkit-mask: none;
+    mask: none;
+  }
+}
+
+/* A phone on its side: the page is higher than the screen. */
+@media (max-height: 480px) and (min-width: 721px) {
+  .page.page {
+    height: 700px;
+  }
+}
+
+/* ---- a phone: first the list, then one conversation */
+@media (max-width: 720px) {
+  .page.page {
+    --row: 72px;
+    height: auto;
+    min-height: calc(100svh - var(--head));
+    padding-bottom: calc(var(--dock-high) + 24px);
+  }
+  .long {
+    display: inline;
+  }
+  .slim {
+    display: none;
+  }
+  .sub {
+    line-height: 20px;
+    margin: 0;
+  }
+  .body {
+    display: block;
+  }
+  .page:not([data-one]) .talk,
+  .page[data-one] .list {
+    display: none;
+  }
+  .list,
+  .list[data-down] {
+    margin: 0;
+    padding: 6px 0 0;
+    overflow: visible;
+    -webkit-mask: none;
+    mask: none;
+  }
+  .light {
+    display: none;
+  }
+  .person,
+  .done {
+    margin: 0 var(--edge);
+  }
+  .now > b {
+    font-weight: 500;
+  }
+  .done {
+    padding-top: 38px;
+  }
+
+  /* One conversation: the room on top, its light below, and the words in it. */
+  .page.page[data-one] {
+    padding-bottom: 0;
+    /* What the page says to a screen reader stands below it and is 1 px high. */
+    margin-bottom: -1px;
+  }
+  .page[data-one] > header {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .talk {
+    --room: 148px;
+    min-height: calc(100svh - var(--head));
+    padding: var(--room) var(--edge) 0;
+  }
+  .inner {
+    min-height: calc(100svh - var(--head) - var(--room));
+    max-height: none;
+  }
+  .talk > [data-pool] {
+    inset: calc(var(--room) - 40px) 0 0;
+  }
+  .talk > [data-pool]::after {
+    -webkit-mask: linear-gradient(transparent, #000 54px);
+    mask: linear-gradient(transparent, #000 54px);
+  }
+  .talk > .near {
+    display: block;
+    inset: calc(var(--head) * -1) 0 auto;
+    height: calc(var(--head) + var(--room));
+  }
+  .talk > .back {
+    display: inline-flex;
+    position: absolute;
+    top: 0;
+    left: var(--edge);
+    gap: 4px;
+    padding: 0 16px 0 8px;
+    background: rgb(255 255 255 / 0.8);
+  }
+  .words {
+    flex: none;
+    display: block;
+  }
+  .who {
+    padding-top: 0;
+  }
+  .said {
+    overflow: visible;
+    margin-top: 0;
+    padding-right: 0;
+    -webkit-mask: none;
+    mask: none;
+  }
+  .foot {
+    flex: 1;
+    display: flex;
+    max-width: none;
+  }
+  .foot > [data-write] {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The buttons are at the bottom, under the thumb, the dark one over the whole width. */
+  .foot > [data-write] > :last-child {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: wrap-reverse;
+    margin: auto calc(var(--edge) * -1) 0;
+    padding: 18px var(--edge) calc(var(--dock-high) + var(--line-more, 0px) + 8px);
+    background: linear-gradient(rgb(251 246 243 / 0), var(--light) 18px);
+    transition: bottom 0s 0.5s;
+  }
+  .talk[data-talk=''] .foot > [data-write] > :last-child {
+    background: linear-gradient(rgb(227 222 225 / 0), var(--ground) 18px);
+  }
+  /* While somebody writes, the keyboard is where the box was. */
+  .foot > [data-write]:has(textarea:focus) > :last-child {
+    bottom: calc(var(--lift, 0px) - var(--dock-high) - var(--line-more, 0px));
+    transition: none;
+  }
+  .foot > [data-write] > :last-child > [data-go] {
+    flex: 1 0 100%;
+    order: -1;
+    min-height: 48px;
+    padding: 8px 18px;
+    border-radius: 24px;
+    text-align: center;
+    white-space: normal;
+  }
+  .foot > [data-write] > :last-child > button:not([data-go]) {
+    flex: 1 1 auto;
+  }
+  .missing {
+    padding-top: 20px;
+  }
+}
+@media (max-width: 720px) and (max-height: 770px) {
+  .talk {
+    --room: 92px;
+  }
+  .talk > .near {
+    height: calc(var(--head) + 104px);
+  }
+  .said {
+    padding: 8px 0 16px;
+  }
+  /* A short dark button shares its line with the next one. */
+  .foot > [data-write] > :last-child > [data-go] {
+    flex: 1 1 auto;
+  }
+}

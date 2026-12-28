@@ -1,0 +1,40 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .voice {
+    display: flex;
+    gap: 12px;
+  }
+  .voice > svg {
+    margin-top: 2px;
+  }
+  .words {
+    min-width: 0;
+  }
+  .words:not(:global(.say)) {
+    padding-top: 2px;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  /* The buttons stand below the words, not below the mark. */
+  .under {
+    margin-left: 34px;
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 0;
+    color: var(--soft);
+  }
+  @media (max-width: 720px) {
+    .under {
+      margin-left: 0;
+    }
+  }
+}

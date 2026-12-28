@@ -1,0 +1,25 @@
+@layer base, simple, parts;
+
+@layer simple {
+  .icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .mark {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: currentColor;
+  }
+  .door {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+  }
+}

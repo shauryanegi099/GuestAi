@@ -1,0 +1,285 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  /* The same places on every work page. docs/LOOK.md, "All others: the work is the page". */
+  .work {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: calc(100svh - var(--head));
+    min-height: 400px;
+    container-type: inline-size;
+  }
+
+  /* ---- the headline, and the buttons under it */
+  .top {
+    position: relative;
+    flex: none;
+    height: 126px;
+    padding: 12px var(--edge) 0;
+  }
+  .title {
+    position: relative;
+    z-index: 1;
+    width: fit-content;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .controls {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    gap: 6px;
+    margin: 12px 0 0 -2px;
+    --press: 32px;
+  }
+  .controls button,
+  .controls a {
+    padding: 0 14px;
+  }
+  /* A round one with only a sign */
+  .controls button[aria-label] {
+    padding: 0;
+  }
+
+  /* The lit front of the hotel at this moment, under the words of the head. It fades into the page, so it has no edge. */
+  .strip {
+    position: absolute;
+    z-index: 0;
+    right: 0;
+    top: 0;
+    width: 46%;
+    height: 122px;
+  }
+  .strip:focus-visible {
+    outline-offset: -4px;
+  }
+  .hotel {
+    inset: 0;
+  }
+  .strip::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, var(--ground), rgb(227 222 225 / 0) 16%),
+      linear-gradient(rgb(227 222 225 / 0) calc(100% - 24px), var(--ground) calc(100% - 2px));
+    pointer-events: none;
+  }
+  .moment {
+    position: absolute;
+    z-index: 1;
+    right: var(--edge);
+    bottom: 2px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--soft);
+  }
+
+  /* ---- the work */
+  .scrolls {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--shade) / 0.24) transparent;
+  }
+  .head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: 0 var(--edge);
+    background: var(--ground);
+  }
+  .head::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 14px;
+    background: linear-gradient(var(--ground), rgb(227 222 225 / 0));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .scrolls[data-down] .head::after {
+    opacity: 1;
+  }
+  .body {
+    /* The last line can stand above the words at the bottom */
+    padding: 0 var(--edge) calc(max(var(--covered, 64px), var(--dock-high)) + 30px);
+  }
+  /* Below, the work fades out over the whole width, as high as the words are. */
+  .work::after {
+    content: '';
+    position: absolute;
+    z-index: 5;
+    inset: auto 0 0;
+    height: calc(var(--covered, 64px) + 34px);
+    background: linear-gradient(rgb(227 222 225 / 0), var(--ground) 40px);
+    pointer-events: none;
+  }
+
+  /* ---- what the page says */
+  .says {
+    position: absolute;
+    z-index: 6;
+    left: 0;
+    right: calc(var(--dock) + var(--edge) + 28px);
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    min-height: 98px;
+    padding: 44px 0 16px var(--edge);
+    pointer-events: none;
+  }
+  .says > * {
+    margin: 0;
+    pointer-events: auto;
+    animation: appear 0.2s;
+  }
+  .says :global(.say) {
+    max-width: 590px;
+  }
+  /* The words take what the buttons leave them, and only a narrow window puts the buttons below. */
+  .says > :first-child {
+    flex: 1 1 380px;
+    max-width: max-content;
+  }
+
+  /* ---- a laptop: 1280 wide, or a low window */
+  @media (max-width: 1380px), (max-height: 850px) {
+    .top {
+      height: 114px;
+      padding-top: 8px;
+    }
+    .strip {
+      height: 112px;
+    }
+  }
+  @media (max-width: 1140px) {
+    .strip {
+      width: 43%;
+    }
+  }
+  /* What lies under something that is open is gone as soon as it has arrived. */
+  @media (min-width: 721px) {
+    [data-open] .scrolls {
+      -webkit-mask: linear-gradient(90deg, #000 calc(100% - 48px), transparent) 0 0 / calc(100% - var(--panel) + 12px) 100% no-repeat;
+      mask: linear-gradient(90deg, #000 calc(100% - 48px), transparent) 0 0 / calc(100% - var(--panel) + 12px) 100% no-repeat;
+      animation: under 0.32s step-end;
+    }
+    /* The hotel shows the room of what is open now. */
+    [data-open] .strip {
+      visibility: hidden;
+      opacity: 0;
+      transition:
+        opacity 0.2s,
+        visibility 0s 0.2s;
+    }
+    [data-open] .says {
+      right: calc(var(--panel) + 8px);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes under {
+    from {
+      -webkit-mask-size: calc(100% + 48px) 100%;
+      mask-size: calc(100% + 48px) 100%;
+    }
+  }
+  /* A low window belongs to the work */
+  @media (max-height: 759px) {
+    .strip {
+      display: none;
+    }
+  }
+
+  @media (max-width: 720px), (pointer: coarse) {
+    .controls {
+      --press: 44px;
+    }
+  }
+  /* ---- a phone: the whole window scrolls. A page that scrolls its parts itself stays as high as the screen. */
+  @media (max-width: 720px) {
+    .work {
+      height: auto;
+      min-height: calc(100svh - var(--head));
+      padding-bottom: calc(var(--dock-high) + 24px);
+    }
+    .own {
+      height: calc(100svh - var(--head) - var(--dock-high));
+      min-height: 400px;
+      padding-bottom: 0;
+    }
+    .top {
+      height: auto;
+      padding: 4px var(--edge) 10px;
+    }
+    .title {
+      white-space: normal;
+    }
+    .controls {
+      flex-wrap: wrap;
+      width: auto;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .controls button,
+    .controls a {
+      padding: 0 12px;
+    }
+    .strip,
+    .work::after {
+      display: none;
+    }
+    .scrolls {
+      flex: none;
+      overflow: visible;
+    }
+    .head {
+      top: var(--head);
+    }
+    .body {
+      padding-bottom: 0;
+    }
+    .says {
+      position: relative;
+      right: 0;
+      flex: none;
+      min-height: 0;
+      padding: 8px var(--edge) 16px;
+      gap: 10px 14px;
+    }
+    .says :global(.say) {
+      max-width: none;
+      font-size: 16px;
+      line-height: 21px;
+      font-weight: 400;
+      letter-spacing: -0.006em;
+    }
+    /* The mark stands in the box below. */
+    .says > div > svg:first-child {
+      display: none;
+    }
+    /* Fewer than this would be five lines beside a long button. */
+    .says > :first-child {
+      flex-basis: 190px;
+    }
+    /* While a sentence changes, what stands beside it must not move. */
+    .fixed {
+      height: 80px;
+      align-items: flex-start;
+      overflow: hidden;
+    }
+  }
+}

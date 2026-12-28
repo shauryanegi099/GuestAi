@@ -1,0 +1,38 @@
+@layer base, simple, parts;
+
+@layer simple {
+  .fold {
+    --for: 0.32s;
+    display: grid;
+    grid-template: 0fr / minmax(0, 1fr);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows var(--for) var(--settle),
+      opacity var(--for) var(--settle),
+      visibility var(--for);
+  }
+  .quick {
+    --for: 0.2s;
+  }
+  .fold > div {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .fold:not(.open) {
+    pointer-events: none;
+  }
+  /* Visible at once, so that the cursor can move in within the same moment. */
+  .open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows var(--for) var(--settle),
+      opacity var(--for) var(--settle);
+  }
+  .still > div {
+    overflow: visible;
+  }
+}

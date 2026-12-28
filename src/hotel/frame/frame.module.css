@@ -1,0 +1,80 @@
+/* Behind everything the hotel (0), then the page (2), the head (6), what is open (4, on a phone 7), and the box (8). What floats begins at 40. */
+.frame {
+  position: relative;
+  z-index: 1;
+  min-height: 100svh;
+  /* What is open, and what stands at the bottom right */
+  --panel: clamp(460px, 47.5vw, 684px);
+  --panel-left: 44px;
+  --dock: var(--ai);
+  /* From the bottom of the window to the top of the line above the box, while that is one line. --line-more: how much higher it is now. */
+  --dock-high: 100px;
+}
+.frame[data-kind='work'] {
+  --panel: clamp(460px, 40vw, 600px);
+}
+.frame[data-open] {
+  --dock: calc(var(--panel) - var(--panel-left) - var(--edge));
+}
+
+.main {
+  position: relative;
+  z-index: 2;
+  outline: none;
+  transition: opacity 0.24s 0.06s;
+}
+/* The hotel is the page: the view travels into the room, and the words make way. */
+.frame[data-open][data-kind='hotel'] .main {
+  position: absolute;
+  inset: var(--head) 0 auto;
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(var(--was, 0));
+  transition:
+    opacity 0.16s,
+    visibility 0s 0.16s;
+}
+
+.skip {
+  position: absolute;
+  z-index: 70;
+  left: var(--edge);
+  top: 12px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--light);
+}
+.skip:not(:focus) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+@media (max-width: 1140px) {
+  .frame {
+    --panel-left: 32px;
+  }
+}
+@media (max-width: 720px) {
+  .frame,
+  .frame[data-kind='work'],
+  .frame[data-open] {
+    --panel: 100%;
+    --panel-left: var(--edge);
+    --dock: 100%;
+    --dock-high: calc(96px + var(--safe-bottom));
+  }
+  .frame[data-open] .main {
+    position: absolute;
+    inset: var(--head) 0 auto;
+    height: 0;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(var(--was, 0));
+    transition:
+      opacity 0.16s,
+      visibility 0s 0.16s;
+  }
+}

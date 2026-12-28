@@ -1,0 +1,714 @@
+/* docs/LOOK.md, "Today and Rooms: the hotel is the page". The words stand where they stand on Today, so that only the hotel moves between the two. */
+.rooms {
+  position: relative;
+  /* The hotel lies under the words, and it still takes every press that hits no word. */
+  isolation: isolate;
+  height: calc(100svh - var(--head));
+  min-height: 500px;
+  padding: 0 var(--edge);
+}
+.empty {
+  padding: 12px var(--edge);
+}
+
+/* ---- the hotel */
+.place {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.hotel {
+  left: 21%;
+  right: 64px;
+  top: 8px;
+  bottom: 92px;
+}
+[data-floor] .hotel,
+[data-kind='all'] .hotel {
+  left: calc(var(--edge) + 330px);
+  right: calc(var(--edge) + 56px);
+  top: 64px;
+  bottom: 104px;
+}
+[data-kind='list'] .hotel {
+  left: calc(var(--edge) - 20px);
+  right: auto;
+  width: 340px;
+  top: 440px;
+  bottom: 110px;
+}
+.holds,
+.holds .hotel {
+  cursor: grabbing !important;
+}
+.names {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.4s 0.5s;
+}
+.names span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.none {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+/* ---- the words, in the places of Today */
+.lead {
+  position: relative;
+  width: fit-content;
+  max-width: 460px;
+  padding: 34px 0 0;
+  pointer-events: none;
+}
+.lead > * {
+  width: fit-content;
+  pointer-events: auto;
+}
+.under {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-top: 14px;
+  color: var(--soft);
+}
+.under button {
+  color: var(--ink);
+  font-weight: 500;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 12px 36px;
+  margin-top: 22px;
+}
+.count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  text-align: left;
+}
+.count svg {
+  transition:
+    transform 0.5s var(--settle),
+    opacity 0.3s;
+}
+.count b {
+  display: block;
+  font-weight: 250;
+  font-size: 28px;
+  line-height: 26px;
+  letter-spacing: -0.03em;
+}
+.count em {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--soft);
+  transition: color 0.2s;
+}
+.count span {
+  transition: opacity 0.3s;
+}
+.count[aria-pressed='true'] em {
+  color: var(--ink);
+  font-weight: 500;
+}
+.pale svg,
+.pale span {
+  opacity: 0.36;
+}
+.slim {
+  display: none;
+}
+@media (hover: hover) {
+  .count:hover svg {
+    transform: translateY(-3px);
+  }
+  .count:hover em {
+    color: var(--ink);
+  }
+  .pale:hover svg,
+  .pale:hover span {
+    opacity: 0.8;
+  }
+}
+/* What Guest AI has prepared stands under the numbers. */
+.card {
+  width: 300px;
+  margin-top: 34px;
+  animation: come 0.32s 0.1s var(--settle) both;
+}
+.cardSays > div {
+  font-size: 17px;
+  line-height: 24px;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ---- how it is shown, and the floors, one on the other as in the building */
+.views {
+  position: absolute;
+  right: var(--edge);
+  top: 18px;
+}
+.floors {
+  position: absolute;
+  right: var(--edge);
+  top: 46%;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--rows), var(--press));
+  gap: 6px;
+  transform: translateY(-50%);
+}
+.floors button {
+  width: var(--press);
+  height: var(--press);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.42);
+  font-weight: 500;
+  text-align: center;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    transform 0.2s var(--settle);
+}
+.floors button:active {
+  transform: scale(0.94);
+}
+.floors [aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--light);
+}
+@media (hover: hover) {
+  .floors button:not([aria-pressed='true']):hover {
+    background: rgb(255 255 255 / 0.8);
+  }
+}
+
+/* ---- the list */
+.panel {
+  position: absolute;
+  inset: 62px 0 98px calc(var(--edge) + 380px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--shade) / 0.24) transparent;
+  padding: 0 calc(var(--edge) + 56px) 40px 12px;
+  -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 40px), transparent);
+  mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 40px), transparent);
+}
+.sight {
+  inset: auto;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.rows {
+  --row: 36px;
+  padding-top: 10px;
+}
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 0 -12px;
+  border-radius: 12px;
+  background: var(--light);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px 50px minmax(0, 1fr) 176px 66px;
+  align-items: center;
+  height: 100%;
+  border-radius: 10px;
+}
+.what {
+  overflow: hidden;
+  padding-right: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.price {
+  text-align: right;
+}
+.floorName {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 6px;
+}
+@media (hover: hover) {
+  .row:hover::before {
+    opacity: 0.62;
+  }
+}
+
+/* ---- the nights */
+.foot {
+  position: absolute;
+  left: var(--edge);
+  right: calc(var(--edge) + var(--dock) + var(--gap));
+  bottom: 14px;
+  container-type: inline-size;
+}
+.nights {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--many), minmax(0, 1fr));
+  height: 72px;
+  margin: 0 -6px;
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: opacity 0.2s;
+}
+.away {
+  opacity: 0;
+  pointer-events: none;
+}
+.night {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.night em {
+  position: absolute;
+  left: 6px;
+  top: 0;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.night i {
+  width: 7px;
+  height: 28px;
+  border-radius: 3.5px;
+  background: linear-gradient(to top, var(--occupied-calm) calc(var(--sold) * 100%), rgb(255 255 255 / 0.5) 0);
+  transition: background-color 0.2s;
+}
+.night b {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--soft);
+}
+.weekend b {
+  color: var(--ink);
+}
+.gone i,
+.gone b {
+  opacity: 0.55;
+}
+.today b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.chosen i {
+  background: linear-gradient(to top, var(--occupied) calc(var(--sold) * 100%), rgb(var(--shade) / 0.12) 0);
+  opacity: 1;
+}
+.chosen b {
+  color: var(--ink);
+  font-weight: 600;
+  opacity: 1;
+}
+/* The light lies on one night and glides to the next one. It is exactly as wide as a night. */
+.lens {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(100% / var(--many));
+  height: 54px;
+  transform: translateX(calc(var(--at) * 100%));
+  transition: transform 0.16s var(--settle);
+}
+.lens::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: max(22px, 100% + 4px);
+  transform: translateX(-50%);
+  border-radius: 12px;
+  background: var(--light);
+  box-shadow: 0 6px 16px rgb(var(--shade) / 0.16);
+}
+/* Too narrow for every number */
+@container (max-width: 700px) {
+  .night:not(.chosen) b:not([data-round]) {
+    visibility: hidden;
+  }
+}
+@container (max-width: 480px) {
+  .night i {
+    width: 5px;
+  }
+  .lens::before {
+    width: 26px;
+  }
+}
+
+/* ---- what the page says takes the place of the nights */
+.voice {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  max-width: 640px;
+  animation: come 0.24s var(--settle) both;
+}
+.hand {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  top: 0;
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  max-width: 290px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--light);
+  box-shadow: var(--held);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.hand b {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.not {
+  color: var(--soft);
+}
+
+/* ---- without 3D */
+.flat {
+  position: absolute;
+  inset: 62px calc(var(--edge) + 56px) 104px calc(var(--edge) + 360px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.flat section {
+  margin-bottom: 22px;
+}
+.flat ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.flat li button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 0;
+  border-radius: 12px;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+@media (hover: hover) {
+  .flat li button:hover {
+    background: var(--light);
+  }
+}
+
+@media (max-width: 1380px), (max-height: 850px) {
+  .hotel {
+    left: calc(var(--edge) + 300px);
+    right: 52px;
+  }
+  .lead {
+    padding-top: 24px;
+    max-width: 420px;
+  }
+  .under {
+    margin-top: 10px;
+  }
+  .counts {
+    margin-top: 16px;
+    gap: 8px 30px;
+  }
+  .card {
+    width: 280px;
+    margin-top: 22px;
+  }
+  .views {
+    top: 14px;
+  }
+  [data-kind='list'] .hotel {
+    top: 366px;
+    bottom: 100px;
+    width: 310px;
+  }
+  .panel {
+    inset: 56px 0 92px calc(var(--edge) + 340px);
+  }
+  .line {
+    grid-template-columns: 38px 50px minmax(0, 1fr) 136px 62px;
+  }
+  .foot {
+    bottom: 10px;
+  }
+}
+@media (max-height: 760px) and (min-width: 721px) {
+  /* One line of the title less, or what is prepared would lie on the nights. */
+  .lead {
+    max-width: none;
+  }
+  .card {
+    margin-top: 16px;
+  }
+  /* The title is one long line here, and the list begins under it. */
+  .panel {
+    top: 92px;
+  }
+}
+@media (max-height: 760px) and (min-width: 1001px) {
+  .fills:not([data-kind='list'], [data-kind='all'], [data-floor]) .hotel {
+    top: 26px;
+    left: calc(var(--edge) + 428px);
+  }
+}
+@media (max-width: 1140px) and (min-width: 721px) {
+  .line {
+    grid-template-columns: 34px 44px minmax(0, 1fr) 98px 56px;
+  }
+}
+/* A tablet held upright: the hotel gets the middle of the page to itself. */
+@media (max-width: 1000px) and (min-width: 721px) {
+  .hotel,
+  [data-floor] .hotel,
+  [data-kind='all'] .hotel {
+    left: 12px;
+    right: 64px;
+    top: 270px;
+    bottom: 110px;
+  }
+  .counts {
+    grid-template-columns: repeat(4, max-content);
+  }
+  .lead {
+    max-width: none;
+  }
+  .card {
+    display: none;
+  }
+  [data-kind='list'] .hotel {
+    display: none;
+  }
+  .panel,
+  .flat {
+    inset: 260px 0 98px calc(var(--edge) - 12px);
+  }
+}
+
+@media (max-width: 720px) {
+  .rooms {
+    display: flex;
+    flex-direction: column;
+    min-height: 460px;
+    height: calc(100svh - var(--head));
+    padding-bottom: calc(var(--dock-high) + 2px);
+  }
+  .lead {
+    max-width: none;
+    width: auto;
+    padding: 4px 0 0;
+  }
+  .lead > .counts {
+    width: 100%;
+  }
+  .lead h1 {
+    font-size: var(--answer);
+    line-height: var(--answer-line);
+  }
+  .under {
+    min-height: 24px;
+    margin-top: 2px;
+  }
+  .counts {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 0;
+    margin-top: 8px;
+  }
+  .count {
+    flex-wrap: wrap;
+    gap: 0 6px;
+    max-width: 78px;
+    min-height: 44px;
+  }
+  .count svg {
+    width: 26px;
+    height: 25px;
+  }
+  .count > span {
+    display: contents;
+  }
+  .count b {
+    font-size: 22px;
+  }
+  .count em {
+    width: 100%;
+  }
+  .pale b,
+  .pale em {
+    opacity: 0.36;
+  }
+  .long {
+    display: none;
+  }
+  .slim {
+    display: inline;
+  }
+  .card {
+    display: none;
+  }
+  .views {
+    position: static;
+    margin: 6px 0 0;
+  }
+  .floors {
+    position: static;
+    display: flex;
+    gap: 8px;
+    margin: 4px calc(var(--edge) * -1) 0;
+    padding: 0 var(--edge);
+    overflow: auto hidden;
+    scrollbar-width: none;
+    transform: none;
+  }
+  .floors button {
+    flex: none;
+    width: 44px;
+    height: 36px;
+    border-radius: 18px;
+  }
+  .place {
+    position: relative;
+    z-index: 0;
+    order: 1;
+    flex: 1;
+    min-height: 0;
+    margin: 0 calc(var(--edge) * -1);
+    inset: auto;
+  }
+  .hotel,
+  [data-floor] .hotel,
+  [data-kind='all'] .hotel {
+    inset: 6px 0 4px;
+  }
+  .names {
+    display: none;
+  }
+  .foot {
+    position: relative;
+    order: 2;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: 72px;
+    /* A last change that needs two lines stands higher above the box. */
+    transform: translateY(calc(var(--line-more, 0px) * -1));
+    transition: transform 0.32s var(--settle);
+  }
+  /* A list is longer than the screen, so the page scrolls. */
+  .rooms[data-kind='list'] {
+    height: auto;
+    min-height: calc(100svh - var(--head));
+  }
+  [data-kind='list'] .place {
+    display: none;
+  }
+  [data-kind='list'] .foot {
+    transform: none;
+  }
+  .panel:not(.sight) {
+    position: static;
+    order: 3;
+    overflow: visible;
+    padding: 0;
+    -webkit-mask: none;
+    mask: none;
+  }
+  .rows {
+    --row: 62px;
+  }
+  .line {
+    grid-template-columns: 38px 48px minmax(0, 1fr) auto;
+  }
+  .line > span:nth-of-type(2) {
+    display: none;
+  }
+  .what {
+    max-height: 57px;
+    padding-right: 10px;
+    white-space: normal;
+    line-height: 19px;
+  }
+  .what > span {
+    display: block;
+  }
+  /* Who comes next is the less important part. It keeps to one line. */
+  .what > span + span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .flat {
+    position: static;
+    order: 1;
+    flex: 1;
+  }
+  .voice {
+    max-width: none;
+    right: 0;
+  }
+  .rooms[data-spoken] .foot {
+    height: auto;
+    min-height: 72px;
+  }
+  .rooms[data-spoken] .voice {
+    position: relative;
+  }
+  .rooms[data-spoken] .nights {
+    position: absolute;
+  }
+}

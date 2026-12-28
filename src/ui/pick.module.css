@@ -1,0 +1,125 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .input {
+    padding-right: 4px;
+    cursor: pointer;
+  }
+  .input:focus {
+    cursor: text;
+  }
+  .closed {
+    overflow: hidden;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .closed + span {
+    pointer-events: none;
+  }
+  .none {
+    color: var(--soft);
+  }
+  .toggle {
+    display: grid;
+    place-items: center;
+    width: var(--press);
+    height: var(--press);
+    margin-right: -12px;
+  }
+
+  /* ---- The list */
+  .float {
+    display: flex;
+    /* Its words stand exactly below those of the field. */
+    width: max(var(--trigger-width) + 16px, 208px);
+    max-width: calc(100vw - 24px);
+  }
+  .list {
+    /* Every line knows where it stands in here. */
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    /* In a sheet the lines reach from edge to edge, and their words stand below its title. */
+    margin-inline: calc(var(--side, 0px) * -1);
+    padding: 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .float .list,
+  .beside .list {
+    max-height: 336px;
+  }
+  .list:focus-visible {
+    outline: none;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: var(--press);
+    padding: 8px 14px;
+    border-radius: 16px;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+  }
+  .row[data-marked] {
+    background: rgb(var(--shade) / 0.075);
+  }
+  .row:active {
+    background: rgb(var(--shade) / 0.14);
+  }
+  .row[aria-selected='true'] {
+    font-weight: 600;
+  }
+  .text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .second {
+    display: block;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 18px;
+  }
+  .group {
+    padding: 12px 14px 4px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .nothing {
+    padding: 14px 20px;
+    color: var(--soft);
+  }
+
+  /* ---- Where a finger opens it: with a field to find */
+  .beside {
+    --side: 14px;
+    /* As wide as the field, and at most as wide as what floats can be. */
+    width: clamp(280px, var(--trigger-width) - 28px, 392px);
+    margin: -6px;
+  }
+  .find {
+    position: relative;
+    flex: none;
+    margin-bottom: 8px;
+  }
+  .find input {
+    padding-left: 8px;
+  }
+  /* The list goes under it softly. */
+  .find::after {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    top: 100%;
+    left: calc(var(--side) * -1);
+    right: calc(var(--side) * -1);
+    height: 16px;
+    background: linear-gradient(var(--light) 50%, rgb(251 246 243 / 0));
+    pointer-events: none;
+  }
+}

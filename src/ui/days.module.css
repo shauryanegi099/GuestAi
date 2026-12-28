@@ -1,0 +1,80 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .field {
+    min-width: 0;
+    scroll-margin: 12px 0;
+  }
+  .ends {
+    display: grid;
+    gap: 12px;
+  }
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .name {
+    margin-bottom: 6px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  /* The day they came. It cannot be changed any more, so it is no field. */
+  .stands {
+    padding: calc((var(--press) - 20px) / 2) 0;
+  }
+  /* The end that the next press in the calendar chooses */
+  .next {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .toggle {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 28px;
+    margin-right: -8px;
+    border-radius: 8px;
+    color: var(--ink);
+  }
+  .toggle svg {
+    width: 18px;
+    height: 18px;
+  }
+  .toggle:focus-visible {
+    outline-offset: 0;
+  }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    inset: calc((28px - var(--press)) / 2) -4px;
+  }
+  /* Always one line high, whatever stands in it, so that nothing below ever moves. */
+  .says {
+    min-height: 28px;
+    padding-top: 8px;
+  }
+  .hint,
+  .wrong {
+    padding-top: 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .hint {
+    color: var(--soft);
+  }
+  .wrong {
+    font-weight: 500;
+  }
+  .calendar {
+    /* As wide as its fields */
+    --fit: initial;
+    padding: 16px 0 8px;
+  }
+  @media (hover: hover) {
+    .toggle:hover {
+      background: rgb(var(--shade) / 0.08);
+    }
+  }
+}

@@ -1,0 +1,316 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .days {
+    /* How high the band is, how high the whole day with what stands below the number, and how dark the band is. In em, because some people enlarge only the text. */
+    --h: 2.4em;
+    --row: var(--h);
+    --band: rgb(var(--shade) / 0.1);
+    /* A container has no width of its own. Where nothing around it gives it one, in a popover, it takes what it needs. */
+    --needs: 20em;
+    position: relative;
+    width: min(var(--needs), var(--fit));
+    max-width: 720px;
+    container-type: inline-size;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .turn {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: -8px;
+    display: flex;
+  }
+  .months {
+    display: grid;
+    gap: 20px 36px;
+  }
+  .away {
+    visibility: hidden;
+  }
+  .two {
+    --needs: 40em;
+  }
+  .far {
+    --needs: 48em;
+  }
+  /* One month below the other: the first day somebody can choose is at the top, not below three weeks that are over. */
+  .two .idle,
+  .far .idle {
+    display: none;
+  }
+  @container (min-width: 34.6em) {
+    .two .months {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .two .idle {
+      display: table-row;
+    }
+  }
+  /* Long prices need wider days. */
+  @container (min-width: 46.6em) {
+    .far .months {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .far .idle {
+      display: table-row;
+    }
+  }
+  .month {
+    min-width: 0;
+  }
+  .name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: var(--press);
+    margin-left: -10px;
+    padding: 0 8px 0 10px;
+    border-radius: calc(var(--press) / 2);
+    font-weight: 600;
+    transition: background-color 0.2s;
+  }
+  .name svg {
+    width: 16px;
+    height: 16px;
+    color: var(--soft);
+  }
+  .name:active {
+    background: rgb(var(--shade) / 0.12);
+  }
+
+  .month table {
+    width: 100%;
+    table-layout: fixed;
+    border-spacing: 0 4px;
+  }
+  .month th {
+    height: 24px;
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .month td {
+    position: relative;
+    height: var(--row);
+  }
+  .day {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template: var(--h) / minmax(0, 1fr);
+    align-content: start;
+    justify-items: center;
+    width: 100%;
+    height: var(--row);
+  }
+  .number {
+    line-height: var(--h);
+  }
+  /* The round ground of one day */
+  .day::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: calc(50% - var(--h) / 2);
+    width: var(--h);
+    height: var(--h);
+    border-radius: calc(var(--h) / 2);
+    transition: background-color 0.2s;
+  }
+  .day:focus-visible {
+    outline: none;
+  }
+  .day:focus-visible::before {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .day:active::before {
+    background: rgb(var(--shade) / 0.16);
+  }
+  .over::before {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  .today .number {
+    font-weight: 600;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 3px;
+  }
+  .quiet .number,
+  .full .number {
+    color: var(--soft);
+  }
+  .full .number {
+    text-decoration: line-through 1.5px;
+  }
+  .outside > * {
+    color: rgb(var(--shade) / 0.46);
+  }
+  .chosen::before,
+  .day.chosen:active::before {
+    background: var(--ink);
+  }
+  .chosen .number {
+    color: var(--light);
+    text-decoration-line: none;
+  }
+
+  /* Below the number: a price, or who has the room */
+  .tall {
+    --h: 2.1334em;
+    --row: 3.3334em;
+  }
+  .text {
+    max-width: 100%;
+    margin-top: 1px;
+    height: 1.2308em;
+    padding: 0 1px;
+    overflow: hidden;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Half a price would be a wrong price. One that is too long for its day slips into a second line, which nobody sees. */
+  .whole {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    padding: 0;
+  }
+  .whole::before {
+    content: '';
+    height: 100%;
+  }
+  .run {
+    justify-self: start;
+    width: calc(var(--run) * 100%);
+    max-width: none;
+    padding: 0 4px;
+  }
+  .taken::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1.5px;
+    background: rgb(var(--shade) / 0.4);
+  }
+  /* From here on it is the next guest. */
+  .another::after {
+    left: 6px;
+  }
+  .another .run {
+    padding-left: 10px;
+  }
+
+  /* The span: one soft band with round ends */
+  .inside::before,
+  .was::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--h);
+  }
+  .inside::before {
+    background: var(--band);
+  }
+  .first::before,
+  .wasFirst::after {
+    left: calc(50% - var(--h) / 2);
+    border-radius: calc(var(--h) / 2) 0 0 calc(var(--h) / 2);
+  }
+  .last::before,
+  .wasLast::after {
+    right: calc(50% - var(--h) / 2);
+    border-radius: 0 calc(var(--h) / 2) calc(var(--h) / 2) 0;
+  }
+  /* Where a week ends it does not end, but runs on. */
+  .after::before {
+    right: -14px;
+    background: linear-gradient(90deg, var(--band) calc(100% - 14px), transparent);
+  }
+  .before::before {
+    left: -14px;
+    background: linear-gradient(270deg, var(--band) calc(100% - 14px), transparent);
+  }
+  .before.after::before {
+    background: linear-gradient(90deg, transparent, var(--band) 14px calc(100% - 14px), transparent);
+  }
+  /* How it was before */
+  .was::after {
+    border: 1.5px solid rgb(var(--shade) / 0.34);
+    border-width: 1.5px 0;
+    pointer-events: none;
+  }
+  .wasFirst::after {
+    border-left-width: 1.5px;
+  }
+  .wasLast::after {
+    border-right-width: 1.5px;
+  }
+
+  /* The months of a year */
+  .pick {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    animation: pick 0.2s;
+  }
+  @keyframes pick {
+    from {
+      opacity: 0;
+    }
+  }
+  .twelve {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .twelve button {
+    height: 48px;
+    border-radius: 24px;
+    text-align: center;
+    transition: background-color 0.2s;
+  }
+  .twelve button[aria-current] {
+    font-weight: 600;
+  }
+  .twelve button:active {
+    background: rgb(var(--shade) / 0.16);
+  }
+  .twelve button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  @media (hover: hover) {
+    .name:hover:not(:active),
+    .twelve button:hover:not(:active, :disabled),
+    .day:hover:not(.chosen, .outside, .over, :active)::before {
+      background: var(--bare-hover, rgb(255 255 255 / 0.5));
+    }
+  }
+  @media (max-width: 720px), (pointer: coarse) {
+    .days {
+      --h: 2.9334em;
+    }
+    .tall {
+      --h: 2.4em;
+      --row: 3.7334em;
+    }
+    .text {
+      margin-top: 2px;
+    }
+  }
+}

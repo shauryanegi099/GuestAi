@@ -1,0 +1,230 @@
+.form {
+  position: relative;
+}
+.box {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 6px 0 16px;
+  border-radius: 24px;
+  background: var(--box);
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.2);
+  cursor: text;
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+.box:focus-within,
+.hears {
+  background: var(--light);
+  box-shadow:
+    inset 0 0 0 1.5px var(--ink),
+    0 0 44px 8px rgb(255 255 255 / 0.7);
+}
+.mark {
+  margin-bottom: 13px;
+  pointer-events: none;
+}
+/* The same words stand invisibly behind the field and give it their height. */
+.grow {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  max-height: 104px;
+  padding: 14px 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.grow::after {
+  content: attr(data-text);
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.grow::after,
+.grow textarea {
+  grid-area: 1 / 1;
+  line-height: 20px;
+}
+.grow textarea {
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.grow textarea:focus-visible {
+  outline: none;
+}
+.grow textarea::placeholder {
+  color: var(--soft);
+  opacity: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* One place at the end of the box: the microphone while it is empty, the arrow as soon as there is something to send. */
+.ends {
+  display: grid;
+  flex: none;
+  margin-bottom: 6px;
+}
+.send {
+  position: relative;
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.8);
+  transition:
+    background-color 0.2s,
+    opacity 0.16s,
+    visibility 0.16s,
+    transform 0.25s var(--settle);
+}
+/* A finger needs 44 pixels. */
+.send::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.has .send:not(.speak),
+.box:not(.has) .speak {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+.has .send,
+.listens {
+  background: rgb(var(--shade) / 0.08);
+}
+.send:active {
+  background: rgb(var(--shade) / 0.2);
+}
+.speak {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* While it listens a ring goes out from the button, and the light in the door breathes. */
+.listens::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1.5px var(--ink);
+  animation: ring 1.6s ease-out infinite;
+}
+.hears .mark > path:last-child {
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes ring {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.3;
+  }
+}
+
+/* What Enter does, directly above. It lies over the last-change line, which is not needed while somebody types. */
+.above {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 calc(100% + 8px);
+  max-height: min(50svh, 420px);
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  background: var(--light);
+  box-shadow: var(--float);
+  animation: grow 0.24s var(--settle);
+  transform-origin: 50% 100%;
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.hint {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  cursor: pointer;
+}
+.hint[aria-selected='true'] {
+  background: rgb(var(--shade) / 0.075);
+}
+.what {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.sub {
+  flex: none;
+  max-width: 50%;
+  font-size: 13px;
+  color: var(--soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hint:active {
+  background: rgb(var(--shade) / 0.13);
+}
+/* A sentence instead of lines: before the first use of the microphone, and when it does not work */
+.told {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px;
+  text-wrap: pretty;
+  --quiet: rgb(var(--shade) / 0.065);
+  --quiet-hover: rgb(var(--shade) / 0.125);
+  --quiet-press: rgb(var(--shade) / 0.19);
+}
+@media (hover: hover) {
+  .box:hover:not(:focus-within):not(.hears) {
+    box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.36);
+  }
+  .send:hover {
+    background: rgb(var(--shade) / 0.15);
+  }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .hint {
+    min-height: 44px;
+    padding: 12px;
+  }
+  .ends {
+    margin-bottom: 4px;
+  }
+  .send {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 720px) {
+  .above {
+    left: -56px;
+  }
+}

@@ -1,0 +1,27 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  .copy {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+  }
+  .text,
+  .code {
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--light);
+    overflow-wrap: anywhere;
+    -webkit-user-select: all;
+    user-select: all;
+  }
+  .text {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .code {
+    font-size: 20px;
+    line-height: 27px;
+    letter-spacing: 0.04em;
+  }
+}

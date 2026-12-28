@@ -1,0 +1,525 @@
+/* What was done: words on the left, and on the right the hotel they are about, as in Settings. */
+.done {
+  --column: clamp(470px, 52cqw, 780px);
+  isolation: isolate;
+}
+.hotel {
+  position: absolute;
+  z-index: -1;
+  left: calc(var(--edge) + var(--column) + 24px);
+  right: 24px;
+  top: 24px;
+  bottom: 92px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* The head lies over the hotel, and only its words take a press. */
+@media (min-width: 901px) {
+  .done > header {
+    width: fit-content;
+  }
+}
+/* No room beside the hotel for all the buttons, so it stands under them. */
+@media (min-width: 901px) and (max-width: 1279px) {
+  .hotel {
+    top: 128px;
+  }
+}
+.filters {
+  display: flex;
+  gap: 6px;
+  margin-left: 12px;
+}
+/* A long name gives way, and nothing reaches into the hotel. */
+@media (min-width: 1280px) {
+  .filters > :first-child span {
+    max-width: calc(var(--column) - 584px);
+  }
+}
+/* Beside the others there is only room for the sign. The words are there for whoever does not see it. */
+.reset {
+  position: relative;
+  width: var(--press);
+  padding: 0;
+  overflow: hidden;
+}
+.reset svg {
+  width: 14px;
+  height: 14px;
+}
+.reset span {
+  position: absolute;
+  opacity: 0;
+}
+.day svg {
+  width: 14px;
+  height: 14px;
+  margin: 1px -4px 0 -2px;
+  color: var(--soft);
+}
+.day.on {
+  background: var(--light);
+  font-weight: 600;
+}
+
+.box {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: calc(var(--edge) + var(--column) + 14px);
+  padding: 0 14px calc(max(var(--covered, 64px), 64px) + 34px) var(--edge);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--shade) / 0.24) transparent;
+}
+.list {
+  position: relative;
+  container-type: inline-size;
+}
+
+/* ---- a day */
+.part + .part {
+  margin-top: 26px;
+}
+.head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin: 0 -14px;
+  padding: 10px 14px 12px;
+  background: linear-gradient(var(--ground) calc(100% - 10px), rgb(227 222 225 / 0));
+}
+.size,
+.small {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--soft);
+}
+
+/* ---- a line: when, what, who, and Undo */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr) minmax(0, 23%) 62px;
+  column-gap: 14px;
+  align-items: start;
+  padding: 7px 0;
+}
+.line::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -12px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.44);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.list {
+  isolation: isolate;
+}
+.line:focus-within::before {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .line:hover::before {
+    opacity: 1;
+  }
+}
+.time,
+.who,
+.end {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--soft);
+}
+.time {
+  white-space: nowrap;
+}
+.what {
+  min-width: 0;
+}
+.says {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* The whole line leads to it, only its buttons do something else. */
+.opens::after {
+  content: '';
+  position: absolute;
+  inset: 0 -12px;
+  border-radius: 14px;
+}
+.opens:focus-visible {
+  outline: none;
+}
+.opens:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.busy {
+  opacity: 0.6;
+}
+.line button:not(.opens),
+.ask {
+  position: relative;
+  z-index: 1;
+}
+.why {
+  margin-top: 1px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.all {
+  height: 24px;
+  margin: 0 0 0 -14px;
+}
+.who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mark {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin: 0 5px 0 0;
+  vertical-align: -2px;
+}
+.why .mark {
+  display: none;
+}
+/* However high the button is, its words stand on the line. */
+.end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 20px;
+}
+.end button {
+  gap: 4px;
+  height: 24px;
+  margin: 0 -12px;
+  padding: 0 12px;
+  color: var(--soft);
+}
+.end svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.2s;
+}
+.end [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.line:hover .end button,
+.end button:focus-visible {
+  color: var(--ink);
+}
+.undone .says {
+  color: var(--soft);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+.ask p {
+  flex: 1 1 100%;
+  font-weight: 500;
+}
+.each {
+  grid-column: 2 / -1;
+  padding-top: 4px;
+}
+.each .line {
+  grid-template-columns: 66px minmax(0, 1fr) 62px;
+}
+.each .who {
+  display: none;
+}
+
+/* ---- the end of it */
+.near {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: min(1200px, 100%);
+  pointer-events: none;
+}
+.older {
+  margin-top: 26px;
+}
+.over {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 26px;
+}
+.box > .over:first-child,
+.list:empty + .over {
+  margin-top: 14px;
+}
+.fresh {
+  position: sticky;
+  z-index: 4;
+  top: 8px;
+  display: flex;
+  width: fit-content;
+  height: 32px;
+  margin: 0 auto -32px;
+  background: var(--ink);
+  color: var(--light);
+}
+
+/* ---- what it may do */
+.may {
+  display: grid;
+  gap: 30px;
+  padding-top: 8px;
+}
+.path {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-top: 12px;
+}
+.path li {
+  position: relative;
+  padding: 20px 22px 0 0;
+}
+.path li::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0 auto;
+  height: 1px;
+  background: rgb(var(--shade) / 0.26);
+}
+.path li:last-child::before {
+  display: none;
+}
+.dot {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.path .open .dot {
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.5);
+}
+.path .here .dot {
+  background: var(--light);
+  box-shadow:
+    0 0 0 5px rgb(251 246 243 / 0.7),
+    0 0 18px 8px rgb(251 246 243 / 0.9),
+    inset 0 0 0 1px rgb(var(--shade) / 0.5);
+}
+.path h3 {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.path p {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.path .open {
+  color: var(--soft);
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 28px;
+}
+.about {
+  margin-top: 2px;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.group {
+  margin-top: 14px;
+}
+.group + .group {
+  margin-top: 22px;
+}
+.job {
+  height: auto;
+  min-height: 30px;
+  margin-left: -14px;
+  padding: 5px 14px;
+  white-space: normal;
+  text-align: left;
+  font-weight: 400;
+}
+.moved {
+  animation: moved 1.6s;
+}
+@keyframes moved {
+  from,
+  40% {
+    background: var(--light);
+  }
+}
+.card {
+  display: grid;
+  gap: 8px;
+  width: 330px;
+  max-width: calc(100vw - 40px);
+  padding: 18px 20px 14px;
+}
+.rules {
+  display: grid;
+  justify-items: stretch;
+  margin: 4px -12px 0;
+}
+.rules button {
+  justify-content: flex-start;
+  font-weight: 400;
+}
+.rules button[aria-pressed='true'] {
+  font-weight: 600;
+}
+.tick {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+@container (max-width: 560px) {
+  .line {
+    grid-template-columns: 60px minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+  .who {
+    grid-column: 2;
+    grid-row: 2;
+    line-height: 18px;
+  }
+  .end {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+  /* The sign stands for its name, and there is one line less to read. */
+  .asked + .who {
+    display: none;
+  }
+  .asked .mark {
+    display: inline-block;
+  }
+  .each {
+    grid-column: 1 / -1;
+    padding-left: 14px;
+  }
+}
+@media (max-width: 1140px) {
+  .path {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 22px;
+  }
+  .path li:nth-child(3)::before {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .done {
+    --column: 100%;
+  }
+  .box {
+    width: 100%;
+    max-width: 760px;
+    padding-right: var(--edge);
+  }
+  .hotel,
+  .done .idle {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .filters {
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+  }
+  /* On a line of its own there is room for the words. */
+  .reset {
+    width: auto;
+    padding: 0 12px;
+  }
+  .reset svg {
+    display: none;
+  }
+  .reset span {
+    position: static;
+    opacity: 1;
+  }
+  .done.done {
+    height: auto;
+  }
+  .box {
+    flex: none;
+    overflow: visible;
+    padding-bottom: 24px;
+  }
+  .head {
+    top: var(--head);
+  }
+  .fresh {
+    top: calc(var(--head) + 8px);
+  }
+  .page .idle {
+    display: none;
+  }
+  .line {
+    padding: 10px 0;
+  }
+  .end button {
+    height: 44px;
+    margin: -12px -12px;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 34px;
+  }
+  .job {
+    min-height: 44px;
+  }
+  .path {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .path li {
+    padding: 0 0 18px 24px;
+  }
+  .path li::before,
+  .path li:nth-child(3)::before {
+    display: block;
+    inset: 8px auto -8px 4px;
+    width: 1px;
+    height: auto;
+  }
+  .path li:last-child::before {
+    display: none;
+  }
+  .dot {
+    top: 6px;
+  }
+}

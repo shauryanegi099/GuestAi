@@ -1,0 +1,96 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .step {
+    /* One line: a button with 8 px of air, so that two of them never touch */
+    --line: calc(var(--press) + 8px);
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .words {
+    padding: calc((var(--line) - 20px) / 2) 12px calc((var(--line) - 20px) / 2) 0;
+    text-wrap: balance;
+    animation: words 0.2s;
+  }
+  .here .words {
+    padding-block: calc((var(--line) - 27px) / 2);
+  }
+  .done .words {
+    color: var(--soft);
+  }
+  @keyframes words {
+    from {
+      opacity: 0;
+    }
+  }
+  .dot {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    /* In the middle of the first line, also where only the text is larger */
+    margin-top: calc((var(--line) - 40px + 1.3334em) / 2);
+    border-radius: 10px;
+    box-shadow:
+      inset 0 0 0 1.5px rgb(var(--shade) / 0.34),
+      0 0 0 5px transparent;
+    color: var(--light);
+    transition:
+      background-color 0.2s,
+      box-shadow 0.2s;
+  }
+  /* The tick is drawn from left to right. */
+  .dot svg {
+    position: absolute;
+    inset: 3px;
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.2;
+    clip-path: inset(0 100% 0 0);
+  }
+  .dot::after {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    border-radius: 4px;
+    background: var(--ink);
+    transform: scale(0);
+    transition: transform 0.2s var(--settle);
+  }
+  .done .dot {
+    background: var(--ink);
+    box-shadow:
+      inset 0 0 0 1.5px var(--ink),
+      0 0 0 5px transparent;
+  }
+  .done .dot svg {
+    clip-path: inset(0);
+    transition: clip-path 0.2s 0.1s;
+  }
+  .here .dot {
+    margin-top: calc((var(--line) - 47px + 1.8em) / 2);
+    box-shadow:
+      inset 0 0 0 1.5px var(--ink),
+      0 0 0 5px rgb(var(--shade) / 0.09);
+  }
+  .here .dot::after {
+    transform: none;
+  }
+  /* In the middle of the first line, however high the button is */
+  .action {
+    display: flex;
+    align-items: center;
+    min-height: calc(var(--line) - 20px + 1.3334em);
+  }
+  .more {
+    grid-column: 2 / -1;
+  }
+  .more > div > :last-child {
+    margin-bottom: 14px;
+  }
+  @media (max-width: 720px) {
+    .step {
+      grid-template-columns: 30px minmax(0, 1fr) auto;
+    }
+  }
+}

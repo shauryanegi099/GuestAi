@@ -1,0 +1,84 @@
+.dock {
+  position: fixed;
+  z-index: 8;
+  right: var(--edge);
+  bottom: 16px;
+  width: var(--dock);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  --under: var(--ground);
+  --box: rgb(255 255 255 / 0.42);
+}
+.dock > * {
+  pointer-events: auto;
+}
+/* In the light of what is open, or of a conversation that waits for an answer */
+.dock[data-lit],
+:global([data-kind]:has([data-talk='lit'])) .dock {
+  --under: var(--light);
+  --box: #f1eaea;
+  --quiet: rgb(var(--shade) / 0.065);
+  --quiet-hover: rgb(var(--shade) / 0.125);
+  --quiet-press: rgb(var(--shade) / 0.19);
+}
+/* What scrolls behind it fades out before it gets here. An open booking keeps its own words away, only an answer lies over them. */
+.dock::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -34px calc(var(--edge) * -1) -16px -24px;
+  background: linear-gradient(transparent, var(--under) 38px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 24px);
+  mask: linear-gradient(90deg, transparent, #000 24px);
+  pointer-events: none;
+}
+/* Nothing stands above the box, so the page may come nearer. */
+.dock:has([data-line]:empty):not([data-answer])::before {
+  top: 2px;
+}
+.dock[data-lit]:not([data-answer])::before,
+:global([data-kind]:has([data-talk='lit'])) .dock:not([data-answer])::before {
+  opacity: 0;
+}
+@media (max-width: 1380px), (max-height: 850px) {
+  .dock {
+    bottom: 14px;
+  }
+}
+@media (max-width: 720px) {
+  .dock {
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    padding: 14px 12px calc(14px + var(--safe-bottom));
+    gap: 6px;
+    transform: translateY(calc(var(--lift, 0px) * -1));
+    --box: #efebed;
+  }
+  .dock::before {
+    inset: -14px 0 0;
+    background: linear-gradient(transparent, var(--under) 27px);
+    -webkit-mask: none;
+    mask: none;
+  }
+  /* While somebody writes to a guest, the keyboard has taken half of the screen. The rest belongs to the answer and its button. */
+  .dock {
+    clip-path: inset(-100vh -20px 0);
+    /* It comes back a moment later, so that it never gets between a finger and the button that is pressed. */
+    transition: clip-path 0s 0.5s;
+  }
+  :global([data-kind]:has([data-talk] textarea:focus)) .dock:not([data-answer]) {
+    clip-path: inset(50%);
+    transition: none;
+  }
+  /* A conversation is longer than the screen, so it fades out here. */
+  :global([data-kind]:has([data-talk='lit'])) .dock:not([data-answer])::before {
+    opacity: 1;
+  }
+  /* The button for the pages stands at its left. */
+  .dock > :last-child {
+    margin-left: 56px;
+  }
+}

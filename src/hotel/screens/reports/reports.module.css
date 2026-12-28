@@ -1,0 +1,411 @@
+/* The numbers, the glasses and the tables stand on the same lines: four, and three below them. */
+.page {
+  --high: 176px;
+}
+.more {
+  color: var(--soft);
+}
+.waits {
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+.period {
+  display: inline-flex;
+  gap: 6px;
+}
+.menu {
+  gap: 7px;
+}
+.own {
+  padding: 18px 20px 16px;
+}
+.own > p {
+  margin-bottom: 12px;
+}
+.nothing {
+  padding: 20px 0 14px;
+}
+.dates {
+  margin-left: 10px;
+  font-size: 15px;
+  color: var(--soft);
+}
+
+/* ---- four numbers. A press says how one comes about. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 4px;
+  padding-top: 8px;
+  transition: opacity 0.2s;
+}
+.figures button {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  padding: 4px 12px 8px 0;
+  text-align: left;
+}
+.figures button::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px 6px 0 -12px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.44);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.figures button[aria-pressed='true']::before,
+.figures button:active::before {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .figures button:hover::before {
+    opacity: 1;
+  }
+}
+.figures button:focus-visible {
+  outline-offset: 1px;
+  border-radius: 12px;
+}
+.figures :global(.name) {
+  font-variant-numeric: proportional-nums;
+}
+/* "1,089 of 1,489" stays on one line. */
+@container (max-width: 380px) {
+  .figures :global(.name) {
+    font-size: 20px;
+  }
+}
+.was {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+/* What a number means on the left, and what can be done with the picture on the right */
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 28px;
+  min-height: 30px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+.line > div {
+  display: flex;
+  flex: none;
+  margin-right: -14px;
+  color: var(--ink);
+}
+
+/* ---- one glass for every night */
+.chart {
+  margin-top: 10px;
+}
+.chart.waits {
+  opacity: 1;
+}
+.above {
+  position: relative;
+  height: 30px;
+  font-size: 15px;
+  line-height: 20px;
+}
+/* The words stand over their glass, and never beyond the first or the last one. */
+.tip {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: 0;
+  width: max-content;
+  transform: translateX(calc(var(--x) * -100%));
+  white-space: nowrap;
+}
+.tip b {
+  font-weight: 600;
+  margin-right: 5px;
+}
+.tip span {
+  color: var(--soft);
+}
+.tip svg {
+  display: inline-block;
+  vertical-align: -4px;
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(var(--many), minmax(0, 1fr));
+  gap: clamp(1px, calc(60px / var(--many)), 4px);
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.bar {
+  position: relative;
+  display: grid;
+  grid-template: var(--high) 42px / minmax(0, 1fr);
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+/* The gap belongs to the glass, so nobody can point between two. */
+.bar::before {
+  content: '';
+  position: absolute;
+  inset: -30px -2px 0;
+}
+/* On a phone the words above are a link of their own. */
+.chart[data-finger] .bar::before {
+  inset: 0 -2px;
+}
+.bar i {
+  position: relative;
+  overflow: hidden;
+  border-radius: min(10px, 34%) / min(10px, calc(1cqw * 8));
+  background: rgb(var(--shade) / 0.06);
+  transition: opacity 0.2s;
+  /* Its corners also cut what moves in it, in Safari. */
+  isolation: isolate;
+}
+.bar u,
+.bar s {
+  position: absolute;
+  inset: 0;
+  text-decoration: none;
+  transition:
+    transform 0.5s var(--settle),
+    background-color 0.2s;
+}
+.bar u {
+  transform: translateY(calc(100% - var(--sold) * 100%));
+  border-top: 1.5px solid rgb(255 255 255 / 0.75);
+  background: linear-gradient(rgb(242 201 138 / 0.72), var(--occupied-calm));
+  animation: fill 0.7s calc(var(--i) * 9ms) var(--settle) backwards;
+}
+/* Closed rooms can not be sold, so the glass is full below them. */
+.bar s {
+  transform: translateY(calc(var(--shut) * 100% - 100%));
+  background: rgb(var(--shade) / 0.14);
+}
+/* The hotel was not here yet, or has no rooms. */
+.none i {
+  opacity: 0.4;
+}
+@keyframes fill {
+  from {
+    transform: translateY(100%);
+  }
+}
+.ahead u {
+  background: linear-gradient(rgb(244 227 203 / 0.7), var(--stay-now));
+}
+.chosen u,
+.bar:focus-visible u {
+  background: linear-gradient(#f3b14c, var(--occupied));
+}
+.chosen.ahead u {
+  background: linear-gradient(#f2c98a, #eeb256);
+}
+.bar:focus-visible {
+  outline: none;
+}
+.bar:focus-visible i {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.bar > span {
+  position: relative;
+  justify-self: center;
+  width: max-content;
+  margin: 0 -20px;
+  padding-top: 7px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.bar em {
+  position: absolute;
+  left: 50%;
+  top: 23px;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.weekend > span,
+.chosen > span {
+  color: var(--ink);
+}
+.tonight > span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---- the numbers in rows */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.table caption {
+  padding-bottom: 6px;
+  font-weight: 600;
+  text-align: left;
+}
+.table th,
+.table td {
+  height: var(--row);
+  padding: 0 0 0 16px;
+  font-weight: inherit;
+  text-align: right;
+  white-space: nowrap;
+}
+.table thead th {
+  height: 26px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.table th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.table tfoot th,
+.table tfoot td {
+  font-weight: 600;
+}
+.table a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.nights {
+  max-width: 860px;
+  margin-top: 16px;
+}
+.nights tbody tr {
+  background: linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.4)) 0 0 / 0 0 no-repeat;
+}
+
+.origins {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px clamp(32px, 5cqw, 72px);
+  align-items: start;
+  margin-top: 24px;
+}
+/* A long name takes a second line. */
+.parts th[scope='row'] {
+  width: 60%;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A thin glass under the whole line, as full as its share of the nights sold. */
+.parts tbody tr:not(.plain) {
+  background:
+    linear-gradient(90deg, var(--occupied-calm) calc(var(--share) * 100%), rgb(var(--shade) / 0.08) 0) 0 calc(100% - 3px) / 100% 4px no-repeat;
+}
+.parts tbody tr:not(.plain) > * {
+  height: calc(var(--row) + 10px);
+  padding-top: 5px;
+  padding-bottom: 11px;
+}
+.other.other > * {
+  font-weight: inherit;
+  color: var(--soft);
+}
+
+/* ---- narrower: two tables beside each other, and not every date */
+@container (max-width: 1150px) {
+  .origins {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 1000px) {
+  .bar > span:not([data-marked]) {
+    visibility: hidden;
+  }
+  .chosen.chosen > span {
+    visibility: visible;
+  }
+  /* The name of the month is wider than the first glass. It begins where everything on the page begins. */
+  .bar:first-child em {
+    left: 0;
+    transform: none;
+  }
+}
+@media (max-width: 1380px), (max-height: 850px) {
+  .page {
+    --high: 148px;
+  }
+}
+/* ---- a phone: two numbers beside each other, and one table below the other */
+@media (max-width: 720px) {
+  .page {
+    --high: 168px;
+  }
+  .last {
+    order: 1;
+    padding-top: 28px;
+  }
+  .dates {
+    margin-left: 6px;
+  }
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+  .line {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .line > p {
+    min-height: 54px;
+  }
+  .line > div {
+    margin: 0 0 0 -14px;
+  }
+  .above {
+    height: 50px;
+  }
+  .tip {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+  }
+  .tip span {
+    grid-area: 2 / 1 / auto / -1;
+    font-size: 14px;
+  }
+  .origins {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+  .table th,
+  .table td {
+    height: 44px;
+  }
+  .parts tbody tr:not(.plain) > * {
+    height: 52px;
+  }
+  .nights {
+    font-size: 14px;
+  }
+  .nights th,
+  .nights td {
+    padding-left: 8px;
+  }
+  /* Free and closed stand in the picture as well. */
+  .nights :is(th, td):nth-child(3),
+  .nights :is(th, td):nth-child(4) {
+    display: none;
+  }
+}

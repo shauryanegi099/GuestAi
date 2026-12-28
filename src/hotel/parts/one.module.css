@@ -1,0 +1,19 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  .one svg {
+    width: 14px;
+    height: 14px;
+    margin: 1px -4px 0 -2px;
+    color: var(--soft);
+  }
+  .one span {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .one.on {
+    background: var(--light);
+    font-weight: 600;
+  }
+}

@@ -1,0 +1,128 @@
+.words {
+  padding: 56px var(--edge) 0;
+}
+.lead {
+  max-width: 24em;
+  margin-top: 18px;
+}
+.phone {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.screen {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+/* On a phone the page itself is the phone. */
+.hotel,
+.day {
+  display: none;
+}
+.stage {
+  position: relative;
+  height: min(44svh, 96vw);
+}
+.home {
+  inset: 0;
+}
+.light {
+  --pool: 0 -80px -24px;
+  flex: 1;
+  padding: 20px var(--edge) 56px;
+}
+.card {
+  min-height: 170px;
+  animation: come 0.32s 0.12s var(--settle) both;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.past {
+  margin-bottom: 6px;
+}
+.card h3 {
+  text-wrap: balance;
+}
+.why {
+  margin: 8px 0 20px;
+  text-wrap: pretty;
+}
+
+@media (min-width: 721px) {
+  .words {
+    max-width: 640px;
+  }
+  .phone {
+    align-items: center;
+    padding: 40px 0 72px;
+  }
+  /* White like the hotel, because it is a model too. It has no ground of its own: the hotel behind it can be seen. */
+  .screen {
+    flex: none;
+    overflow: hidden;
+    width: 372px;
+    height: 760px;
+    border-radius: 46px;
+    box-shadow:
+      0 0 0 10px var(--light),
+      0 0 0 11px rgb(var(--shade) / 0.12),
+      0 34px 80px 6px rgb(var(--shade) / 0.3);
+  }
+  .hotel {
+    display: block;
+    padding: 24px 24px 0;
+    font-weight: 600;
+  }
+  .day {
+    position: relative;
+    z-index: 1;
+    display: block;
+    margin: 12px 24px 0;
+    font-size: 34px;
+    line-height: 38px;
+  }
+  .stage {
+    height: 300px;
+    margin-top: -6px;
+  }
+  .light {
+    --pool: 0 -20px -200px;
+    padding: 18px 24px 24px;
+  }
+}
+
+@media (min-width: 1000px) and (min-height: 620px) and (scripting: enabled) {
+  .words {
+    position: absolute;
+    top: 50%;
+    left: var(--edge);
+    width: 42%;
+    padding: 0;
+    transform: translateY(-50%);
+  }
+  .phone {
+    position: absolute;
+    inset: 0 15% 0 auto;
+    justify-content: center;
+    padding: 0;
+  }
+  .screen {
+    height: min(760px, 100svh - 110px);
+    margin-top: 30px;
+  }
+  .stage {
+    flex: 1;
+    height: auto;
+    min-height: 120px;
+  }
+  .light {
+    flex: none;
+    min-height: 330px;
+  }
+}

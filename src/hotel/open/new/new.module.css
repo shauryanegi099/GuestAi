@@ -1,0 +1,119 @@
+/* docs/LOOK.md. The fields stand on the second line of the panel, one below the other, in the order of the call. */
+.form {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0 10px 34px;
+}
+.people {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: 0 16px;
+}
+/* On one line with the number in the field */
+.beside {
+  padding-top: calc(24px + (var(--press) - 20px) / 2);
+}
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+.two + div {
+  margin-top: 14px;
+}
+
+/* The price stands at the right, where the eye finds it while somebody asks for it. */
+.types {
+  --cost: 150px;
+}
+.types [role='radiogroup'] > label {
+  width: 100%;
+  padding-right: var(--cost);
+}
+.cost {
+  position: absolute;
+  top: calc((var(--press) - 20px) / 2);
+  right: 0;
+  font-size: 15px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* The price is only beside the name. */
+.words {
+  display: block;
+  margin-right: calc(-1 * var(--cost));
+}
+.all {
+  margin-left: 22px;
+}
+
+/* What was chosen for them, and the way to change it */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  text-wrap: balance;
+}
+.other {
+  flex: none;
+  color: var(--soft);
+}
+
+/* Guests who were here before */
+.known {
+  margin-top: 4px;
+}
+.known button {
+  width: 100%;
+  min-height: 32px;
+  text-align: left;
+}
+.meant {
+  margin: 2px 0 0 -14px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.more {
+  margin-top: 2px;
+}
+.again {
+  justify-self: center;
+}
+.night {
+  display: grid;
+  gap: 4px;
+}
+
+@media (hover: hover) {
+  .known button:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .other:hover {
+    color: var(--ink);
+  }
+}
+@media (max-width: 720px) {
+  .form {
+    margin-left: 0;
+  }
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .types {
+    --cost: 110px;
+  }
+  .row {
+    justify-content: space-between;
+    min-height: 44px;
+  }
+  .other {
+    margin-right: -12px;
+  }
+  .known button {
+    min-height: 44px;
+  }
+}

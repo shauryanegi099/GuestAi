@@ -1,0 +1,124 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .tube {
+    --round: 5px;
+    position: relative;
+    display: block;
+    height: 10px;
+  }
+  .big {
+    --round: 8px;
+    height: 16px;
+  }
+  .inside {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--round);
+    background: var(--field, linear-gradient(rgb(255 255 255 / 0.26), rgb(255 255 255 / 0.5)));
+    box-shadow: inset 0 1px 1px var(--field-line, rgb(var(--shade) / 0.09));
+  }
+  /* Every part is as long as the tube and is put in its place without a new layout. */
+  .inside > *,
+  .light,
+  .glow {
+    position: absolute;
+    inset: 0;
+    transform: translateX(calc(var(--at) * 100%)) scaleX(var(--long, 1));
+    transform-origin: 0 0;
+    transition: transform 1.1s var(--glide);
+  }
+  .occupied {
+    background: var(--occupied-calm);
+  }
+  .service {
+    background: var(--preparing-calm);
+  }
+  .available {
+    background: var(--available-calm);
+  }
+  .inside > .coming {
+    --fade: 150px;
+    transform: translateX(calc(var(--at) * 100%));
+    background: linear-gradient(90deg, var(--occupied-calm), rgb(242 201 138 / 0) min(var(--long) * 100%, var(--fade)));
+  }
+  .big .occupied {
+    background: var(--occupied);
+  }
+  .big .service {
+    background: var(--preparing);
+  }
+  .big .available {
+    background: var(--available);
+  }
+  .big .inside > .coming {
+    --fade: 170px;
+    background: linear-gradient(90deg, rgb(235 149 20 / 0.5), rgb(235 149 20 / 0) min(var(--long) * 100%, var(--fade)));
+  }
+
+  /* Hangs from its left edge, and at the end of the tube from its right edge */
+  .light {
+    pointer-events: none;
+  }
+  .light::before {
+    content: '';
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    left: calc(var(--at) * -7px - 1px);
+    width: 9px;
+    border-radius: 2.5px;
+    background: #edb259;
+  }
+  .big .light::before {
+    top: -6px;
+    bottom: -6px;
+    left: calc(var(--at) * -7px - 3px);
+    width: 13px;
+    border-radius: 3.5px;
+    background: var(--occupied);
+    box-shadow: 0 0 0 2px var(--surface, var(--ground));
+  }
+  .glow {
+    pointer-events: none;
+  }
+  .glow::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -43px;
+    width: 92px;
+    height: 76px;
+    margin-top: -38px;
+    background: radial-gradient(closest-side, rgb(255 176 58 / 0.62), rgb(255 183 77 / 0.26) 45%, rgb(255 190 90 / 0));
+  }
+
+  .hours {
+    position: relative;
+    display: block;
+    height: 1.5385em;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--soft);
+    container-type: inline-size;
+  }
+  .hours > * {
+    position: absolute;
+    white-space: nowrap;
+  }
+  /* Shown when there is room up to the next one, and up to "Now". It needs no script that measures. */
+  .hour {
+    left: calc(var(--at) * 100%);
+    max-width: clamp(0px, min(var(--room) * 100cqw - 2em, var(--after) * 100cqw - 2.9em) * 999, 3em);
+    overflow: hidden;
+    transform: translateX(-50%);
+  }
+  .first {
+    left: 0;
+    transform: none;
+  }
+  .last {
+    transform: translateX(-100%);
+  }
+}

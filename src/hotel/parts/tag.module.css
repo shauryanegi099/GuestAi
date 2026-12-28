@@ -1,0 +1,26 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  /* One line about the thing under the pointer. It lies over everything on the page and never takes a press. */
+  .tag {
+    position: fixed;
+    z-index: 45;
+    left: 0;
+    top: 0;
+    width: max-content;
+    max-width: min(560px, calc(100vw - 16px));
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: var(--light);
+    box-shadow: var(--float);
+    font-size: 13px;
+    line-height: 18px;
+    pointer-events: none;
+    animation: appear 0.14s;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+}

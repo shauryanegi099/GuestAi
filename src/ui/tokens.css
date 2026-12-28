@@ -1,0 +1,102 @@
+/* Every colour, size and curve of Guest AI. docs/LOOK.md says what each one is for. */
+:root {
+  --ground: #e3dee1;
+  --light: #fbf6f3;
+  --ink: #2a1a22;
+  --soft: #65515a;
+  /* The colour of every shadow and every quiet surface, always with an alpha: rgb(var(--shade) / .065) */
+  --shade: 74 45 56;
+
+  /* What a room is, and nothing else. Calm: where the light is not. */
+  --occupied: #eb9514;
+  --available: #1e9a61;
+  --preparing: #2f66d2;
+  --closed: #5f555c;
+  --occupied-calm: #f2c98a;
+  --available-calm: #a6d5bc;
+  --preparing-calm: #aec2f0;
+  --closed-calm: #b7adb3;
+  /* A booking in the calendar: to come, in the house, nights already slept */
+  --stay-later: #f4e3cb;
+  --stay-now: #f4ddb9;
+  --stay-past: #efbb6e;
+
+  --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --glide: cubic-bezier(0.45, 0, 0.15, 1);
+
+  --edge: 40px;
+  --gap: 40px;
+  --ai: 400px;
+  --head: 64px;
+  /* A list row, and anything small that can be pressed */
+  --row: 34px;
+  --press: 36px;
+
+  --answer: 52px;
+  --answer-line: 54px;
+  --answer-large: 72px;
+  --answer-large-line: 70px;
+
+  --float: 0 14px 34px rgb(var(--shade) / 0.2);
+  --menu: 0 24px 60px rgb(var(--shade) / 0.26), 0 4px 14px rgb(var(--shade) / 0.12);
+  --held: 0 14px 26px rgb(var(--shade) / 0.3), 0 3px 6px rgb(var(--shade) / 0.24);
+
+  /* What a phone keeps for itself at its edges */
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (min-width: 1801px) {
+  :root {
+    --edge: calc((100vw - 1720px) / 2);
+  }
+}
+/* A laptop */
+@media (max-width: 1380px), (max-height: 850px) {
+  :root {
+    --edge: 36px;
+    --gap: 32px;
+    --ai: 372px;
+    --row: 30px;
+    --answer: 46px;
+    --answer-line: 48px;
+    --answer-large: 62px;
+    --answer-large-line: 60px;
+  }
+}
+@media (max-width: 1140px) {
+  :root {
+    --edge: 28px;
+    --gap: 24px;
+    --ai: 320px;
+    --row: 34px;
+    --answer-large: 54px;
+    --answer-large-line: 54px;
+  }
+}
+/* A phone, held upright or sideways */
+@media (max-width: 720px) {
+  :root {
+    --edge: 20px;
+    --gap: 20px;
+    --ai: 100%;
+    --head: 52px;
+    --row: 60px;
+    --press: 44px;
+    --answer: 34px;
+    --answer-line: 38px;
+    --answer-large: 50px;
+    --answer-large-line: 49px;
+  }
+}
+@media (max-width: 720px) and (max-height: 770px), (max-width: 372px) {
+  :root {
+    --answer-large: 40px;
+    --answer-large-line: 41px;
+  }
+}
+/* A finger needs more room than a mouse, whatever the size of the screen */
+@media (pointer: coarse) {
+  :root {
+    --press: 44px;
+  }
+}

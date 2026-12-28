@@ -1,0 +1,207 @@
+/* One room. The number can be read from the other end of the corridor, and the button can be pressed with an elbow. */
+.page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template: 'top top' auto 'now hotel' minmax(420px, 1fr) 'lists hotel' auto / minmax(0, 480px) minmax(0, 1fr);
+  column-gap: var(--gap);
+  min-height: calc(100svh - var(--head));
+  padding: 14px var(--edge) calc(var(--dock-high) + 24px);
+}
+/* On a phone these fill the first screen together. */
+.first {
+  display: contents;
+}
+.top {
+  grid-area: top;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  min-height: 28px;
+}
+.who {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.word {
+  margin: 0;
+  font-weight: 500;
+}
+.hotel {
+  grid-area: hotel;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: calc(100svh - var(--head) - var(--dock-high) - 20px);
+  min-height: 260px;
+}
+.now {
+  grid-area: now;
+  align-self: start;
+  padding-top: 26px;
+  animation: comes 0.45s var(--settle);
+}
+.number {
+  display: block;
+  width: fit-content;
+  margin-left: -0.02em;
+  font-size: 190px;
+  line-height: 0.92;
+  font-weight: 300;
+  font-variant-numeric: proportional-nums;
+  letter-spacing: -0.05em;
+}
+.type {
+  margin: 14px 0 0;
+  color: var(--soft);
+}
+.says {
+  margin: 6px 0 0;
+  font-size: 20px;
+  line-height: 27px;
+  text-wrap: balance;
+}
+.says span {
+  color: var(--soft);
+}
+.note {
+  margin: 8px 0 0;
+}
+.small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+.error {
+  margin: 14px 0 0;
+  font-weight: 500;
+}
+.go {
+  width: 100%;
+  max-width: 420px;
+  height: 64px;
+  margin-top: 18px;
+  border-radius: 32px;
+  font-size: 21px;
+}
+.waits {
+  max-width: 420px;
+  margin: 20px 0 0;
+  color: var(--soft);
+}
+.done {
+  margin: 30px 0 0;
+  font-size: var(--answer);
+  line-height: var(--answer-line);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+}
+.lists {
+  grid-area: lists;
+  display: grid;
+  gap: 28px;
+  padding-top: 34px;
+}
+.lists h2 {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.lists ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lists li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lists a {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  min-height: 56px;
+}
+.lists b {
+  font-size: 20px;
+  font-weight: 500;
+}
+.lists a span span {
+  display: block;
+  font-size: 14px;
+  line-height: 19px;
+}
+@keyframes comes {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (max-width: 720px) {
+  .page {
+    --number: clamp(92px, min(39vw, 17.5svh), 168px);
+    display: block;
+    min-height: 0;
+    padding: 6px var(--edge) calc(var(--dock-high) + 24px);
+  }
+  /* The room that comes now fills the screen between the head and the box. The hotel gets the height that the words leave. */
+  .first {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--head) - var(--dock-high) - 46px);
+  }
+  .top {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 18px;
+  }
+  .hotel {
+    position: relative;
+    flex: 1 0 104px;
+    align-self: stretch;
+    height: auto;
+    min-height: 0;
+    margin: 0 calc(var(--edge) * -1);
+  }
+  .now {
+    flex: none;
+    align-self: stretch;
+    padding-top: 0;
+  }
+  .lists {
+    padding-top: 24px;
+  }
+  .number {
+    font-size: var(--number);
+  }
+  .type {
+    margin-top: 8px;
+  }
+  .says {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .small {
+    margin-top: 16px;
+  }
+  .small > * {
+    padding: 0 13px;
+  }
+  /* However much is said above it, the button is there. */
+  .go {
+    position: sticky;
+    z-index: 2;
+    bottom: calc(var(--dock-high) + 16px);
+    max-width: none;
+    margin-top: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .now {
+    animation: none;
+  }
+}

@@ -1,0 +1,114 @@
+/* ---- where things stand */
+.stage {
+  position: relative;
+  flex: none;
+  height: min(46svh, 90vw);
+  margin-top: 24px;
+}
+.home {
+  inset: 0;
+}
+.words {
+  --pool: 0 -80px -24px;
+  flex: 1;
+  padding: 24px var(--edge) 56px;
+}
+.lead {
+  max-width: 26em;
+  margin-top: 18px;
+}
+
+.sentences {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin: 28px 0 0 -12px;
+}
+.sentence {
+  min-height: var(--press);
+  padding: 4px 12px 5px;
+  border-radius: 18px;
+  color: var(--soft);
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.sentence[aria-pressed='true'] {
+  color: var(--ink);
+  background: rgb(var(--shade) / 0.065);
+}
+/* Room for the longest answer, so that nothing below it moves. */
+.answer {
+  min-height: 196px;
+  margin-top: 28px;
+}
+.voice {
+  animation: come 0.32s 0.06s var(--settle) both;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.lines {
+  display: grid;
+  gap: 6px;
+}
+.lines li {
+  position: relative;
+}
+.tick {
+  position: absolute;
+  top: 0;
+  left: -34px;
+  background: var(--light);
+  /* The mark stands here before, and is a little higher than a line. */
+  box-shadow: 0 5px 0 var(--light);
+  opacity: 0;
+}
+[data-done='true'] .tick {
+  opacity: 1;
+}
+.rows {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
+.rows span:first-child {
+  display: inline-block;
+  min-width: 96px;
+}
+@media (max-width: 720px) {
+  .stage {
+    height: min(40svh, 84vw);
+  }
+}
+@media (hover: hover) {
+  .sentence:hover {
+    color: var(--ink);
+    background: rgb(var(--shade) / 0.065);
+  }
+}
+
+@media (min-width: 1000px) and (min-height: 620px) and (scripting: enabled) {
+  .stage {
+    position: absolute;
+    top: 13svh;
+    bottom: 13svh;
+    /* As large as in the scene before it. Its far end lies under the light. */
+    margin: 0;
+    left: -9vw;
+    width: 94vw;
+    height: auto;
+  }
+  .words {
+    --pool: 0 -60px 0 0;
+    position: absolute;
+    inset: 0 0 0 57%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: var(--head) var(--edge) 24px 48px;
+  }
+}

@@ -1,0 +1,157 @@
+.stage {
+  position: relative;
+  order: 2;
+  height: min(48svh, 110vw);
+}
+.home {
+  inset: 0;
+}
+.words {
+  order: 1;
+  padding: 56px var(--edge) 0;
+}
+.lead {
+  margin-top: 18px;
+}
+.told {
+  order: 3;
+  padding: 12px var(--edge) 0;
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-top: 14px;
+}
+.counts li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+/* As wide as two figures, so that nothing moves while they change. */
+.counts b {
+  min-width: 2ch;
+}
+
+/* ---- fourteen nights under one hand */
+.nightsAhead {
+  position: relative;
+  order: 4;
+  margin: 20px var(--edge) 0;
+  padding-bottom: 40px;
+}
+.nightsAhead ol {
+  display: grid;
+  grid-template-columns: repeat(var(--many), 1fr);
+}
+.nightsAhead li {
+  display: grid;
+  justify-items: center;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+  transition: color 0.2s;
+}
+.nightsAhead b {
+  font-weight: 400;
+  font-size: 15px;
+}
+.nightsAhead li[data-on='true'] {
+  color: var(--ink);
+}
+.nightsAhead li[data-on='true'] b {
+  font-weight: 600;
+}
+.tube {
+  position: relative;
+  overflow: hidden;
+  width: 60%;
+  max-width: 44px;
+  height: 64px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.5);
+}
+.tube span {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom;
+  background: var(--occupied-calm);
+  transition: background-color 0.2s;
+}
+li[data-on='true'] .tube span {
+  background: var(--occupied);
+}
+/* The real slider lies over it. Its handle is as wide as one night, so that the hand and the night are always at the same place. */
+.range {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.range::-webkit-slider-runnable-track {
+  height: 100%;
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(100% / var(--many));
+  height: 100%;
+  background: none;
+}
+.range::-moz-range-thumb {
+  width: calc(100% / var(--many));
+  height: 100%;
+  border: 0;
+  background: none;
+}
+.range:focus-visible {
+  outline: none;
+}
+.range:focus-visible + ol li[data-on='true'] .tube {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+@media (max-width: 720px) {
+  .rest {
+    display: none;
+  }
+}
+
+@media (min-width: 1000px) and (min-height: 620px) and (scripting: enabled) {
+  .words {
+    position: absolute;
+    top: calc(var(--head) + 24px);
+    left: var(--edge);
+    /* Beside the numbers, never under them. */
+    width: calc(100% - 2 * var(--edge) - 590px);
+    padding: 0;
+  }
+  .told {
+    position: absolute;
+    top: calc(var(--head) + 32px);
+    right: var(--edge);
+    width: 560px;
+    padding: 0;
+    text-align: right;
+  }
+  .counts {
+    justify-content: flex-end;
+  }
+  .stage {
+    position: absolute;
+    inset: calc(var(--head) + 140px) 0 170px;
+    height: auto;
+  }
+  .nightsAhead {
+    position: absolute;
+    inset: auto var(--edge) 24px;
+    margin: 0;
+    padding: 0;
+  }
+}

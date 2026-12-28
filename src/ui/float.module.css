@@ -1,0 +1,308 @@
+@layer base, simple, parts;
+
+@layer simple {
+  /* What floats above the page. Only these have a shadow. */
+  .float {
+    border-radius: 22px;
+    background: var(--light);
+    box-shadow: var(--menu);
+    /* It grows out of what opened it. */
+    transform-origin: var(--trigger-anchor-point);
+    transition:
+      opacity 0.32s var(--settle),
+      transform 0.32s var(--settle);
+  }
+  .float[data-entering],
+  .float[data-exiting] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  .float[data-exiting] {
+    transition-duration: 0.16s;
+  }
+  .all {
+    display: contents;
+  }
+  /* The whole surface has the cursor until somebody moves it. A ring around everything would say nothing. */
+  .menu:focus-visible,
+  .small:focus-visible,
+  .sheet:focus-visible {
+    outline: none;
+  }
+
+  /* ---- A list of actions */
+  .list {
+    display: flex;
+    min-width: 208px;
+    max-width: min(340px, calc(100vw - 24px));
+  }
+  .menu {
+    flex: 1;
+    min-width: 0;
+    padding: 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 24px;
+    min-height: var(--press);
+    padding: 8px 14px;
+    border-radius: 16px;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  .item[data-focused] {
+    background: rgb(var(--shade) / 0.075);
+    transition-duration: 0.06s;
+  }
+  .item[data-pressed] {
+    background: rgb(var(--shade) / 0.14);
+  }
+  /* The pointer moves the focus too. Only the keys show a ring. */
+  .item:focus-visible {
+    outline: none;
+    border-radius: 16px;
+  }
+  .item[data-focus-visible] {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+  .now {
+    font-weight: 600;
+  }
+  .second,
+  .keys {
+    color: var(--soft);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 18px;
+  }
+  .second {
+    grid-column: 1;
+    text-wrap: pretty;
+  }
+  .keys {
+    grid-area: 1 / 2 / span 2;
+  }
+  .dead {
+    color: var(--soft);
+    cursor: default;
+  }
+  .item.dead[data-pressed] {
+    background: rgb(var(--shade) / 0.075);
+  }
+
+  /* ---- Anything small */
+  .small {
+    /* The most that something with a width of its own can have, such as a calendar. */
+    --fit: calc(100vw - 64px);
+    display: grid;
+    /* Words end where they are still easy to read. */
+    grid-template-columns: fit-content(380px);
+    max-width: calc(100vw - 24px);
+    max-height: inherit;
+    padding: 20px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* ---- The sheet */
+  .sheet {
+    --side: 28px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: inherit;
+  }
+  .title {
+    position: relative;
+    padding: 26px 64px 0 var(--side);
+    overflow-wrap: anywhere;
+  }
+  /* Only this scrolls. The words go under the title and under the foot softly. */
+  .rest {
+    min-height: 0;
+    padding: 16px var(--side) var(--side);
+    overflow: auto;
+  }
+  .title::after,
+  .foot::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+  }
+  .title::after {
+    top: 100%;
+    height: 16px;
+    background: linear-gradient(var(--light), rgb(251 246 243 / 0));
+  }
+  .foot::before {
+    bottom: 100%;
+    height: 24px;
+    background: linear-gradient(rgb(251 246 243 / 0), var(--light));
+  }
+  .untitled .rest {
+    padding-top: 26px;
+  }
+  .foot {
+    position: relative;
+    flex: none;
+    padding: 0 var(--side) var(--side);
+  }
+  .foot:empty {
+    display: none;
+  }
+  .close {
+    position: absolute;
+    top: 18px;
+    right: 18px;
+  }
+
+  /* Something inside scrolls by itself. */
+  .fill .rest {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bottom .fill .rest {
+    padding-bottom: 0;
+  }
+  .bottom .fill {
+    min-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
+  }
+
+  /* On a computer: in the middle */
+  .behind {
+    position: fixed;
+    z-index: 100;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    height: var(--visual-viewport-height);
+    background: rgb(var(--shade) / 0.24);
+    transition: opacity 0.32s var(--settle);
+  }
+  .behind[data-entering],
+  .behind[data-exiting] {
+    opacity: 0;
+  }
+  .behind[data-exiting] {
+    transition-duration: 0.16s;
+  }
+  .middle {
+    display: flex;
+    width: min(480px, calc(100vw - 48px));
+    max-height: min(760px, calc(var(--visual-viewport-height) - 48px));
+  }
+  .middle .rest,
+  .middle .small {
+    overscroll-behavior: contain;
+  }
+
+  /* On a phone: from the bottom. The browser itself moves it, so that it follows the finger. */
+  .over {
+    z-index: 100;
+    background: rgb(var(--shade) / 0.12);
+    animation: answer 0.2s;
+    /* The sheet comes when the keyboard is up. React Aria hides this layer until then, and every press would go through to the page. */
+    opacity: 1 !important;
+    clip: auto !important;
+    clip-path: none !important;
+    mask-image: none !important;
+  }
+  /* No transition: React Aria would wait for the end of one that it has cancelled itself, and the layer would stay for ever. */
+  .over[data-exiting] {
+    animation: leave 0.2s forwards;
+  }
+  .over[data-exiting][style*='clip-path'] {
+    animation: none;
+  }
+  @keyframes answer {
+    from {
+      background: rgb(var(--shade) / 0);
+    }
+  }
+  @keyframes leave {
+    to {
+      background: rgb(var(--shade) / 0);
+    }
+  }
+  .dim {
+    background: rgb(var(--shade) / 0.24);
+  }
+  .over[style*='clip-path'] .dim {
+    opacity: 0;
+  }
+  @keyframes dimming {
+    from {
+      opacity: 0;
+    }
+  }
+  .bottom {
+    width: 100%;
+    border-radius: 22px 22px 0 0;
+    transition: none;
+  }
+  .bottom[data-entering],
+  .bottom[data-exiting] {
+    opacity: 1;
+    transform: none;
+  }
+  .bottom .sheet {
+    --side: var(--edge);
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
+    /* The keyboard lies over the page and not below it. */
+    padding-bottom: max(var(--safe-bottom), var(--sheet-scroll-padding-y));
+  }
+  .bottom .close {
+    top: 16px;
+    right: 8px;
+  }
+  .grip {
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgb(var(--shade) / 0.24);
+  }
+
+  /* ---- One sentence that leaves by itself */
+  .note {
+    z-index: 60;
+    max-width: min(320px, calc(100vw - 32px));
+    padding: 9px 16px;
+    border-radius: 18px;
+    background: var(--ink);
+    color: var(--light);
+    font-size: 13px;
+    line-height: 18px;
+    box-shadow: var(--float);
+    text-wrap: pretty;
+  }
+  .note[data-entering] {
+    animation: come 0.2s var(--settle);
+  }
+  .note[data-exiting] {
+    animation: come 0.12s reverse;
+  }
+  @keyframes come {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}

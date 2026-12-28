@@ -1,0 +1,243 @@
+/* Two ways to stand, see scenes.ts. First the plain one: the scenes below each other, each with the hotel on top and its words in the light below. */
+.track {
+  position: relative;
+  overflow: clip;
+}
+.view {
+  position: relative;
+  isolation: isolate;
+}
+.sky {
+  position: absolute;
+  z-index: 0;
+  inset: var(--at, 0) 0 auto;
+  height: 100lvh;
+}
+.head {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--head);
+  padding: 0 var(--edge);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--press);
+  font-weight: 600;
+}
+.in {
+  margin-right: -12px;
+}
+
+.scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+/* The light of the scene above runs out on the ground of the next one. */
+.say::before,
+.nights::before,
+.last::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 220px;
+  background: linear-gradient(var(--light) 24px, rgb(227 222 225 / 0));
+}
+.stage {
+  position: relative;
+  flex: none;
+}
+.home {
+  inset: 0;
+}
+.words {
+  flex: 1;
+}
+
+/* ---- the first scene and the last one: the hotel, and its light on the words below it */
+.first .stage,
+.last .stage {
+  width: 100%;
+  height: min(52svh, 96vw);
+  margin-top: var(--head);
+}
+.first .words,
+.last .words {
+  --pool: 0 -80px -24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px var(--edge) calc(20px + var(--safe-bottom));
+  text-align: center;
+}
+.big {
+  margin-left: 0;
+  font-size: var(--answer-large);
+  line-height: var(--answer-large-line);
+}
+.first :global(.say),
+.last :global(.say) {
+  max-width: 30em;
+  margin-top: 18px;
+  text-wrap: balance;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 26px;
+}
+.error p {
+  margin-top: 14px;
+  font-weight: 500;
+}
+.more {
+  margin-top: 10px;
+  color: var(--soft);
+}
+.foot {
+  margin-top: auto;
+  padding-top: 40px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--press);
+}
+.foot a:hover {
+  color: var(--ink);
+}
+.wait {
+  position: fixed;
+  z-index: 4;
+  right: var(--edge);
+  bottom: 28px;
+  left: var(--edge);
+  text-align: center;
+}
+.none {
+  display: none;
+}
+/* The largest words of the whole website, where there is room for them */
+@media (min-width: 1381px) and (min-height: 851px) {
+  .big {
+    font-size: 80px;
+    line-height: 78px;
+  }
+}
+/* Without JavaScript nothing would ever turn the light on. */
+@media (scripting: none) {
+  .words [data-pool] {
+    opacity: 1;
+  }
+}
+
+@media (min-width: 721px) {
+  .last::before {
+    content: none;
+  }
+}
+@media (max-width: 720px) {
+  .acts {
+    align-self: stretch;
+    flex-direction: column;
+  }
+}
+
+/* ---- the other one: the page holds still, and its words change in place. The same line is in scenes.ts. */
+@media (min-width: 1000px) and (min-height: 620px) and (scripting: enabled) {
+  .track {
+    height: 500svh;
+  }
+  .view {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: clip;
+  }
+  .sky {
+    inset: 0 0 auto;
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s;
+  }
+  .scene[data-on='true'] {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 0.32s 0.12s;
+  }
+  .first .stage,
+  .last .stage {
+    position: absolute;
+    top: 20px;
+    right: -4vw;
+    left: -4vw;
+    width: auto;
+    height: calc(100svh - 352px);
+    margin: 0;
+  }
+  .first .words,
+  .last .words {
+    position: absolute;
+    inset: auto 0 0;
+    flex: none;
+    height: 372px;
+    padding: 34px var(--edge) 0;
+    --pool: 0 -26vw -20px;
+  }
+  /* Here the light itself is the surface. It is painted by theatre/light.ts, which only asks where it should land. */
+  .first .words:not(.off) [data-pool],
+  .last .words:not(.off) [data-pool] {
+    opacity: 0;
+  }
+  .first :global(.say),
+  .last :global(.say) {
+    max-width: none;
+  }
+  .scene::before {
+    content: none;
+  }
+  .foot {
+    padding: 0 0 12px;
+  }
+  /* The place of the hotel on Today, so that it is there already when Today comes. */
+  .away {
+    top: 24px;
+    right: calc(-1 * var(--edge));
+    left: 24%;
+    height: 560px;
+  }
+}
+@media (max-width: 1380px), (max-height: 850px) {
+  .away {
+    height: 500px;
+  }
+}
+/* A low window: the headline there is one long line, and the hotel begins where it ends. */
+@media (max-height: 800px) and (min-width: 1001px) {
+  .away {
+    left: 34%;
+  }
+}
+@media (max-width: 1140px) {
+  .away {
+    left: 31%;
+  }
+}

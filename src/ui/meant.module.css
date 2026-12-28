@@ -1,0 +1,10 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+}

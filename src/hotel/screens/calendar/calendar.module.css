@@ -1,0 +1,823 @@
+/* One sheet with all nights and all rooms, in a window that scrolls in both directions. Every place on it is worked out here, from the number of a day and the number of rows above it. */
+.cal {
+  /* How high the rows are. The script reads these, so they are plain pixels. */
+  --rh: 24px;
+  --bh: 20px;
+  --gh: 38px;
+  --lh: 32px;
+}
+
+/* ---- the days as a headline, and how to move */
+.dates {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.dates svg {
+  width: 22px;
+  height: 22px;
+  align-self: center;
+  translate: 0 0.1em;
+  color: var(--soft);
+  transition: translate 0.25s var(--settle);
+}
+.menu svg {
+  width: 14px;
+  height: 14px;
+  margin: 1px -4px 0 -2px;
+  color: var(--soft);
+}
+.cal .on {
+  background: var(--ink);
+  color: var(--light);
+}
+.cal .on svg {
+  color: inherit;
+}
+.slim,
+.mid {
+  display: none;
+}
+
+/* ---- the window */
+.board {
+  --n: 14;
+  --pad: 9px;
+  /* A name whose bar began earlier may start so much further left than the first night, where the bar comes out of nothing. */
+  --before: 14px;
+  --lead: calc(var(--edge) + max(104px, 40px + var(--longest) * 9.6px));
+  --col: max(24px, calc((100cqw - var(--lead) - var(--edge)) / var(--n)));
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  outline: none;
+}
+.board::-webkit-scrollbar {
+  display: none;
+}
+@supports (width: round(down, 1px, 1px)) {
+  .board {
+    --col: max(24px, round(down, calc((100cqw - var(--lead) - var(--edge)) / var(--n)), 1px));
+  }
+}
+.board[data-view='week'] {
+  --n: 7;
+}
+.board[data-view='month'] {
+  --n: 30;
+}
+.sheet {
+  position: relative;
+  width: calc(var(--lead) + var(--many) * var(--col) + var(--edge));
+  /* The last room can stand above the words at the bottom */
+  padding-bottom: calc(var(--covered, 64px) + 30px);
+}
+
+/* ---- the nights. They stay at the top. */
+.heads {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 54px;
+  background: var(--ground);
+}
+.heads::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 14px;
+  background: linear-gradient(var(--ground), rgb(227 222 225 / 0));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.board[data-down] .heads::after {
+  opacity: 1;
+}
+.corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--lead);
+  height: 54px;
+  padding-left: var(--edge);
+  background: linear-gradient(90deg, var(--ground) calc(100% - 6px), rgb(227 222 225 / 0));
+}
+.head {
+  position: absolute;
+  top: 0;
+  left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col));
+  width: var(--col);
+  height: 50px;
+  padding: 17px 0 0 var(--pad);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.head:focus-visible {
+  outline-offset: -2px;
+}
+.week,
+.short,
+.letter,
+.month {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--soft);
+}
+/* "Tonight" where there is space for it, the weekday where there is not, and only its first letter where a whole month stands side by side. */
+.week,
+.short,
+.letter {
+  position: absolute;
+  top: 0;
+  left: var(--pad);
+  overflow: hidden;
+}
+.week {
+  width: clamp(0px, calc((var(--col) - 54.5px) * 999), 60px);
+}
+.short {
+  width: min(clamp(0px, calc((54.5px - var(--col)) * 999), 40px), clamp(0px, calc((var(--col) - 36.5px) * 999), 40px));
+}
+.letter {
+  width: clamp(0px, calc((36.5px - var(--col)) * 999), 40px);
+}
+.letter.first {
+  color: var(--ink);
+  font-size: 12px;
+}
+.month {
+  display: inline-block;
+  width: clamp(0px, calc((var(--col) - 44.5px) * 999), 40px);
+  margin-left: 4px;
+  /* It cuts without moving the line on which the word stands. */
+  clip-path: inset(0);
+}
+.date {
+  font-weight: 250;
+  font-size: clamp(15px, calc(var(--col) * 0.6), 28px);
+  line-height: 30px;
+  letter-spacing: -0.03em;
+}
+.today .week,
+.today .short,
+.today .letter {
+  color: var(--ink);
+  font-weight: 600;
+}
+.before .date {
+  color: var(--soft);
+}
+.chosen .date {
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .head:hover .week,
+  .head:hover .short,
+  .head:hover .letter {
+    color: var(--ink);
+  }
+}
+
+/* ---- what a night costs */
+.rates {
+  position: relative;
+  padding-bottom: 4px;
+}
+.rate {
+  --num: calc(var(--left) * 0.55em + 2em);
+  --cost: calc(var(--price) * 0.6em + 6px);
+  position: relative;
+  height: 19px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--soft);
+}
+/* What does not fit in one night stands in none: a width that is either nothing or enough. */
+.price,
+.rate i,
+.rate b {
+  display: inline-block;
+  vertical-align: top;
+  overflow: hidden;
+  font: inherit;
+  white-space: pre;
+}
+.rate i {
+  width: clamp(0px, calc((var(--col) - 2px - var(--pad) - var(--num)) * 999), 2.3em);
+}
+/* Where the word "free" has no space beside the numbers, it stands in front of them. */
+.wordy {
+  width: clamp(0px, calc((var(--col) - 2px - var(--pad) - var(--num)) * 999), 6em);
+}
+.terse {
+  width: clamp(0px, calc((var(--pad) + var(--num) + 2px - var(--col)) * 999), 6em);
+}
+.price {
+  flex: none;
+  width: clamp(0px, calc((var(--col) + 3px - var(--pad) - var(--num) - var(--cost)) * 999), var(--cost));
+}
+.long {
+  width: clamp(0px, calc((var(--col) - var(--pad) - 5.7em) * 999), 7em);
+}
+.brief {
+  width: clamp(0px, calc((var(--pad) + 5.7em - var(--col)) * 999), 3em);
+}
+.full {
+  width: clamp(0px, calc((var(--col) - var(--pad) - 2.1em) * 999), 3em);
+}
+.zero {
+  width: clamp(0px, calc((var(--pad) + 2.1em - var(--col)) * 999), 3em);
+}
+.label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: block;
+  width: var(--lead);
+  height: 19px;
+  padding: 0 6px 0 var(--edge);
+  background: linear-gradient(90deg, var(--ground) calc(100% - 6px), rgb(227 222 225 / 0));
+  white-space: nowrap;
+}
+/* A long name fades out at its end. */
+.label > span {
+  display: block;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 12px), transparent);
+  mask: linear-gradient(90deg, #000 calc(100% - 12px), transparent);
+}
+.whole {
+  --num: calc(var(--left) * 0.55em + 2.3em);
+  color: var(--ink);
+}
+.whole .label {
+  font-weight: 600;
+}
+.whole .price {
+  color: var(--soft);
+}
+.cell {
+  position: absolute;
+  top: 0;
+  left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col));
+  width: var(--col);
+  height: 19px;
+  padding-left: var(--pad);
+  display: flex;
+  white-space: nowrap;
+}
+/* A night that is over */
+.was {
+  color: var(--soft);
+}
+.few span:last-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  button.label:hover {
+    color: var(--ink);
+  }
+}
+/* The prices of the type whose rooms are in view */
+.hangs {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 24px;
+  background: var(--ground);
+}
+.hangs .rate {
+  color: var(--ink);
+}
+.hangs .label {
+  font-weight: 600;
+}
+.board:has(.hangs) .heads::after {
+  margin-top: 24px;
+}
+
+/* ---- the rooms */
+.rooms {
+  position: relative;
+  height: calc(var(--rooms) * var(--rh) + var(--heads) * var(--gh) + var(--loose) * var(--lh));
+}
+.now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--lead) + (var(--now) - var(--origin)) * var(--col));
+  width: 1.5px;
+  background: var(--ink);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.row,
+.title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--rooms) * var(--rh) + var(--heads) * var(--gh) + var(--loose) * var(--lh));
+}
+.row {
+  display: flex;
+  height: var(--rh);
+  background: linear-gradient(90deg, rgb(var(--shade) / 0.1) 1px, transparent 1px) var(--lead) 0 / var(--col) 100% repeat-x;
+  /* A guest is held over a row further up, which has become higher */
+  transform: translateY(calc(clamp(0, var(--i) - var(--over, 99999), 1) * 22px));
+  transition:
+    transform 0.32s var(--settle),
+    height 0.32s var(--settle);
+}
+.loose {
+  height: var(--lh);
+  background: none;
+}
+.name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: var(--lead);
+  height: 100%;
+  padding: 0 24px 0 var(--edge);
+  background: linear-gradient(90deg, var(--ground) calc(100% - 34px), rgb(227 222 225 / 0) calc(100% - 12px));
+  white-space: nowrap;
+}
+.name a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  margin-left: -8px;
+  padding: 0 8px;
+}
+.name a:focus-visible {
+  outline-offset: -2px;
+}
+.title {
+  height: var(--gh);
+  pointer-events: none;
+}
+.title > div {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  max-width: 100cqw;
+  padding: 13px 10px 0 var(--edge);
+  background: linear-gradient(var(--ground), var(--ground)) content-box;
+}
+.title b {
+  font-weight: 600;
+}
+.title span,
+.none {
+  font-size: 13px;
+  color: var(--soft);
+}
+.none {
+  height: var(--rh);
+}
+.none > div {
+  height: 100%;
+  padding-top: 2px;
+}
+.none a {
+  margin: -5px 0;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+/* ---- a guest in a room */
+.bar {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col) + 2px);
+  width: calc((var(--to) - var(--from)) * var(--col) - 3px);
+  height: var(--bh);
+  margin-top: calc(var(--bh) / -2);
+  border-radius: 5px;
+  overflow: clip;
+  font-size: 13px;
+  line-height: var(--bh);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* How much of it is over */
+  --cut: calc(max(0, var(--now) - var(--from)) * var(--col));
+  transition:
+    opacity 0.3s,
+    background-color 0.2s;
+}
+/* The name stays on the screen while the bar begins outside. */
+.who {
+  position: sticky;
+  left: calc(var(--lead) - var(--before));
+  display: block;
+  width: max-content;
+  /* A name whose bar began outside has only what can be seen of it. */
+  max-width: var(--wide, 100%);
+  padding: 0 8px;
+  overflow: clip;
+}
+.cut {
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+  mask: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+}
+.later {
+  background-color: var(--stay-later);
+}
+.in {
+  background: linear-gradient(90deg, var(--stay-past) var(--cut), var(--stay-now) var(--cut));
+}
+.late {
+  width: calc((max(var(--to), var(--now)) - var(--from)) * var(--col) - 3px);
+}
+.past {
+  background-color: rgb(239 187 110 / 0.36);
+  color: var(--soft);
+}
+.closed {
+  background: repeating-linear-gradient(115deg, #cfc7cb 0 5px, #d8d2d5 5px 10px);
+}
+/* Where a closed room opens again. The mouse can pull at it. */
+.end {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .end {
+    display: block;
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(14px, 50%);
+    cursor: ew-resize;
+  }
+  .end::after {
+    content: '';
+    position: absolute;
+    inset: 4px 4px 4px auto;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+    opacity: 0;
+    transition: opacity 200ms;
+  }
+  .bar:hover .end::after,
+  .pulled .end::after,
+  .stuck .end::after {
+    opacity: 0.55;
+  }
+}
+.pulling,
+.pulling * {
+  cursor: ew-resize;
+}
+.stuck {
+  opacity: 0.55;
+}
+/* No room yet: it lies in the light until it has one. */
+.bar.loose {
+  overflow: visible;
+  background-color: var(--light);
+  box-shadow: 0 0 16px 4px rgb(255 255 255 / 0.7);
+  font-weight: 500;
+}
+.bar.loose .who {
+  max-width: var(--wide, none);
+}
+/* The line lies inside the bar, because one that began long ago would draw it over the numbers of the rooms. */
+.bar:focus-visible,
+.night:focus-visible {
+  outline-offset: -2px;
+  border-radius: 5px;
+  z-index: 1;
+}
+.pale {
+  opacity: 0.3;
+}
+.open {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .later:hover {
+    background-color: #fbf1e2;
+  }
+  .past:hover {
+    background-color: rgb(239 187 110 / 0.55);
+    color: var(--ink);
+  }
+  .in:hover {
+    background: linear-gradient(90deg, #f2c67f var(--cut), #f8e8cc var(--cut));
+  }
+  .name a:hover {
+    font-weight: 600;
+  }
+}
+/* The cursor of the keyboard on an empty night */
+.night {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col) + 2px);
+  width: calc((var(--to) - var(--from)) * var(--col) - 3px);
+  height: var(--bh);
+  margin-top: calc(var(--bh) / -2);
+  padding: 0 8px;
+  line-height: var(--bh);
+  white-space: nowrap;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+.night:focus-visible {
+  background: rgb(30 154 97 / 0.17);
+  color: var(--ink);
+}
+
+/* ---- an empty night under the pointer, and what would be done */
+.hole,
+.plan {
+  top: calc(var(--rooms) * var(--rh) + var(--heads) * var(--gh) + var(--loose) * var(--lh) + (var(--rh) - var(--bh)) / 2);
+  margin: 0;
+  pointer-events: none;
+}
+.hole {
+  padding: 0 8px;
+  background: rgb(30 154 97 / 0.17);
+  transition: none;
+}
+.hole[data-wish] {
+  background: rgb(30 154 97 / 0.24);
+}
+.plan {
+  border: 1.5px dashed rgb(var(--shade) / 0.75);
+  background: rgb(251 246 243 / 0.72);
+  line-height: calc(var(--bh) - 3px);
+  animation: appear 0.3s;
+}
+.plan .who {
+  padding: 0 6.5px;
+}
+.wish {
+  padding: 0 6.5px;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- a guest in the hand: rooms that take them show their free nights, everything else steps back, and light falls where they would be */
+.holding {
+  cursor: grabbing;
+}
+.holding .bar {
+  background: #ebe1d8;
+  color: var(--soft);
+  cursor: inherit;
+}
+.holding .bar.in {
+  background: #ead8c1;
+}
+.holding .bar.closed {
+  background: #d8d1d5;
+}
+.holding .bar.loose:not(.gone) {
+  background: #efe9ea;
+  box-shadow: none;
+}
+.no .name {
+  color: var(--soft);
+}
+.no .name svg {
+  opacity: 0.45;
+}
+.takes {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--lead) + (var(--hf) - var(--origin)) * var(--col) + 2px);
+  width: calc((var(--ht) - var(--hf)) * var(--col) - 3px);
+  height: var(--bh);
+  margin-top: calc(var(--bh) / -2);
+  border-radius: 5px;
+  background: rgb(30 154 97 / 0.19);
+  animation: appear 0.35s;
+  transition:
+    height 0.32s var(--settle),
+    margin 0.32s var(--settle);
+}
+/* The nights that were slept already stay where they are. */
+.holding .bar.gone {
+  background: linear-gradient(90deg, #ead8c1 calc(var(--cut) - 1px), transparent 0);
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.32);
+}
+.gone .who,
+.comes {
+  visibility: hidden;
+}
+.ray {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: 100cqw;
+  height: 100%;
+  margin-right: -100cqw;
+  background: linear-gradient(90deg, #fffdfb var(--lead), rgb(251 246 243 / 0.96) 45%, rgb(251 246 243 / 0) 94%);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+/* It leaves the room, and opens until it is as high as the row. This part lies over the bars that end here. */
+.name::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 calc(var(--edge) + 6px);
+  background: linear-gradient(90deg, #fff, #fffdfb);
+  clip-path: polygon(0 34%, calc(100% - 26px) 0, 100% 0, 100% 100%, calc(100% - 26px) 100%, 0 66%);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.over {
+  z-index: 3;
+  height: calc(var(--rh) + 22px);
+  background: none;
+}
+.over .ray,
+.over .name::before {
+  opacity: 1;
+}
+.over .name {
+  color: var(--ink);
+  font-weight: 600;
+}
+.over .bar:not(.gone) {
+  background-color: var(--stay-later);
+  color: var(--ink);
+}
+.over.fit .takes {
+  height: calc(var(--bh) + 14px);
+  margin-top: calc(var(--bh) / -2 - 7px);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1.5px var(--available);
+}
+
+/* These two lie above the whole page, in pixels of the screen. */
+.held {
+  position: fixed;
+  z-index: 50;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--occupied);
+  box-shadow: var(--held);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: grabbing;
+  pointer-events: none;
+  animation: lift 0.16s var(--settle);
+}
+@keyframes lift {
+  from {
+    box-shadow: 0 0 0 rgb(var(--shade) / 0);
+  }
+}
+/* What goes on at the right runs off the page, as it comes out of nothing at the left. */
+.edge {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: 126px;
+  bottom: 0;
+  width: calc(var(--edge) + 4px);
+  background: linear-gradient(90deg, rgb(227 222 225 / 0), var(--ground));
+  pointer-events: none;
+}
+
+/* ---- what the page says */
+.hint {
+  padding-left: 2px;
+}
+
+/* ---- a laptop: 1280 wide, or a low window */
+@media (max-width: 1380px), (max-height: 850px) {
+  .edge {
+    top: 114px;
+  }
+  .board {
+    --lead: calc(var(--edge) + max(98px, 40px + var(--longest) * 9.6px));
+    --pad: 6px;
+  }
+  .rate {
+    font-size: 12.5px;
+  }
+}
+/* The names of the months get shorter before the days reach the hotel. */
+@media (min-width: 721px) and (max-width: 900px) {
+  .wide {
+    display: none;
+  }
+  .mid {
+    display: inline;
+  }
+}
+/* What lies under an open booking is gone as soon as it has arrived, so that no days look out above it. */
+@media (min-width: 721px) {
+  [data-open] .board {
+    -webkit-mask: linear-gradient(90deg, #000 calc(100% - 48px), transparent) 0 0 / calc(100% - var(--panel) + 12px) 100% no-repeat;
+    mask: linear-gradient(90deg, #000 calc(100% - 48px), transparent) 0 0 / calc(100% - var(--panel) + 12px) 100% no-repeat;
+    animation: under 0.32s step-end;
+  }
+}
+@keyframes under {
+  from {
+    -webkit-mask-size: calc(100% + 48px) 100%;
+    mask-size: calc(100% + 48px) 100%;
+  }
+}
+/* ---- a finger needs higher rows */
+@media (max-width: 720px), (pointer: coarse) {
+  .cal {
+    --rh: 44px;
+    --bh: 32px;
+    --gh: 42px;
+    --lh: 46px;
+  }
+  .label {
+    pointer-events: none;
+  }
+}
+@media (max-width: 720px) {
+  .edge {
+    display: none;
+  }
+  .wide {
+    display: none;
+  }
+  .slim {
+    display: inline;
+  }
+  .board {
+    --n: 7;
+    --lead: calc(var(--edge) + 28px + var(--longest) * 9.6px);
+    --pad: 5px;
+    --before: 1px;
+    --col: max(24px, calc((100cqw - var(--lead)) / var(--n)));
+  }
+  .board[data-view='two'] {
+    --n: 14;
+  }
+  .now {
+    top: var(--gh);
+  }
+  .sheet {
+    padding-bottom: 20px;
+  }
+  .name {
+    padding-right: 0;
+    background: linear-gradient(90deg, var(--ground) calc(100% - 9px), rgb(227 222 225 / 0));
+  }
+  .name a {
+    gap: 6px;
+    padding-right: 0;
+  }
+  /* "No room yet", in two lines */
+  .loose .name {
+    font-size: 13px;
+    line-height: 16px;
+    white-space: normal;
+  }
+  .date {
+    font-size: clamp(15px, calc(var(--col) * 0.6), 24px);
+  }
+  .cal [data-voice]::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 16px;
+    background: linear-gradient(rgb(227 222 225 / 0), var(--ground));
+    pointer-events: none;
+  }
+  .more {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

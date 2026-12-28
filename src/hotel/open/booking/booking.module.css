@@ -1,0 +1,359 @@
+/* docs/LOOK.md. Two lines hold everything: the name and the marks stand on the first, the words, the buttons and the box on the second, 34 px further in. */
+.body {
+  --in: 34px;
+  animation: come 0.32s var(--settle) both;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.situation {
+  display: grid;
+  gap: 4px;
+  margin: 26px 0 0 var(--in);
+}
+.steps {
+  margin-top: 22px;
+}
+.lines {
+  margin: 18px 0 0 var(--in);
+}
+
+/* ---- a room that is not ready yet, and what would change */
+.why {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.tubes {
+  width: 100%;
+  margin-top: -2px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) 72px;
+  align-items: center;
+  min-height: 32px;
+}
+.whose {
+  overflow: hidden;
+  padding-right: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.whose b {
+  display: inline-block;
+  min-width: 40px;
+}
+.at {
+  padding-left: 12px;
+  font-size: 13px;
+  text-align: right;
+  white-space: nowrap;
+}
+.row:first-child .at {
+  font-weight: 600;
+}
+/* What goes to the guest stands there word by word, like everything else that was written to them. */
+.letter {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding-left: 34px;
+  max-width: 594px;
+  text-wrap: pretty;
+}
+.hours {
+  margin: 2px 72px 0 168px;
+}
+
+/* ---- questions and forms */
+.choice {
+  margin: 6px 0 4px;
+}
+.money {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  gap: 0 16px;
+  align-items: start;
+  margin: 8px 0;
+}
+.money > .wide {
+  grid-column: 1 / -1;
+  margin-bottom: 10px;
+}
+/* On one line with the words inside the field beside it */
+.beside {
+  padding-top: calc(24px + (var(--press) - 20px) / 2);
+  text-wrap: pretty;
+}
+.ways {
+  display: contents;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin-bottom: 8px;
+}
+.fields .wide {
+  grid-column: 1 / -1;
+}
+.label {
+  margin-bottom: 6px;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+.pick {
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.after {
+  margin-top: 16px;
+}
+/* Its words, and not its edge, stand on the line of everything else. */
+.edge {
+  margin-left: -14px;
+  color: var(--soft);
+}
+.sure {
+  max-width: 520px;
+  padding-top: 8px;
+}
+.rooms [role='radiogroup'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+/* ---- the bill */
+.bill {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bill td,
+.bill th {
+  padding: 5px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+.bill .sum {
+  padding-left: 16px;
+  text-align: right;
+  white-space: nowrap;
+}
+.bill tfoot > tr > * {
+  padding-top: 12px;
+  font-weight: 600;
+}
+.entry {
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--shade) / 0.28);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 0 6px;
+  font-size: 13px;
+}
+.gone .entry,
+.gone .sum {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+
+/* ---- what was said and done */
+.said {
+  display: grid;
+  gap: 14px;
+}
+.said + *,
+* + .said {
+  margin-top: 16px;
+}
+.whole {
+  white-space: pre-wrap;
+  text-wrap: pretty;
+}
+/* What the hotel wrote stands further in. */
+.ours {
+  padding-left: 34px;
+}
+.own {
+  margin-bottom: 12px;
+}
+.change {
+  position: relative;
+}
+.by {
+  position: absolute;
+  top: 1px;
+  left: -26px;
+  width: 16px;
+  height: 18px;
+}
+.other {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: var(--row);
+  border-radius: 6px;
+}
+.write {
+  margin-top: 16px;
+}
+.write:first-child {
+  margin-top: 0;
+}
+
+/* ---- the short list beside the panel */
+.listTitle {
+  margin-bottom: 8px;
+  color: var(--soft);
+  font-size: 13px;
+}
+.guest {
+  position: relative;
+}
+.guest::before {
+  content: '';
+  position: absolute;
+  inset: 0 -14px;
+  border-radius: 8px;
+  background: var(--light);
+  opacity: 0;
+  filter: blur(3px);
+  transition: opacity 0.35s;
+}
+.now::before {
+  opacity: 0.95;
+}
+.guest a {
+  position: relative;
+  display: grid;
+  grid-template-columns: 78px 52px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 32px;
+}
+.days a {
+  grid-template-columns: 100px 52px minmax(0, 1fr) auto;
+}
+.when {
+  color: var(--soft);
+  white-space: nowrap;
+}
+/* Beside a wide panel the names need the room. The list is in the order of the hours anyway. */
+.short {
+  container-type: inline-size;
+}
+@container (max-width: 380px) {
+  .guest a,
+  .days a {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+  }
+  .when {
+    display: none;
+  }
+}
+.guest a:focus-visible {
+  outline-offset: -2px;
+}
+.state {
+  padding-left: 12px;
+  color: var(--soft);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.now .state {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .entry:hover {
+    text-decoration-color: currentColor;
+  }
+  .edge:hover,
+  .other:hover {
+    color: var(--ink);
+  }
+  .other:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .guest:not(.now):hover::before {
+    opacity: 0.55;
+  }
+}
+
+@media (max-width: 1380px), (max-height: 850px) {
+  .situation {
+    margin-top: 18px;
+  }
+  .steps {
+    --line: 40px;
+    margin-top: 14px;
+  }
+  .lines {
+    margin-top: 12px;
+  }
+  .guest a {
+    min-height: 28px;
+  }
+}
+@media (max-width: 1140px) {
+  .row {
+    grid-template-columns: 140px minmax(0, 1fr) 68px;
+  }
+  .hours {
+    margin: 2px 68px 0 140px;
+  }
+}
+@media (max-width: 720px) {
+  .body {
+    --in: 0px;
+  }
+  /* The name stands above its tube. */
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    padding-bottom: 10px;
+  }
+  .row > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .hours {
+    margin: -4px 0 0;
+  }
+  .money,
+  .rooms [role='radiogroup'],
+  .fields,
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .beside {
+    padding-top: 8px;
+  }
+  .by {
+    position: static;
+    margin-bottom: 4px;
+  }
+}

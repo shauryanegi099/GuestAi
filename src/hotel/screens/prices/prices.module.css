@@ -1,0 +1,446 @@
+/* Nights across, room types down. Every night is a glass, and the amber in it is what is sold. */
+.onPhone {
+  display: none;
+}
+.onTable {
+  display: contents;
+}
+
+/* ---- the window, which scrolls in both directions */
+.board {
+  --n: 14;
+  --pad: 9px;
+  --before: 0px;
+  --lead: calc(var(--edge) + 136px);
+  /* The longest price has to fit into a night. */
+  --least: calc(var(--len) * 7.4px + 18px);
+  --col: max(var(--least), calc((100cqw - var(--lead) - var(--edge)) / var(--n)));
+  --high: clamp(100px, calc((100svh - var(--head) - 390px) / var(--types)), 200px);
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.board::-webkit-scrollbar {
+  display: none;
+}
+@supports (width: round(down, 1px, 1px)) {
+  .board {
+    --col: max(var(--least), round(down, calc((100cqw - var(--lead) - var(--edge)) / var(--n)), 1px));
+  }
+}
+.board[data-view='week'] {
+  --n: 7;
+}
+.board[data-view='month'] {
+  --n: 30;
+}
+.sheet {
+  position: relative;
+  width: calc(var(--lead) + var(--many) * var(--col) + var(--edge));
+  /* The last type can stand above the words at the bottom */
+  padding-bottom: calc(max(var(--covered, 64px), var(--dock-high)) + 34px);
+}
+.heads {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  height: 56px;
+  background: var(--ground);
+}
+.heads::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 14px;
+  background: linear-gradient(var(--ground), rgb(227 222 225 / 0));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.board[data-down] .heads::after {
+  opacity: 1;
+}
+
+/* ---- one type */
+.types {
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+.row {
+  position: relative;
+  height: var(--high);
+  scroll-margin: 62px 0 calc(max(var(--covered, 64px), var(--dock-high)) + 24px);
+}
+.name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: var(--lead);
+  height: 100%;
+  padding: 0 0 0 var(--edge);
+  background: linear-gradient(90deg, var(--ground) calc(100% - 8px), rgb(227 222 225 / 0));
+}
+.name button {
+  display: grid;
+  width: 100%;
+  padding: 8px 14px 0 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+.name b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-bottom: 2px;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---- one night */
+.cell {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col));
+  width: var(--col);
+  padding: 4px 0 0 var(--pad);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+/* The light it lies in when it is chosen */
+.cell::before {
+  content: '';
+  position: absolute;
+  inset: 0 1.5px;
+  border-radius: 12px;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.cell > span,
+.idea {
+  position: relative;
+}
+/* The numbers stand above the glass, so that no line ever runs through them. */
+.cell > .glass {
+  position: absolute;
+  inset: 55px 1.5px 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgb(var(--shade) / 0.055);
+  transition: background-color 0.2s;
+}
+/* What is sold stands in it like light, with a bright line on top. What is closed is grey above it. */
+.level {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#f7dcb0, var(--occupied-calm));
+  box-shadow: inset 0 1.5px rgb(255 255 255 / 0.7);
+  transform: translateY(calc((1 - var(--sold)) * 100%));
+  transition: transform 0.8s var(--settle);
+}
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--shade) / 0.12);
+  transform: translateY(calc((1 - var(--sold) - var(--closed)) * 100%));
+}
+.price {
+  display: block;
+  font-size: min(24px, calc((var(--col) - 16px) / (var(--len) * 0.56)));
+  line-height: 28px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  animation: comes 0.28s var(--settle);
+}
+/* Somebody chose this price. The usual ones are light. */
+.own .price {
+  font-weight: 600;
+}
+@keyframes comes {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.was,
+.idea,
+.left,
+.stay {
+  display: block;
+  width: fit-content;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+/* A word that has no space stands nowhere: its width is either nothing or enough. */
+.cell i {
+  display: inline-block;
+  vertical-align: top;
+  overflow: hidden;
+  font-style: normal;
+  white-space: pre;
+  max-width: clamp(0px, calc((var(--col) - 57px) * 999), 3.6em);
+}
+.cell > .stay {
+  position: absolute;
+  left: var(--pad);
+  bottom: 6px;
+  color: var(--ink);
+}
+.few {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* An idea to ask more stands in a glass that is nearly full, one to ask less in one that is nearly empty. So the line on top of the light is never near it. */
+.cell > .idea {
+  position: absolute;
+  left: calc(var(--pad) - 4px);
+  top: calc(55px + max(6px, (var(--high) - 55px) * 0.24));
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+/* The finger may land a little beside it. */
+.idea::after {
+  content: '';
+  position: absolute;
+  inset: -3px -8px -6px;
+}
+.over {
+  cursor: default;
+}
+.over > .glass {
+  opacity: 0.55;
+}
+.edge {
+  pointer-events: none;
+}
+
+/* ---- what is chosen lies in the light */
+.chosen::before,
+.changes::before {
+  background: var(--light);
+  box-shadow: 0 0 20px 5px rgb(255 255 255 / 0.75);
+}
+.chosen,
+.changes {
+  z-index: 1;
+}
+.changes .price,
+.new {
+  font-weight: 600;
+}
+/* What Guest AI would do is only an outline until somebody says yes. */
+.planned::after,
+.cell:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0 1.5px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  pointer-events: none;
+}
+.planned .price {
+  font-weight: 600;
+}
+.cell:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+@media (hover: hover) {
+  .cell:not(.over, .chosen, .changes):hover::before {
+    background: rgb(255 255 255 / 0.5);
+  }
+  .idea:hover {
+    background: var(--light);
+  }
+  .name button:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+}
+
+/* ---- what should happen */
+.says.busy {
+  padding-top: 40px;
+}
+.says.busy > .form {
+  flex: 1 1 100%;
+  max-width: none;
+}
+.form {
+  display: grid;
+  gap: 8px;
+}
+.which,
+.how,
+.field,
+.do,
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.which svg {
+  width: 13px;
+  height: 13px;
+  margin: 1px -4px 0 -2px;
+  color: var(--soft);
+}
+.single {
+  font-weight: 600;
+}
+.how {
+  gap: 8px 12px;
+}
+.amount {
+  width: 118px;
+}
+.amount.short {
+  width: 132px;
+}
+.do {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.words {
+  min-height: 28px;
+  gap: 4px 14px;
+}
+.words p {
+  max-width: 620px;
+}
+.period {
+  display: grid;
+  gap: 10px;
+  padding: 4px;
+}
+.checks {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 4px 6px;
+}
+.hint {
+  max-width: 560px;
+}
+
+/* ---- narrow, and phones */
+@media (max-width: 1140px) {
+  .board {
+    --lead: calc(var(--edge) + 118px);
+  }
+}
+@media (max-width: 900px) {
+  .board:not([data-view]) {
+    --n: 7;
+  }
+}
+@media (max-width: 720px) {
+  .onTable {
+    display: none;
+  }
+  .onPhone {
+    display: contents;
+  }
+  .list.onPhone {
+    display: block;
+    padding: 0 var(--edge);
+  }
+  .board {
+    display: none;
+  }
+  .page.page {
+    height: auto;
+    min-height: calc(100svh - var(--head));
+    padding-bottom: calc(var(--dock-high) + 24px);
+  }
+  .night {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    height: 100%;
+    text-align: left;
+  }
+  .when {
+    display: grid;
+    line-height: 19px;
+  }
+  .when b {
+    font-weight: 600;
+  }
+  .when span {
+    font-size: 14px;
+    color: var(--soft);
+    white-space: nowrap;
+  }
+  .tube {
+    height: 10px;
+    border-radius: 5px;
+    background:
+      linear-gradient(90deg, var(--occupied-calm) calc(var(--sold) * 100%), rgb(var(--shade) / 0.18) 0 calc((var(--sold) + var(--closed)) * 100%), rgb(var(--shade) / 0.07) 0);
+  }
+  /* The idea stands before the price. Whoever listens hears the price first. */
+  .cost {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 88px;
+  }
+  .cost u {
+    font-size: 14px;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .cost .price {
+    font-size: 24px;
+  }
+  .month {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding-bottom: 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .inSheet {
+    gap: 16px;
+  }
+  .inSheet .field,
+  .inSheet .hows {
+    width: 100%;
+  }
+  .inSheet .hows > [role='radiogroup'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    text-align: center;
+  }
+  .inSheet .amount {
+    flex: 1;
+    width: auto;
+  }
+}

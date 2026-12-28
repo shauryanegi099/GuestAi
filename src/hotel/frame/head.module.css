@@ -1,0 +1,234 @@
+.head {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  height: var(--head);
+  padding: 0 var(--edge);
+}
+/* Once the page is scrolled its words pass below the head, so they fade into the ground there. */
+.head::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -22px;
+  background: linear-gradient(var(--ground) 72%, rgb(227 222 225 / 0));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.scrolled::before {
+  opacity: 1;
+}
+
+/* The names of the pages are always whole. A long name of a hotel gives way. */
+.nav {
+  flex: 1 0 auto;
+}
+.nav ul {
+  display: flex;
+  gap: 2px;
+}
+.nav a {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 18px;
+  line-height: 36px;
+  color: var(--soft);
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.nav a:active {
+  background: rgb(var(--shade) / 0.1);
+}
+.nav a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* The heavier word is as wide as the lighter one, so that nothing moves when another page is chosen. */
+.nav a > [data-text] {
+  display: inline-grid;
+}
+.nav a > [data-text]::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+.nav i {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink);
+}
+.tools {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-right: -12px;
+}
+.menu {
+  display: none;
+}
+@media (hover: hover) {
+  .nav a:hover {
+    color: var(--ink);
+    background: rgb(255 255 255 / 0.4);
+  }
+}
+
+@media (max-width: 1380px) {
+  .head {
+    gap: 16px;
+  }
+  .nav ul {
+    gap: 0;
+  }
+  .nav a {
+    padding: 0 6px;
+  }
+  .tools {
+    gap: 0;
+  }
+}
+@media (max-width: 1260px) {
+  .tools button {
+    width: var(--press);
+    padding: 0;
+  }
+  .tools span {
+    display: none;
+  }
+}
+
+/* Too narrow for ten words in a row: they move into a menu. */
+@media (max-width: 1140px) {
+  .head {
+    gap: 8px;
+  }
+  .menu {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    margin-left: auto;
+    padding: 0 14px;
+    border-radius: 22px;
+    font-weight: 600;
+    transition: background-color 0.2s;
+  }
+  .menu:active {
+    background: rgb(var(--shade) / 0.12);
+  }
+  .nav {
+    position: absolute;
+    z-index: 40;
+    right: calc(var(--edge) - 8px);
+    top: calc(var(--head) - 4px);
+    width: 300px;
+    padding: 10px;
+    border-radius: 22px;
+    background: var(--light);
+    box-shadow: var(--menu);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px) scale(0.985);
+    transform-origin: 80% 0;
+    transition:
+      opacity 0.16s,
+      transform 0.32s var(--settle),
+      visibility 0s 0.16s;
+  }
+  .shown {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      opacity 0.12s,
+      transform 0.32s var(--settle),
+      visibility 0s;
+  }
+  .nav ul {
+    display: grid;
+    gap: 0;
+  }
+  .nav a {
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 14px;
+    line-height: 44px;
+  }
+  @media (hover: hover) {
+    .menu:hover {
+      background: rgb(255 255 255 / 0.5);
+    }
+    .nav a:hover {
+      background: rgb(var(--shade) / 0.065);
+    }
+  }
+}
+
+/* On a phone the menu lies under the thumb, beside the box. */
+@media (max-width: 720px) {
+  /* It scrolls away with the page. Without a layer of its own, the menu can lie above the box and the name below an open guest. */
+  .head {
+    position: relative;
+    z-index: auto;
+  }
+  .head::before {
+    display: none;
+  }
+  .tools {
+    margin-left: auto;
+    margin-right: -12px;
+  }
+  .menu {
+    position: fixed;
+    z-index: 9;
+    left: 12px;
+    bottom: calc(14px + var(--safe-bottom));
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin: 0;
+    padding: 0;
+    border-radius: 24px;
+    background: #efebed;
+    box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.2);
+    transition: clip-path 0s 0.5s;
+    clip-path: inset(-6px);
+  }
+  /* The keyboard of a phone is open for an answer to a guest, see dock.module.css. */
+  :global([data-kind]:has([data-talk] textarea:focus)) .menu {
+    clip-path: inset(50%);
+    transition: none;
+  }
+  .where {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+  .nav {
+    position: fixed;
+    inset: auto 12px calc(72px + var(--safe-bottom));
+    width: auto;
+    transform: translateY(12px) scale(0.985);
+    transform-origin: 0 100%;
+  }
+  .shown {
+    transform: none;
+  }
+  .nav ul {
+    grid-template-columns: 1fr 1fr;
+  }
+}

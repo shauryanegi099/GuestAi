@@ -1,0 +1,19 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  .rows {
+    position: relative;
+  }
+  .row {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--row);
+    /* A closed gap: the rows below move up. A list in another order is another list and has another key. */
+    transition: transform 0.2s var(--settle);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .row {
+      transition: none;
+    }
+  }
+}

@@ -1,0 +1,58 @@
+/* ---- what was seen in the rooms, under the lists */
+.seen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px var(--gap);
+  margin-top: 40px;
+}
+.seen h2 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.seen ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.seen li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 40px;
+}
+.number {
+  position: relative;
+  flex: none;
+  min-width: 34px;
+  font-weight: 600;
+}
+.number::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .seen {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  /* What can be done with the chosen rooms stays in sight while more are chosen. */
+  .choosing > [data-voice] {
+    position: sticky;
+    z-index: 7;
+    top: 0;
+    background: var(--ground);
+  }
+  .seen li {
+    min-height: 56px;
+  }
+}

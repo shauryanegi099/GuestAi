@@ -1,0 +1,284 @@
+/* Room and how clean it is stand in the left 60 %. The right 40 % is covered while a room is open, and nothing has to move for it. */
+.table {
+  --cols: 40px 236px 190px minmax(0, 1fr) 150px 140px;
+}
+.line {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+}
+.line > span {
+  min-width: 0;
+  padding-right: 14px;
+  white-space: nowrap;
+}
+.heads {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  margin: 0 calc(var(--edge) * -1);
+  padding: 0 var(--edge);
+  background: var(--ground);
+}
+.heads::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 14px;
+  background: linear-gradient(var(--ground), rgb(227 222 225 / 0));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+[data-down] .heads::after {
+  opacity: 1;
+}
+.names {
+  height: 36px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 1px -14px;
+  border-radius: 8px;
+  background: var(--light);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.row > span {
+  isolation: isolate;
+}
+.chosen::before {
+  opacity: 0.75;
+}
+/* 56 empty boxes under each other are louder than the rooms beside them. */
+.row .check {
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+.row .check:focus-within,
+.chosen .check {
+  opacity: 1;
+}
+.room {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+/* The number is the link, and it covers the line. What else can be pressed lies above it. */
+.name {
+  flex: none;
+  min-width: 34px;
+  font-weight: 600;
+}
+.name::after {
+  content: '';
+  position: absolute;
+  inset: 0 -14px;
+  border-radius: 8px;
+}
+.name:focus-visible {
+  outline: none;
+}
+.name:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--soft);
+}
+.line > .tonight {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.empty {
+  color: var(--soft);
+}
+.check,
+.state button,
+.cleaner button,
+.last button {
+  position: relative;
+  z-index: 1;
+}
+.pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 28px;
+  margin-left: -10px;
+  padding: 0 10px;
+  border-radius: 14px;
+  transition: background-color 0.2s;
+}
+.pick svg {
+  width: 13px;
+  height: 13px;
+  color: var(--soft);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pick i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.dirty {
+  box-shadow: inset 0 0 0 2px var(--preparing);
+}
+.cleaning {
+  background: var(--preparing);
+}
+.clean {
+  background: var(--available-calm);
+}
+.checked {
+  background: var(--available);
+}
+.quiet {
+  height: 28px;
+  padding: 0 10px;
+  margin-left: -10px;
+  border-radius: 14px;
+  font-size: 13px;
+  color: var(--soft);
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    background-color 0.2s;
+}
+.quiet:focus-visible,
+.on {
+  opacity: 1;
+}
+.on {
+  color: var(--ink);
+  font-weight: 500;
+}
+.open::after {
+  background: rgb(255 255 255 / 0.35);
+  z-index: -1;
+}
+@media (hover: hover) {
+  .row:hover::before {
+    opacity: 0.55;
+  }
+  .chosen:hover::before {
+    opacity: 0.9;
+  }
+  .row:hover .check {
+    opacity: 1;
+  }
+  .row:hover .quiet,
+  .row:hover .pick svg,
+  .pick:hover svg {
+    opacity: 1;
+  }
+  .pick:hover,
+  .quiet:hover {
+    background: rgb(var(--shade) / 0.08);
+  }
+}
+.pick:focus-visible svg {
+  opacity: 1;
+}
+@media (max-width: 1380px) {
+  .table {
+    --cols: 38px 204px 176px minmax(0, 1fr) 124px 128px;
+  }
+}
+@media (max-width: 1140px) {
+  .table {
+    --cols: 40px 60px 168px minmax(0, 1fr) 116px;
+  }
+  .type,
+  .last {
+    display: none;
+  }
+  .table.second {
+    --cols: 40px 60px 168px minmax(0, 1fr) 0 128px;
+  }
+  .second .last {
+    display: block;
+  }
+  .second .cleaner {
+    visibility: hidden;
+  }
+}
+@media (pointer: coarse) {
+  .table {
+    --row: 46px;
+  }
+  .pick,
+  .quiet {
+    height: 40px;
+  }
+  .pick svg {
+    opacity: 1;
+  }
+}
+@media (max-width: 720px) {
+  .table,
+  .table.second {
+    --row: 62px;
+    --cols: 52px minmax(0, 1fr) auto;
+  }
+  .heads {
+    display: none;
+  }
+  .check {
+    display: none;
+  }
+  .choosing {
+    --cols: 40px 52px minmax(0, 1fr) auto;
+  }
+  .choosing .check,
+  .choosing .row .check {
+    display: block;
+    opacity: 1;
+  }
+  .choosing .heads {
+    display: block;
+    position: static;
+  }
+  .choosing .names > span:not(.check, :nth-child(2)) {
+    display: none;
+  }
+  .line > span {
+    padding-right: 0;
+  }
+  .name {
+    font-size: 20px;
+    font-weight: 500;
+  }
+  .line > .tonight {
+    order: 2;
+    font-size: 14px;
+    line-height: 18px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+    padding-right: 10px;
+  }
+  .state {
+    order: 3;
+  }
+  .state .pick {
+    margin: 0 -10px 0 0;
+  }
+  .cleaner,
+  .last,
+  .second .last {
+    display: none;
+  }
+}

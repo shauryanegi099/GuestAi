@@ -1,0 +1,1 @@
+A hotel as a model in 3D. One room lights up, and its light falls onto the words: Your hotel shows you what it needs.

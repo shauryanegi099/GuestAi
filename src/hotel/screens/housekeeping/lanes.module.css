@@ -1,0 +1,656 @@
+/* The day as a row of glasses, one for everybody who cleans. The hours lie across, and every room fills the time it takes. */
+.board {
+  /* The script reads this: lists beside a scale of hours. */
+  --lanes: 1;
+  --who: 292px;
+  --high: 54px;
+  --plan: #c7d4f4;
+  --deep: #92adeb;
+  /* What nobody gets to any more stands behind the end of the day. */
+  --rest: 0px;
+  position: relative;
+}
+.rest {
+  --rest: 70px;
+}
+.holding,
+.holding * {
+  cursor: grabbing;
+}
+
+/* ---- the hours */
+.ruler {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  height: 40px;
+  margin: 0 calc(var(--edge) * -1);
+  padding: 0 calc(var(--edge) + var(--rest)) 0 calc(var(--edge) + var(--who));
+  background: var(--ground);
+}
+.ruler::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 14px;
+  background: linear-gradient(var(--ground), rgb(227 222 225 / 0));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+[data-down] .ruler::after {
+  opacity: 1;
+}
+.blank {
+  visibility: hidden;
+}
+.hours {
+  position: relative;
+  display: block;
+  height: 100%;
+}
+.hour,
+.time {
+  position: absolute;
+  top: 9px;
+  left: calc(var(--at) * 100%);
+  translate: -50% 0;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.hour::after {
+  content: '';
+  position: absolute;
+  top: 25px;
+  left: 50%;
+  width: 1px;
+  height: 6px;
+  background: rgb(var(--shade) / 0.3);
+}
+.under {
+  visibility: hidden;
+}
+.time {
+  padding: 2px 9px;
+  margin-top: -2px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--light);
+  font-weight: 500;
+}
+
+/* ---- one line for each of them */
+.lanes {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  padding: 4px 0 8px;
+}
+/* The line for now runs behind the rooms, from one glass to the next. What is done of a room ends where the line is. */
+.lanes[data-now] .track::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  left: calc(var(--now) * 100%);
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: rgb(var(--shade) / 0.85);
+}
+.lanes[data-now] .lane:first-child .track::before {
+  top: -12px;
+}
+.lane {
+  display: grid;
+  grid-template-columns: var(--who) minmax(0, 1fr);
+  align-items: center;
+}
+.who {
+  display: grid;
+  grid-template: 'name do' auto 'load do' auto / minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  padding-right: 18px;
+}
+.name {
+  grid-area: name;
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: visible;
+}
+.menu::before {
+  content: '';
+  position: absolute;
+  inset: -4px -10px;
+  border-radius: 10px;
+  transition: background-color 0.2s;
+}
+.menu svg {
+  width: 14px;
+  height: 14px;
+  color: var(--soft);
+}
+/* It stays in sight beside many rooms. */
+.loose .who {
+  position: sticky;
+  top: 48px;
+  align-self: start;
+  align-content: center;
+  min-height: var(--high);
+}
+.load {
+  grid-area: load;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+.who .do {
+  grid-area: do;
+}
+
+/* ---- the glass, and the rooms in it */
+.track {
+  position: relative;
+  height: var(--high);
+  margin: 0 var(--rest) 0 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 13px;
+  background: rgb(var(--shade) / 0.07);
+  box-shadow: inset 0 1px 2px rgb(var(--shade) / 0.12);
+  transition: background-color 0.2s;
+}
+.slot {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: calc(var(--from) * 100%);
+  width: calc((var(--to) - var(--from)) * 100% - 3px);
+  container-type: inline-size;
+}
+.bar {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: 'number at' auto 'guest guest' auto / minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 6px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 10px;
+  /* The light from above, as on the rooms of the hotel */
+  background: linear-gradient(rgb(255 255 255 / 0.36), rgb(255 255 255 / 0) 70%) var(--plan);
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.3s;
+}
+.number {
+  grid-area: number;
+  font-size: 16px;
+  line-height: 21px;
+  font-weight: 600;
+}
+.long .number {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.at {
+  grid-area: at;
+  align-self: end;
+  font-size: 12.5px;
+  line-height: 20px;
+  color: rgb(42 26 34 / 0.78);
+}
+.guest {
+  grid-area: guest;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 17px;
+}
+.guest:empty,
+.when,
+.words {
+  display: none;
+}
+/* Somebody is at it: what is done is darker, up to the line for now. */
+.current .bar {
+  background: linear-gradient(rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 70%), linear-gradient(90deg, var(--deep) calc(var(--done) * 100%), var(--plan) 0);
+}
+/* The guest of last night is still in it. */
+.leaves .bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--occupied);
+}
+.leaves .bar {
+  padding-left: 13px;
+}
+/* A guest who stays: only a fresh up */
+.service {
+  --plan: #dae1f1;
+  --deep: #aebfeb;
+}
+.service .number {
+  font-weight: 500;
+}
+/* It is not ready when its guest comes. This is where the light is. */
+.late .bar {
+  background: var(--light);
+  box-shadow: 0 0 18px 5px rgb(255 255 255 / 0.8);
+}
+.late.current .bar {
+  background: linear-gradient(90deg, #cfd9f5 calc(var(--done) * 100%), var(--light) 0);
+}
+.light {
+  position: absolute;
+  z-index: 1;
+  bottom: -3px;
+  left: calc(var(--comes) * 100%);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 2px var(--occupied),
+    0 0 14px 5px rgb(235 149 20 / 0.55);
+  pointer-events: none;
+}
+.open {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.slot > .do {
+  display: none;
+}
+.bar:focus-visible {
+  outline-offset: -2px;
+}
+.over {
+  display: none;
+}
+.more {
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  translate: 0 -50%;
+}
+/* A name like Harbour12 needs the whole line. */
+@container (max-width: 176px) {
+  .long .at {
+    display: none;
+  }
+}
+@container (max-width: 118px) {
+  .bar {
+    grid-template: 'number' auto 'at' auto / minmax(0, 1fr);
+    padding: 0 8px;
+  }
+  .at {
+    align-self: auto;
+    line-height: 17px;
+  }
+  .at + .guest {
+    display: none;
+  }
+  .guest {
+    grid-area: at;
+  }
+}
+@container (max-width: 82px) {
+  .service .guest {
+    display: none;
+  }
+}
+@container (max-width: 62px) {
+  .bar {
+    grid-template-columns: auto;
+    justify-content: center;
+    padding: 0 2px;
+  }
+  .leaves .bar {
+    padding-left: 6px;
+  }
+  .at,
+  .guest {
+    display: none;
+  }
+  .number {
+    font-size: 13px;
+  }
+}
+@container (max-width: 31px) {
+  .number {
+    font-size: 10.5px;
+    letter-spacing: -0.03em;
+  }
+}
+
+/* ---- rooms that nobody has: they have no hour yet, so they only lie there */
+.loose .track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  height: auto;
+  min-height: var(--high);
+  padding: 4px 0;
+  background: none;
+  box-shadow: none;
+}
+.lanes[data-now] .loose .track::before {
+  display: none;
+}
+.loose .slot {
+  position: relative;
+  inset: auto;
+  width: 124px;
+  height: calc(var(--high) - 8px);
+}
+.loose .bar {
+  background: rgb(255 255 255 / 0.44);
+}
+.loose.fresh .track {
+  background: rgb(var(--shade) / 0.05);
+}
+.fresh {
+  animation: appear 0.2s;
+}
+.off {
+  color: var(--soft);
+}
+.off .name {
+  color: var(--soft);
+}
+
+/* ---- in the hand */
+.holding .lane:hover .track,
+.lane:has(.ghost) .track {
+  background: rgb(var(--shade) / 0.11);
+}
+.ghost .bar {
+  background: rgb(255 255 255 / 0.35);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--shade) / 0.34);
+}
+.ghost .bar > *,
+.ghost .bar::before,
+.ghost .light {
+  visibility: hidden;
+}
+.hidden {
+  visibility: hidden;
+}
+.float {
+  position: fixed;
+  z-index: 60;
+  left: 0;
+  top: 0;
+  display: grid;
+  align-content: center;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #d6e0fa;
+  box-shadow: var(--held);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.float .number,
+.float .guest {
+  grid-area: auto;
+}
+.float[data-large] {
+  padding: 0 13px;
+  border-radius: 13px;
+}
+.float[data-large] .number {
+  font-size: 20px;
+  line-height: 26px;
+}
+.float[data-large] .guest {
+  font-size: 14px;
+  line-height: 19px;
+}
+.lands {
+  box-shadow: none;
+}
+.says {
+  z-index: 60;
+  max-width: min(420px, calc(100vw - 16px));
+  text-wrap: balance;
+  font-size: 14px;
+  line-height: 20px;
+}
+.no {
+  color: var(--soft);
+}
+.gone {
+  position: absolute;
+  z-index: 2;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--available-calm);
+  font-size: 16px;
+  line-height: calc(var(--high) - 8px);
+  font-weight: 600;
+  pointer-events: none;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@media (hover: hover) {
+  .bar:hover {
+    box-shadow: 0 3px 12px rgb(var(--shade) / 0.18);
+  }
+  .menu:hover::before {
+    background: rgb(255 255 255 / 0.4);
+  }
+  .late .bar:hover {
+    box-shadow:
+      0 0 18px 5px rgb(255 255 255 / 0.8),
+      0 3px 12px rgb(var(--shade) / 0.18);
+  }
+}
+/* Few people and much room: the glasses are as large as the hotel deserves. */
+@media (min-width: 1141px) and (min-height: 760px) {
+  .tall {
+    --high: 74px;
+  }
+  .tall .lanes {
+    gap: 18px;
+  }
+  .tall .track {
+    border-radius: 16px;
+  }
+  .tall .bar,
+  .tall .gone {
+    border-radius: 13px;
+  }
+  .tall .bar {
+    padding: 0 13px;
+  }
+  .tall .leaves .bar {
+    padding-left: 17px;
+  }
+  .tall .name {
+    font-size: 19px;
+    line-height: 26px;
+  }
+  .tall .number {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .tall .at {
+    font-size: 13.5px;
+    line-height: 23px;
+  }
+  .tall .guest {
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .tall .loose .slot {
+    width: 136px;
+  }
+}
+@media (max-width: 1140px) {
+  .board {
+    --who: 282px;
+  }
+  .close {
+    visibility: hidden;
+  }
+}
+
+/* ---- a narrow window: the same rooms one under the other, in the order of work */
+@media (max-width: 900px) {
+  .board {
+    --lanes: 0;
+  }
+  .ruler,
+  .light,
+  .more,
+  .who .own,
+  .lanes[data-now] .track::before {
+    display: none;
+  }
+  .lanes {
+    gap: 26px;
+  }
+  .lane {
+    display: block;
+  }
+  .who {
+    padding: 0 0 8px;
+  }
+  .track,
+  .loose .track {
+    display: block;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .slot,
+  .loose .slot,
+  .over {
+    position: relative;
+    inset: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: auto;
+    height: auto;
+    min-height: 60px;
+    container-type: normal;
+  }
+  .current > .do,
+  .late > .do {
+    display: inline-flex;
+    flex: none;
+  }
+  .bar,
+  .loose .bar,
+  .service .bar,
+  .leaves .bar,
+  .late .bar,
+  .current .bar,
+  .late.current .bar {
+    position: static;
+    flex: 1;
+    min-width: 0;
+    grid-template: 'number when' auto 'number words' auto / 58px minmax(0, 1fr);
+    column-gap: 0;
+    padding: 9px 0;
+    overflow: visible;
+    background: none;
+    box-shadow: none;
+    white-space: normal;
+    cursor: pointer;
+  }
+  .bar::after {
+    content: '';
+    position: absolute;
+    inset: 1px -10px;
+    z-index: -1;
+    border-radius: 12px;
+  }
+  .late .bar::after {
+    background: var(--light);
+    box-shadow: 0 0 18px 5px rgb(255 255 255 / 0.6);
+  }
+  .slot {
+    isolation: isolate;
+  }
+  .leaves .bar::before {
+    display: none;
+  }
+  .number {
+    align-self: start;
+    font-size: 20px;
+    line-height: 22px;
+    font-weight: 500;
+  }
+  .current .number {
+    font-weight: 650;
+  }
+  .bar .at,
+  .bar .guest {
+    display: none;
+  }
+  .when {
+    grid-area: when;
+    display: block;
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .current .when {
+    font-weight: 500;
+  }
+  .words {
+    grid-area: words;
+    display: block;
+    font-size: 14px;
+    line-height: 19px;
+    color: var(--soft);
+  }
+  .late .words {
+    color: var(--ink);
+  }
+  /* Here the bar shows all of it. */
+  .rest {
+    display: none;
+  }
+  .gone {
+    border-radius: 12px;
+    background: none;
+    color: var(--available);
+  }
+}

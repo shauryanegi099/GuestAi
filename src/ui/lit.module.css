@@ -1,0 +1,51 @@
+@layer base, simple, parts;
+
+@layer simple {
+  /* What quiet things look like in the light, and on everything that floats */
+  .light {
+    --quiet: rgb(var(--shade) / 0.065);
+    --quiet-hover: rgb(var(--shade) / 0.125);
+    --quiet-press: rgb(var(--shade) / 0.19);
+    --bare-hover: rgb(var(--shade) / 0.075);
+    --field: rgb(var(--shade) / 0.065);
+    --field-line: transparent;
+    --surface: var(--light);
+  }
+  .lit {
+    position: relative;
+    z-index: 1;
+  }
+  .off {
+    --quiet: initial;
+    --quiet-hover: initial;
+    --quiet-press: initial;
+    --bare-hover: initial;
+    --field: initial;
+    --field-line: initial;
+    --surface: var(--ground);
+  }
+  .pool {
+    position: absolute;
+    z-index: -1;
+    inset: var(--pool, 0 -24px);
+    pointer-events: none;
+    transition: opacity 0.9s var(--glide);
+  }
+  .pool::before,
+  .pool::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--light);
+  }
+  .pool::before {
+    filter: blur(1.2px);
+    box-shadow: 0 0 44px 10px rgb(255 255 255 / 0.5);
+  }
+  .pool::after {
+    filter: blur(13px);
+  }
+  .off > .pool {
+    opacity: 0;
+  }
+}

@@ -1,0 +1,4 @@
+{
+  // For a second copy of the site (COPY=name, see .env.example). Next edits tsconfig.json when the build folder changes, but never one that extends another.
+  "extends": "./tsconfig.json"
+}

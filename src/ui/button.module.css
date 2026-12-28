@@ -1,0 +1,106 @@
+@layer base, simple, parts;
+
+@layer simple {
+  /* The quiet surface is different on the ground and in the light. Lit sets these three. */
+  .button {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--press);
+    padding: 0 16px;
+    border-radius: calc(var(--press) / 2);
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      transform 0.25s var(--settle);
+  }
+  .button:active {
+    transform: scale(0.97);
+    transition-duration: 0.06s;
+  }
+  .quiet {
+    background: var(--quiet, rgb(255 255 255 / 0.44));
+  }
+  .quiet:active {
+    background: var(--quiet-press, rgb(var(--shade) / 0.12));
+  }
+  .go {
+    padding: 0 20px;
+    background: var(--ink);
+    color: var(--light);
+  }
+  .go:active {
+    background: #1b0f15;
+  }
+  .bare {
+    padding: 0 12px;
+  }
+  .bare:active {
+    background: rgb(var(--shade) / 0.12);
+  }
+  @media (hover: hover) {
+    .quiet:hover:not(:active) {
+      background: var(--quiet-hover, rgb(255 255 255 / 0.8));
+    }
+    .go:hover:not(:active) {
+      background: #43303a;
+    }
+    .bare:hover:not(:active) {
+      background: var(--bare-hover, rgb(255 255 255 / 0.5));
+    }
+  }
+
+  .round {
+    width: var(--press);
+    padding: 0;
+  }
+  .low {
+    min-height: 28px;
+    padding: 0 14px;
+    border-radius: 14px;
+  }
+  .low.round {
+    width: 28px;
+    padding: 0;
+  }
+  .tall {
+    min-height: 48px;
+    padding: 0 26px;
+    border-radius: 24px;
+  }
+  .tall.round {
+    width: 48px;
+    padding: 0;
+  }
+
+  /* It cannot be pressed now. Still readable: the words are 5.5 : 1, and the button says why. */
+  .button[aria-disabled] {
+    background: rgb(var(--shade) / 0.05);
+    color: var(--soft);
+  }
+  .bare[aria-disabled] {
+    background: none;
+  }
+
+  @media (max-width: 720px), (pointer: coarse) {
+    .low {
+      min-height: 36px;
+      border-radius: 18px;
+    }
+    /* The finger may land a little beside it. */
+    .low::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+    }
+    .low.round {
+      width: 36px;
+    }
+  }
+}

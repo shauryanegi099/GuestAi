@@ -1,0 +1,196 @@
+@layer base, simple, parts;
+
+@layer parts {
+  .item {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    width: fit-content;
+    max-width: 100%;
+    min-height: var(--press);
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+  }
+  .dead {
+    cursor: default;
+  }
+  /* The real thing lies invisibly over the mark. It takes the cursor, the keys and the voice of a screen reader. */
+  .item > input {
+    position: absolute;
+    z-index: 1;
+    top: calc((var(--press) - 22px) / 2);
+    width: 22px;
+    height: 22px;
+    opacity: 0;
+    appearance: none;
+    cursor: inherit;
+  }
+  .words {
+    padding: calc((var(--press) - 20px) / 2) 0 calc((var(--press) - 20px) / 2) 12px;
+  }
+  .second {
+    display: block;
+    margin-top: 1px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .mark {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    /* In the middle of the first line, also where only the text is larger */
+    margin-top: calc((var(--press) - 40px + 1.3334em) / 2);
+    border-radius: 10px;
+    /* Strong enough to be seen as something to press: 3 : 1 */
+    box-shadow: inset 0 0 0 1.5px rgb(var(--shade) / 0.58);
+    color: var(--light);
+    transition:
+      background-color 0.2s,
+      box-shadow 0.2s,
+      transform 0.25s var(--settle);
+  }
+  .item:active .mark {
+    transform: scale(0.92);
+    transition-duration: 0.06s;
+  }
+  input:checked ~ .mark {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+  }
+  input:focus-visible ~ .mark {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .round .mark::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 5px;
+    background: var(--ink);
+    transform: scale(0);
+    transition: transform 0.2s var(--settle);
+  }
+  .round input:checked ~ .mark::after {
+    transform: none;
+  }
+
+  .square .mark {
+    border-radius: 6px;
+  }
+  .square input:checked ~ .mark {
+    background: var(--ink);
+  }
+  .square svg {
+    position: absolute;
+    inset: 3px;
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.2;
+    clip-path: inset(0 100% 0 0);
+  }
+  .square input:checked ~ .mark svg {
+    clip-path: inset(0);
+    transition: clip-path 0.2s;
+  }
+
+  .switch > input {
+    width: 36px;
+  }
+  .switch .mark {
+    width: 36px;
+    height: 22px;
+    margin-top: calc((var(--press) - 42px + 1.3334em) / 2);
+    border-radius: 11px;
+  }
+  .switch input:checked ~ .mark {
+    background: var(--ink);
+  }
+  .switch .mark::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background: rgb(var(--shade) / 0.58);
+    transition:
+      transform 0.2s var(--settle),
+      background-color 0.2s;
+  }
+  .switch input:checked ~ .mark::after {
+    background: var(--light);
+    transform: translateX(14px);
+  }
+
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: calc(var(--press) / 2);
+    background: var(--field, rgb(255 255 255 / 0.42));
+  }
+  .pill {
+    display: block;
+    min-height: 0;
+  }
+  .pill > input {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* The words stand in it a second time, invisibly and heavier, so that nothing moves when they are chosen. */
+  .pill .words {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    padding: calc((var(--press) - 26px) / 2) 14px;
+    border-radius: calc(var(--press) / 2 - 3px);
+    color: var(--soft);
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+  .pill .words::after {
+    content: attr(data-text);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+  }
+  .pill input:checked ~ .words {
+    background: #fff;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .pill input:focus-visible ~ .words {
+    outline: 2px solid var(--ink);
+  }
+  .pill:active .words {
+    background: rgb(var(--shade) / 0.1);
+  }
+
+  .dead .words {
+    color: var(--soft);
+  }
+  .dead .mark {
+    opacity: 0.4;
+  }
+  .pill.dead .words {
+    text-decoration: line-through;
+  }
+
+  @media (hover: hover) {
+    .item:not(.dead):hover .mark {
+      box-shadow: inset 0 0 0 1.5px var(--ink);
+    }
+    .pill:not(.dead):hover .words {
+      color: var(--ink);
+    }
+  }
+}

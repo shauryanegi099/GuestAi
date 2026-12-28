@@ -1,0 +1,283 @@
+.open {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+}
+.open > * {
+  pointer-events: auto;
+}
+/* The room, large at the left. The engine draws it far behind, this is only its place. */
+.near {
+  left: 0;
+  top: calc(var(--head) - 24px);
+  width: calc(100% - var(--panel) + 60px);
+  height: min(62svh, 620px);
+  pointer-events: none;
+}
+.beside {
+  position: absolute;
+  left: 0;
+  bottom: 14px;
+  width: min(600px, calc(100% - var(--panel) - 30px));
+  padding: 0 24px 0 var(--edge);
+  animation: come 0.32s 0.12s var(--settle) both;
+}
+
+.panel {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--panel);
+  display: flex;
+  flex-direction: column;
+  /* Where its words begin */
+  --top: var(--head);
+  padding-top: var(--top);
+  --quiet: rgb(var(--shade) / 0.065);
+  --quiet-hover: rgb(var(--shade) / 0.125);
+  --quiet-press: rgb(var(--shade) / 0.19);
+  --bare-hover: rgb(var(--shade) / 0.075);
+  --field: rgb(var(--shade) / 0.065);
+  --field-line: transparent;
+  --surface: var(--light);
+}
+/* The light reaches from the top of the window to its bottom. On the side of the lamp it has no edge. */
+.pool {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(251 246 243 / 0), var(--light) 60px);
+  animation: light 0.6s 0.1s var(--glide) both;
+}
+@keyframes light {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes come {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 60px 0 44px;
+  padding: 22px var(--edge) 24px var(--panel-left);
+  scrollbar-gutter: stable;
+  /* What scrolls fades out before it gets to the buttons. */
+  -webkit-mask: linear-gradient(#000 calc(100% - 34px), transparent);
+  mask: linear-gradient(#000 calc(100% - 34px), transparent);
+  animation: come 0.32s 0.12s var(--settle) both;
+}
+.head {
+  margin-right: 48px;
+  container-type: inline-size;
+}
+.head p {
+  margin-top: 4px;
+  text-wrap: balance;
+}
+/* The name stays when the words are scrolled, small and above them. */
+.bar {
+  position: absolute;
+  z-index: 1;
+  top: var(--top);
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  height: 64px;
+  padding: 11px calc(var(--edge) + 48px) 0 var(--panel-left);
+  background: linear-gradient(var(--light) 66%, rgb(251 246 243 / 0));
+  /* The light is softer at its left edge, and so is this. */
+  -webkit-mask: linear-gradient(90deg, transparent, #000 var(--panel-left));
+  mask: linear-gradient(90deg, transparent, #000 var(--panel-left));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    visibility 0s 0.2s;
+}
+.scrolled .bar {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s;
+}
+/* The cursor starts here when there is nothing to do yet. It is no button, so it needs no ring. */
+.title {
+  --size: 52px;
+  outline: none;
+  font-size: clamp(22px, calc(100cqi / (var(--word, 1) * 0.5)), calc(var(--size) * var(--much, 1)));
+  line-height: 1.04;
+}
+.close {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top) + 26px);
+  right: calc(var(--edge) - 12px);
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  transition:
+    transform 0.32s var(--settle),
+    background-color 0.2s;
+}
+.scrolled .close {
+  transform: translateY(-26px);
+}
+/* Always at the same place, above the box. */
+.foot {
+  flex: none;
+  padding: 12px var(--edge) calc(var(--dock-high) + var(--line-more, 0px) + 14px) calc(var(--panel-left) + 34px);
+  animation: come 0.32s 0.12s var(--settle) both;
+}
+
+@media (max-width: 1380px), (max-height: 850px) {
+  .scroll {
+    padding-top: 10px;
+  }
+  .close {
+    top: calc(var(--top) + 12px);
+  }
+  .scrolled .close {
+    transform: translateY(-12px);
+  }
+  .title {
+    --size: 46px;
+  }
+}
+
+/* The work is the page: the room stands above its words, and the page stays visible at the left. */
+[data-kind='work'] .near {
+  left: auto;
+  right: 0;
+  top: 42px;
+  width: var(--panel);
+  height: 178px;
+}
+[data-kind='work'] .beside {
+  display: none;
+}
+[data-kind='work'] .panel {
+  --top: 0px;
+  top: 206px;
+}
+[data-kind='work'] .pool {
+  top: -18px;
+  left: -24px;
+  background: var(--light);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 40px), linear-gradient(transparent, #000 46px);
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #000 40px), linear-gradient(transparent, #000 46px);
+  mask-composite: intersect;
+}
+@media (min-width: 721px) and (max-height: 760px) {
+  [data-kind='work'] .near {
+    height: 0;
+  }
+  [data-kind='work'] .panel {
+    --top: var(--head);
+    top: 0;
+  }
+}
+
+/* A phone: the room on top, and the words slide over it. */
+@media (max-width: 720px) {
+  .open,
+  [data-kind='work'] .open {
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding: calc(var(--head) + 12px) 0 calc(var(--foot-high, 0px) + 12px);
+    scrollbar-width: none;
+    pointer-events: auto;
+    background: none;
+  }
+  .near,
+  [data-kind='work'] .near {
+    position: fixed;
+    inset: 0 0 auto;
+    width: 100%;
+    height: calc(var(--head) + 226px);
+  }
+  .beside {
+    display: none;
+  }
+  .panel,
+  [data-kind='work'] .panel {
+    position: relative;
+    top: auto;
+    width: 100%;
+    min-height: calc(100svh - var(--head) - 206px);
+    margin-top: calc(var(--head) + 206px);
+    padding: 0;
+    transform: translateY(var(--pull, 0));
+  }
+  .pool,
+  [data-kind='work'] .pool {
+    inset: -46px 0 0;
+    background: linear-gradient(rgb(251 246 243 / 0), rgb(251 246 243 / 0.07) 12px, rgb(251 246 243 / 0.24) 24px, rgb(251 246 243 / 0.56) 36px, rgb(251 246 243 / 0.88) 46px, var(--light) 54px);
+    -webkit-mask: none;
+    mask: none;
+  }
+  .scroll {
+    overflow: visible;
+    padding: 14px var(--edge) 18px;
+    -webkit-mask: none;
+    mask: none;
+  }
+  .title {
+    --size: 42px;
+  }
+  /* Scrolled up, the words take the place of the head. */
+  .scrolled,
+  [data-kind='work'] .scrolled {
+    z-index: 7;
+  }
+  .bar {
+    position: sticky;
+    top: 0;
+    flex: none;
+    height: 72px;
+    margin-bottom: -72px;
+    padding: 15px 60px 0 var(--edge);
+    background: linear-gradient(var(--light) 72%, rgb(251 246 243 / 0));
+    -webkit-mask: none;
+    mask: none;
+  }
+  .close,
+  .scrolled .close {
+    position: sticky;
+    top: 4px;
+    right: auto;
+    flex: none;
+    align-self: flex-end;
+    margin: 14px 8px -58px 0;
+    transform: none;
+  }
+  .foot {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding: 14px var(--edge) calc(var(--dock-high) + var(--line-more, 0px) + 8px);
+    background: linear-gradient(rgb(251 246 243 / 0), var(--light) 18px);
+  }
+}
+@media (max-width: 720px) and (max-height: 770px) {
+  .near,
+  [data-kind='work'] .near {
+    height: calc(var(--head) + 124px);
+  }
+  .panel,
+  [data-kind='work'] .panel {
+    min-height: calc(100svh - var(--head) - 104px);
+    margin-top: calc(var(--head) + 104px);
+  }
+}

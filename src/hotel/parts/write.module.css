@@ -1,0 +1,53 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  .write {
+    min-width: 0;
+  }
+  .write .says {
+    margin-bottom: 14px;
+  }
+  .write .says p {
+    margin-top: 2px;
+  }
+  .write .acts {
+    margin-top: 12px;
+  }
+  .write .once {
+    margin-top: 8px;
+  }
+  /* Under the words, not under the mark */
+  .fact {
+    margin-left: 34px;
+    padding: 12px 0 4px;
+  }
+  /* Inside a line of small words. The finger may land a little beside it. */
+  .link {
+    position: relative;
+    margin-right: 14px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: rgb(var(--shade) / 0.35);
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+  .link::after {
+    content: '';
+    position: absolute;
+    inset: -4px -6px;
+  }
+  @media (hover: hover) {
+    .link:hover {
+      text-decoration-color: currentcolor;
+    }
+  }
+  @media (max-width: 720px), (pointer: coarse) {
+    .link {
+      display: inline-block;
+      margin-right: 18px;
+    }
+    .link::after {
+      inset: -13px -8px;
+    }
+  }
+}

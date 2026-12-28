@@ -1,0 +1,193 @@
+/* Words on the left, and on the right the hotel they are about. */
+.settings {
+  --column: clamp(400px, 40cqw, 580px);
+  isolation: isolate;
+}
+/* The same place in every part: for another one the way of the rooms would be planned anew, and 300 of them take a tenth of a second. */
+.hotel {
+  position: absolute;
+  z-index: -1;
+  left: calc(var(--edge) + var(--column) + 24px);
+  right: 24px;
+  top: 24px;
+  bottom: 92px;
+}
+/* The head lies over the hotel, and only its words take a press. */
+@media (min-width: 901px) {
+  .settings > header {
+    width: fit-content;
+  }
+}
+[data-part='rooms'] .hotel {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.words {
+  flex: 1;
+  min-height: 0;
+  width: calc(var(--edge) + var(--column) + 14px);
+  padding: 14px 14px calc(max(var(--covered, 64px), 64px) + 34px) var(--edge);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--shade) / 0.24) transparent;
+}
+.words > * + * {
+  margin-top: 18px;
+}
+.title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.words > .title + * {
+  margin-top: 2px;
+}
+.section {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.section > :global(*) {
+  max-width: 100%;
+}
+.words > .section {
+  margin-top: 30px;
+}
+.section [data-kept],
+.section > div {
+  width: 100%;
+}
+
+/* ---- lines that open. The names of types and of people are longer than one word. */
+.lines [role='listitem'] > button,
+.shut {
+  grid-template-columns: minmax(116px, 30%) minmax(0, 1fr);
+}
+.lines [role='listitem'] > button > :first-child {
+  padding-right: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shut {
+  display: grid;
+  padding: calc((var(--press) - 16px) / 2) 0;
+}
+.told {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fields {
+  display: grid;
+  gap: 14px;
+}
+.add form {
+  padding: 8px 0 12px;
+}
+/* A button without a surface begins where the words begin. */
+.add > button,
+.section > button,
+.settings[data-part='building'] > header button {
+  margin-left: -12px;
+}
+.left > :first-child {
+  margin-left: -14px;
+}
+.left {
+  margin-top: 0;
+}
+.about {
+  display: grid;
+  gap: 14px;
+  padding-top: 10px;
+}
+.pair,
+.three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: start;
+  gap: 14px 16px;
+}
+.three {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+.short {
+  max-width: 280px;
+}
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.link {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--shade) / 0.3);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.link1 {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.gone {
+  display: grid;
+  width: 100%;
+  max-width: 420px;
+}
+.gone li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.questions {
+  display: grid;
+  gap: 26px;
+}
+
+/* ---- a tablet held upright: the hotel stands above the words */
+@media (max-width: 900px) {
+  .settings {
+    --column: 100%;
+  }
+  .words {
+    width: 100%;
+    max-width: 640px;
+    padding-right: var(--edge);
+  }
+  .hotel {
+    display: none;
+  }
+  .high .hotel {
+    display: block;
+    position: relative;
+    flex: none;
+    inset: auto;
+    height: 34svh;
+    margin: 0 var(--edge);
+  }
+}
+@media (max-width: 720px) {
+  .settings.settings:not(.high) {
+    height: auto;
+  }
+  .words {
+    padding-top: 6px;
+    padding-bottom: 24px;
+  }
+  .settings .idle {
+    display: none;
+  }
+  .high .hotel {
+    height: 26svh;
+    min-height: 150px;
+    margin: 0;
+  }
+}

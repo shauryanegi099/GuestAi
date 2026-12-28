@@ -1,0 +1,81 @@
+@layer base, simple, parts;
+
+@layer parts {
+  /* The pressed line is held in its place by line.tsx, in every browser and not only in those that try it themselves. */
+  .lines {
+    overflow-anchor: none;
+  }
+  .line,
+  .head {
+    scroll-margin: 12px 0;
+  }
+  .head {
+    position: relative;
+    display: grid;
+    grid-template-columns: 6.1334em minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+    padding: calc((var(--press) - 16px) / 2) 0;
+    text-align: left;
+  }
+  .head::before {
+    content: '';
+    position: absolute;
+    inset: 1px -12px;
+    border-radius: 10px;
+    background: var(--bare-hover, rgb(255 255 255 / 0.4));
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .head:active::before {
+    opacity: 1;
+    background: var(--quiet-press, rgb(255 255 255 / 0.7));
+  }
+  @media (hover: hover) {
+    .head:hover::before {
+      opacity: 1;
+    }
+  }
+  .head > * {
+    position: relative;
+  }
+  .head:focus-visible {
+    outline: none;
+  }
+  .head:focus-visible::before {
+    opacity: 1;
+    outline: 2px solid var(--ink);
+  }
+  .title {
+    color: var(--soft);
+    transition: color 0.2s;
+  }
+  .open .title {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A phone number or an address is not cut in the middle. */
+  @media (max-width: 720px) {
+    .head {
+      align-items: baseline;
+    }
+    .text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+  .quiet {
+    color: var(--soft);
+  }
+  .more {
+    padding: 8px 0 24px;
+  }
+}

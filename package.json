@@ -1,0 +1,48 @@
+{
+  "name": "guest-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/start.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "vitest run",
+    "wide": "scripts/wide.sh",
+    "db": "node scripts/db.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@fontsource-variable/geologica": "5.3.1",
+    "motion": "15.0.3",
+    "n8ao": "2.1.2",
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-aria-components": "^1.23.0",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "three": "0.187.0",
+    "zod": "4.6.7",
+    "zustand": "5.1.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "0.187.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
+    "fast-check": "^5.0.1",
+    "playwright-core": "1.66.1",
+    "typescript": "6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "5.1.2"
+  }
+}

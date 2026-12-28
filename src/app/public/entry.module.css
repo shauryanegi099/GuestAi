@@ -1,0 +1,130 @@
+@layer base, simple, parts, shared;
+
+@layer shared {
+  .page {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+    overflow: clip;
+    isolation: isolate;
+  }
+  .head {
+    position: absolute;
+    z-index: 3;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    height: var(--head);
+    padding: 0 var(--edge);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: var(--press);
+    font-weight: 600;
+  }
+  .stage {
+    position: relative;
+    flex: none;
+    height: min(38svh, 90vw);
+    margin-top: calc(var(--head) - 12px);
+  }
+  .home {
+    inset: 0;
+  }
+  .words {
+    --pool: 0 -80px -80px;
+    flex: 1;
+    padding: 26px var(--edge) calc(40px + var(--safe-bottom));
+  }
+  .column {
+    display: flex;
+    flex-direction: column;
+    max-width: 400px;
+    margin: 0 auto;
+  }
+  .below {
+    margin-top: 12px;
+  }
+  /* The fields, and what else belongs to them */
+  .form {
+    display: grid;
+    gap: 18px;
+    margin-top: 26px;
+  }
+  .go {
+    justify-self: start;
+    margin-top: 6px;
+  }
+  .wrong {
+    font-weight: 500;
+  }
+  .wrong:empty {
+    display: none;
+  }
+  .under {
+    display: grid;
+    justify-items: start;
+    margin: 18px 0 0 -12px;
+    color: var(--soft);
+  }
+  .code {
+    margin-top: 26px;
+    font-size: 30px;
+    line-height: 40px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    user-select: all;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 28px;
+  }
+
+  @media (max-width: 720px) {
+    .go {
+      justify-self: stretch;
+    }
+    .code {
+      font-size: 26px;
+    }
+    .acts > * {
+      flex: 1 1 100%;
+    }
+  }
+  /* Nothing would ever turn the light on. */
+  @media (scripting: none) {
+    .words [data-pool] {
+      opacity: 1;
+    }
+  }
+  /* The same place as in the second scene of the first page */
+  @media (min-width: 1000px) and (min-height: 620px) and (scripting: enabled) {
+    .stage {
+      position: absolute;
+      top: 13svh;
+      bottom: 13svh;
+      left: -9vw;
+      width: 94vw;
+      height: auto;
+      margin: 0;
+    }
+    .words {
+      --pool: 0 -60px 0 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      margin-left: 57%;
+      padding: calc(var(--head) + 8px) var(--edge) 48px 48px;
+    }
+    .column {
+      width: 100%;
+      margin: 0;
+    }
+  }
+}
