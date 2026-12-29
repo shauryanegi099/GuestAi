@@ -71,13 +71,14 @@ beforeAll(async () => {
 afterAll(() => {
   server.closeAllConnections()
   server.close()
-  for (const k of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'CLAUDE', 'CLAUDE_PER_DAY']) if (old[k] === undefined) delete process.env[k]
+  for (const k of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'CLAUDE', 'CLAUDE_MODEL', 'CLAUDE_PER_DAY']) if (old[k] === undefined) delete process.env[k]
     else process.env[k] = old[k]
 })
 let errors: unknown[][] = []
 beforeEach(() => {
   process.env.CLAUDE = 'on'
   delete process.env.CLAUDE_PER_DAY
+  delete process.env.CLAUDE_MODEL
   asked = []
   answers = []
   errors = []
@@ -303,11 +304,38 @@ describe('who may ask, and how often', () => {
     const as = await open()
     const see = async () => (await works(new Request(HOME + addressAs(as, '/api/ask'), { headers: { cookie: as } }))).json()
     answers = [r => void r.writeHead(200, { 'content-type': 'application/json' }).end('{"type":"model","id":"claude-opus-5-6"}')]
-    expect(await see()).toEqual({ on: true, works: true, why: '' })
+    expect(await see()).toEqual({ on: true, works: true, why: '', model: 'Claude Opus 5.6' })
     expect(asked[0]!.path).toMatch(/^\/v1\/models\/claude-opus-5-6/)
     for (const [status, why] of [[401, 'There is no valid sign-in for Claude on this server.'], [402, 'This account has no credit left.'], [404, 'This account cannot use the model.'], [500, 'Claude cannot be reached right now.']] as const) {
       answers = [fails(status, 'x')]
-      expect(await see()).toEqual({ on: true, works: false, why })
+      expect(await see()).toEqual({ on: true, works: false, why, model: 'Claude Opus 5.6' })
     }
+  })
+  it('is the model that whoever runs the server has chosen', async () => {
+    const as = await open()
+    const see = async () => (await works(new Request(HOME + addressAs(as, '/api/ask'), { headers: { cookie: as } }))).json()
+    for (const [chosen, id, model, second] of [['sonnet', 'claude-sonnet-5-6', 'Claude Sonnet 5.6', true], [' Haiku ', 'claude-haiku-5-5', 'Claude Haiku 5.5', false], ['claude-fable-5-2', 'claude-fable-5-2', 'Claude Fable 5.2', true], ['Claude Opus 5.6', 'claude-opus-5-6', 'Claude Opus 5.6', true], ['', 'claude-opus-5-6', 'Claude Opus 5.6', true]] as const) {
+      process.env.CLAUDE_MODEL = chosen
+      asked = []
+      answers = [says([{ text: 'Good morning.' }]), r => void r.writeHead(200, { 'content-type': 'application/json' }).end(`{"type":"model","id":"${id}"}`)]
+      expect((await visit('Tell me something nice', as)).heard).toMatchObject({ reply: { say: 'Good morning.' } })
+      expect(asked[0]!.body).toMatchObject({ model: id, output_config: { effort: 'medium' } })
+      expect(asked[0]!.body).toHaveProperty('tools')
+      // Haiku has no second model, and a request that asks for one is wrong.
+      expect('fallbacks' in asked[0]!.body).toBe(second)
+      expect(String(asked[0]!.headers['anthropic-beta'] ?? '').includes('server-side-fallback')).toBe(second)
+      expect(await see()).toEqual({ on: true, works: true, why: '', model })
+      expect(asked[1]!.path).toContain(`/v1/models/${id}`)
+    }
+    expect(errors).toEqual([])
+  })
+  it('answers with the usual model when the chosen one is not known, and says so once in the log', async () => {
+    const as = await open()
+    process.env.CLAUDE_MODEL = 'gpt'
+    answers = [says([{ text: 'Yes.' }]), says([{ text: 'Yes.' }])]
+    for (const q of ['Tell me something nice', 'And one more']) expect((await visit(q, as)).heard).toMatchObject({ reply: { say: 'Yes.' } })
+    expect(asked.map(a => a.body.model)).toEqual(['claude-opus-5-6', 'claude-opus-5-6'])
+    expect(errors).toHaveLength(1)
+    expect(String(errors[0])).toContain('CLAUDE_MODEL is "gpt"')
   })
 })

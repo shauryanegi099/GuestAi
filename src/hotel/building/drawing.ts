@@ -1,5 +1,5 @@
 // A small white model of a building, drawn on paper: the same building as in 3D, seen from the same corner, without an engine.
-import { buildingFrom, floorHeight, type Building, type Form, type RoomWing, type Wing } from '@/core/building'
+import { buildingFrom, floorHeight, roomy, type Building, type Form, type RoomWing, type Wing } from '@/core/building'
 
 type Point = readonly [x: number, y: number, z: number]
 export interface Face {
@@ -34,7 +34,8 @@ function fromTheBack(wings: readonly Wing[]): Wing[] {
   return out
 }
 
-export function drawingOf(building: Building): Drawing {
+export function drawingOf(given: Building): Drawing {
+  const building = roomy(given)
   const floor = floorHeight(building.floors)
   const [xs, ys]: [number[], number[]] = [[], []]
   const faces: Face[] = []

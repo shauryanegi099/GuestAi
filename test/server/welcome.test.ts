@@ -84,6 +84,19 @@ describe('a question on the welcome page', () => {
     expect(body.messages.at(-1)!.content).toContain('They said: Casa Prova. What do you do?')
     expect(body.system[0]!.text).toContain('Never invent a price')
   })
+  it('goes to the model that was chosen', async () => {
+    process.env.CLAUDE = 'on'
+    process.env.CLAUDE_MODEL = 'haiku'
+    try {
+      answer = { text: '{"say":"Yes.","answer":""}' }
+      expect(await (await send(ask, question('Who are you?'))).json()).toMatchObject({ say: 'Yes.' })
+      expect(asked[0]!.body).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low', format: { type: 'json_schema' } } })
+      expect(asked[0]!.body).not.toHaveProperty('fallbacks')
+      expect(asked[0]!.headers['anthropic-beta'] ?? '').not.toContain('fallback')
+    } finally {
+      delete process.env.CLAUDE_MODEL
+    }
+  })
   it('tells Claude what is asked about Cloudbeds, and that it never wants to hear the key', async () => {
     process.env.CLAUDE = 'on'
     answer = { text: '{"say":"Yes.","answer":"later"}' }

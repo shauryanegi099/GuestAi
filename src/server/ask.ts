@@ -1,6 +1,7 @@
 // The way to Claude. It is closed until whoever runs this server opens it with CLAUDE=on.
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
+import { modelFrom, USUAL, type Model } from '@/ai/claude/model'
 import { Broken, Stuck, talk, type Desk, type Piece, type Send, type Turn } from '@/ai/claude/talk'
 import type { Attached } from '@/ai/list'
 import type { Context, Reply } from '@/ai/types'
@@ -22,6 +23,17 @@ const PER_MINUTE = 12
 const perDay = () => {
   const n = Number(process.env.CLAUDE_PER_DAY || 1000)
   return n >= 0 ? n : 1000
+}
+let wrong = ''
+/** The model that CLAUDE_MODEL names. With a name that nobody knows Claude still answers, and the reason stands in the log once. */
+export function chosenModel(): Model {
+  const chosen = process.env.CLAUDE_MODEL
+  const m = modelFrom(chosen)
+  if (!m && wrong !== chosen) {
+    wrong = chosen!
+    console.error(`CLAUDE_MODEL is "${chosen}", which is not opus, sonnet, haiku or fable. ${USUAL.name} answers instead.`)
+  }
+  return m ?? USUAL
 }
 /** How often it is looked up whether somebody may still hear the answer. */
 const EVERY = 1000
@@ -82,7 +94,7 @@ export async function answer(me: Me, q: Question, tell: (p: Piece) => void, send
     ...(q.file && me.role !== 'cleaner' && { file: q.file }),
   }
   // Nothing of the hotel goes out for somebody who was removed in the meantime, not to Claude and not to them.
-  const reply = await talk({ desk, text: q.text, context: q.context, before: q.before, tell, send: async (p, onText) => {
+  const reply = await talk({ desk, text: q.text, context: q.context, before: q.before, tell, model: chosenModel(), send: async (p, onText) => {
     await stillIn(me)
     return send(p, onText)
   } })
@@ -149,14 +161,15 @@ export function streamAnswer(me: Me, q: Question, request: Request, sendFor: (si
 }
 
 /** Whether Claude would really answer. This asks for the model by its name, which costs nothing. */
-export async function claudeWorks(): Promise<{ on: boolean; works: boolean; why: string }> {
+export async function claudeWorks(): Promise<{ on: boolean; works: boolean; why: string; model?: string }> {
   if (!claudeIsOn()) return { on: false, works: false, why: '' }
+  const { id, name: model } = chosenModel()
   try {
-    await client().models.retrieve('claude-opus-5-6', {}, { timeout: 10_000, maxRetries: 0 })
-    return { on: true, works: true, why: '' }
+    await client().models.retrieve(id, {}, { timeout: 10_000, maxRetries: 0 })
+    return { on: true, works: true, why: '', model }
   } catch (e) {
     console.error('Claude cannot be reached:', e)
     const status = e instanceof Anthropic.APIError ? e.status : undefined
-    return { on: true, works: false, why: e instanceof Anthropic.CredentialsError || status === 401 ? 'There is no valid sign-in for Claude on this server.' : status === 403 || status === 404 ? 'This account cannot use the model.' : status === 402 ? 'This account has no credit left.' : 'Claude cannot be reached right now.' }
+    return { on: true, works: false, model, why: e instanceof Anthropic.CredentialsError || status === 401 ? 'There is no valid sign-in for Claude on this server.' : status === 403 || status === 404 ? 'This account cannot use the model.' : status === 402 ? 'This account has no credit left.' : 'Claude cannot be reached right now.' }
   }
 }

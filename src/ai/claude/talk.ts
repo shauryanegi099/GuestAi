@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { upperFirst } from '@/core/words'
 import type { Context, Reply } from '../types'
 import { masked } from './mask'
+import { asking, USUAL, type Model } from './model'
 import { instructions, question, type Turn } from './prompt'
 import { mentioned, toolsFor, type Desk, type Tool } from './tools'
 import { Unclear } from './steps'
@@ -22,7 +23,6 @@ export class Broken extends Error {}
 /** There is no usable answer, and another try would not help. */
 export class Stuck extends Error {}
 
-const MODEL = 'claude-opus-5-6'
 /** How often Claude may look something up before it has to answer. */
 const TURNS = 8
 /** How often in a row an answer may be unusable. */
@@ -41,7 +41,7 @@ function counts(content: readonly Beta.BetaContentBlock[]) {
   return content.filter((c, i) => i >= at || c.type === 'text' || c.type === 'fallback')
 }
 
-export async function talk({ desk, text, context, before, send, tell }: { desk: Desk; text: string; context: Context; before: readonly Turn[]; send: Send; tell: (p: Piece) => void }): Promise<Reply> {
+export async function talk({ desk, text, context, before, send, tell, model = USUAL }: { desk: Desk; text: string; context: Context; before: readonly Turn[]; send: Send; tell: (p: Piece) => void; model?: Model }): Promise<Reply> {
   const tools = toolsFor(desk.by.role)
   const looked: string[] = []
   // Only ever added to. Claude's own thoughts in it belong to exactly this conversation.
@@ -51,9 +51,7 @@ export async function talk({ desk, text, context, before, send, tell }: { desk: 
   const seen: Beta.BetaContentBlockParam[] = !data ? [] : type === 'application/pdf' ? [{ type: 'document', source: { type: 'base64', media_type: type, data } }] : [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }]
   const messages: Beta.BetaMessageParam[] = [{ role: 'user', content: seen.length ? [...seen, { type: 'text', text: words }] : words }]
   const params: Params = {
-    model: MODEL, max_tokens: desk.file ? 40_000 : 16_000, output_config: { effort: 'medium' },
-    // If a safety check stops the model by mistake, another one answers.
-    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    ...asking(model), max_tokens: desk.file ? 40_000 : 16_000, output_config: { effort: 'medium' },
     system: [{ type: 'text', text: instructions(desk.by.role), cache_control: { type: 'ephemeral' } }],
     cache_control: { type: 'ephemeral' },
     tools: described(tools, desk), messages,

@@ -1,5 +1,5 @@
 // A hotel that is being set up: what somebody has answered so far, and what follows from it. Pure, so that every answer can be tried without a browser.
-import { buildingFrom, numberOf, placesOf, roomArea, type Building, type NumberScheme, type Place } from '@/core/building'
+import { buildingFrom, numberOf, placesOf, roomArea, roomy, type Building, type NumberScheme, type Place } from '@/core/building'
 import type { Minutes } from '@/core/days'
 import { knownBy, knownHotel } from '@/core/known'
 import { bedsOf, hotelName, placeKey, typeName } from '@/core/jobs/hotel'
@@ -129,7 +129,8 @@ export function inARow(rooms: readonly DraftRoom[]): string[] {
   return at < 0 ? [] : all.slice(at, at + 4)
 }
 /** The room whose light falls onto the question: in the middle of the height, and as far to the right as the hotel is seen, so that no light lies over the house itself. */
-export function lampOf({ building, rooms }: Drawn): Id | null {
+export function lampOf({ building: drawn, rooms }: Drawn): Id | null {
+  const building = roomy(drawn)
   const middle = Math.ceil(building.floors / 2)
   const there = rooms.filter(r => r.floor === middle)
   const wings = new Map(building.wings.map(w => [w.id, w]))

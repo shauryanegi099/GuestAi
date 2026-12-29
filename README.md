@@ -26,6 +26,7 @@ What can be added under **Settings, Environment Variables** (then redeploy):
 | --- | --- | --- |
 | `CLAUDE` | `on` | Sentences that Guest AI does not understand by itself go to Claude, and so do lists of guests as a PDF or a picture. |
 | `ANTHROPIC_API_KEY` | your key | The Claude Console account that pays for it. Mark it as sensitive. |
+| `CLAUDE_MODEL` | `opus`, `sonnet`, `haiku` or `fable` | Which Claude answers. Without it, `opus`. `sonnet` costs half as much, `haiku` the least, `fable` twice as much. |
 | `CLAUDE_PER_DAY` | such as `300` | The most questions of one hotel in a day. |
 | `GOOGLE_TTS_KEY` | your key | The welcome speaks with a voice from Google in every browser. |
 

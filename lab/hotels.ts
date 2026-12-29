@@ -5,6 +5,8 @@ import type { RoomState, StageRoom } from '../src/stage/types'
 const make = (form: BuildingAnswers['form'], floors: number, roomsPerFloor: number, roof: BuildingAnswers['roof'], shared: BuildingAnswers['shared']) => () => buildingFrom({ form, floors, roomsPerFloor, roof, shared })
 export const HOTELS: Record<string, () => Building> = {
   presque: () => PRESQUE_ISLE,
+  // The hotel that was drawn, with far more rooms than its corridor has space for.
+  crowded: () => ({ ...PRESQUE_ISLE, wings: PRESQUE_ISLE.wings.map(w => (w.kind === 'rooms' ? { ...w, sides: { south: 29, north: 29 } } : w)) }),
   six: make('straight', 2, 3, 'pitched', ['reception']),
   motel: make('straight', 1, 12, 'flat', ['reception', 'pool']),
   straight: make('straight', 3, 16, 'pitched', ['reception', 'restaurant']),

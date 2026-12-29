@@ -132,6 +132,7 @@ The reader in the browser answers at once and works without any service. Only wh
                       └─ steps.ts    "207", "2026-12-27", "112.50" become ids, days and cents, or are refused with a reason
 ```
 
+- `CLAUDE_MODEL` chooses the model (`model.ts`): opus, sonnet, haiku or fable. An unknown name means opus, and a line in the log. As a manager, `GET /api/ask` tells which one answers and whether it can be reached. A new model needs one line in `model.ts`.
 - Claude can change nothing. `propose` tries the plan on a copy with the same jobs. If it works, the person sees the sentences of the jobs, not of Claude, and has to say yes. If not, Claude hears why and what would work.
 - It sees the hotel as the person who asks sees it (`dataFor(role)`). Email addresses, phone numbers and card numbers of guests are never sent, also when somebody wrote them into a note (`mask.ts`). Everything people typed stands in quotes. Only the question itself and a file that somebody adds to it go out as they are, without card numbers in their text. So addresses in a list of guests are sent when Claude has to read it. A PDF or a picture is sent whole.
 - `book_list` books a whole list with the same rules as without Claude. When the program can read the file by itself, Claude only says what is different for some guests. With a file an answer may take four minutes, otherwise two.

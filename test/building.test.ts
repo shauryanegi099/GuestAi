@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildingFrom, checkBuilding, floorHeight, FORMS, MOST_FLOORS, numberOf, placesOf, PRESQUE_ISLE, roomArea, SHARED_PARTS, sidesOf, type Area, type Building, type BuildingAnswers, type RoomWing, type Side, type Wing } from '../src/core/building'
+import { buildingFrom, checkBuilding, floorHeight, FORMS, MOST_FLOORS, numberOf, placesOf, PRESQUE_ISLE, roomArea, roomy, SHARED_PARTS, sidesOf, type Area, type Building, type BuildingAnswers, type RoomWing, type Side, type Wing } from '../src/core/building'
 import { faultOf, planOf } from '../src/stage/plan'
 
 const meet = (a: Area, b: Area) => Math.min(a.x[1], b.x[1]) - Math.max(a.x[0], b.x[0]) > 0.02 && Math.min(a.y[1], b.y[1]) - Math.max(a.y[0], b.y[0]) > 0.02
@@ -242,3 +242,47 @@ function front(w: Wing, s: Side, d: number): Area {
   if (s === 'north') return { x: w.x, y: [w.y[1], w.y[1] + d] }
   return s === 'west' ? { x: [w.x[0] - d, w.x[0]], y: w.y } : { x: [w.x[1], w.x[1] + d], y: w.y }
 }
+
+describe('a floor with many rooms', () => {
+  const crowded = (rooms: number): Building => ({ ...PRESQUE_ISLE, wings: PRESQUE_ISLE.wings.map(w => (w.kind === 'rooms' ? { ...w, sides: { south: Math.ceil(rooms / 2), north: Math.floor(rooms / 2) } } : w)) })
+  const narrowest = (b: Building) =>
+    Math.min(...placesOf(b).map(p => (w => (a => (w.ridge === 'x' ? a.x[1] - a.x[0] : a.y[1] - a.y[0]))(roomArea(w, p.side, p.slot)))(wing(b, p.wing))))
+  const size = (w: Area) => [w.x[1] - w.x[0], w.y[1] - w.y[0]]
+
+  test('makes the building longer, and no room narrower', () => {
+    const usual = narrowest(PRESQUE_ISLE)
+    for (const rooms of [29, 30, 40, 58, 60, 120, 400]) {
+      const b = roomy(crowded(rooms))
+      expect(narrowest(b), `${rooms} rooms`).toBeGreaterThan(usual - 0.05)
+      expect(checkBuilding(b), `${rooms} rooms`).toBeNull()
+      expect(faultOf(planOf(crowded(rooms)))).toBeNull()
+      // What stood next to each other still does, and nothing else got larger.
+      for (const [i, w] of b.wings.entries()) {
+        const old = PRESQUE_ISLE.wings[i]!
+        if (w.id !== 'main') size(w).forEach((s, k) => expect(s).toBeCloseTo(size(old)[k]!, 1))
+        b.wings.forEach((o, j) => expect(touch(w, o), `${w.id} and ${o.id}`).toBe(touch(old, PRESQUE_ISLE.wings[j]!)))
+      }
+    }
+  })
+  test('leaves a building with enough space exactly as it is', () => {
+    expect(roomy(PRESQUE_ISLE)).toBe(PRESQUE_ISLE)
+    expect(roomy(crowded(12))).toEqual(crowded(12))
+    for (const form of FORMS) for (const floors of [1, 3, 12, 30]) for (let n = 1; n <= 60; n++) {
+      const b = buildingFrom({ form, floors, roomsPerFloor: n, roof: 'pitched', shared: SHARED_PARTS })
+      expect(roomy(b), `${form} ${floors} ${n}`).toBe(b)
+    }
+  })
+  test('works for every shape, both ways of a corridor, and only once', () => {
+    for (const form of FORMS) for (const n of [6, 24, 60]) for (const times of [1.3, 2, 5]) for (const only of ['all', 'x', 'y', 'first']) {
+      const b = buildingFrom({ form, floors: 2, roomsPerFloor: n, roof: 'flat', shared: SHARED_PARTS })
+      const full = { ...b, wings: b.wings.map((w, i): Wing => (w.kind === 'rooms' && (only === 'all' || w.ridge === only || (only === 'first' && i === 0)) ? { ...w, sides: Object.fromEntries(Object.entries(w.sides).map(([s, k]) => [s, Math.ceil(k * times)])) } : w)) }
+      const big = roomy(full)
+      const what = `${form} ${n} x ${times} ${only}`
+      expect(narrowest(big), what).toBeGreaterThan(Math.min(narrowest(b), 3.9) - 0.05)
+      big.wings.forEach((w, i) => big.wings.slice(i + 1).forEach(o => expect(meet(w, o), `${what}: ${w.id} and ${o.id}`).toBe(false)))
+      expect(roomy(big), what).toBe(big)
+      expect(faultOf(planOf(full)), what).toBeNull()
+      expect(placesOf(big).map(p => numberOf(p)), what).toEqual(placesOf(full).map(p => numberOf(p)))
+    }
+  })
+})

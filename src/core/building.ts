@@ -196,6 +196,46 @@ export function roomArea(wing: RoomWing, side: Side, slot: number): Area {
   return lengthwise ? { x: along, y: across } : { x: across, y: along }
 }
 
+type Span = [number, number]
+/**
+ * The building as it is shown: no room is narrower than usual, so that its number can always be read. A wing with more rooms than fit into it grows longer, and whatever stands beyond it moves along.
+ * Only the picture grows. The hotel keeps the building it was given, so with fewer rooms it is as short as before.
+ */
+export function roomy(building: Building): Building {
+  let wings = building.wings
+  for (const k of ['x', 'y'] as const) {
+    const other = k === 'x' ? 'y' : 'x'
+    const tight = wings.flatMap(w => {
+      if (w.kind !== 'rooms' || w.ridge !== k) return []
+      const by = (Math.max(0, ...sidesOf(w).map(s => w.sides[s] ?? 0)) * ROOM) / (w[k][1] - w[k][0])
+      return by > 1.005 ? [{ at: w[k], by }] : []
+    })
+    if (!tight.length) continue
+    // Between two ends of any parts everything grows alike, so what touched before still touches, and nothing runs into anything else.
+    const cuts = [...new Set(wings.flatMap(w => w[k]))].sort((a, b) => a - b)
+    const to = new Map([[cuts[0]!, cuts[0]!]])
+    cuts.slice(1).forEach((c, i) => {
+      const from = cuts[i]!
+      const by = Math.max(1, ...tight.filter(t => t.at[0] <= from && t.at[1] >= c).map(t => t.by))
+      to.set(c, to.get(from)! + (c - from) * by)
+    })
+    const was = wings
+    /** Whether another part begins where this one ends. */
+    const meets = (w: Wing, end: number) => was.some(o => o !== w && o[k].some(e => Math.abs(e - end) < 0.06) && Math.min(o[other][1], w[other][1]) - Math.max(o[other][0], w[other][0]) > 0.02)
+    wings = was.map(w => {
+      const [a, b] = [to.get(w[k][0])!, to.get(w[k][1])!]
+      const long = w[k][1] - w[k][0]
+      const [before, after] = [meets(w, w[k][0]), meets(w, w[k][1])]
+      // A pool does not become longer because the corridor beside it does.
+      const own = (w.kind === 'rooms' && w.ridge === k) || (before && after) || b - a <= long + 0.01
+      const start = before ? a : after ? b - long : (a + b - long) / 2
+      const span: Span = own ? [cm(a), cm(b)] : [cm(start), cm(start + long)]
+      return { ...w, [k]: span }
+    })
+  }
+  return wings === building.wings ? building : { ...building, wings }
+}
+
 /** Metres from one floor to the next in the model. Tall buildings have lower floors, as in reality. */
 export const floorHeight = (floors: number) => 4.8 - 1.1 * Math.min(1, Math.max(0, (floors - 2) / 10))
 

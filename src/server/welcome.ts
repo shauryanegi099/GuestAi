@@ -1,9 +1,10 @@
 // What Guest AI answers on the welcome page when somebody asks it something else than it has asked. With Claude it may talk freely, but only about what stands in guide/facts.ts. Nobody is signed in there, so there is nothing of any hotel to look up, and nothing it could do.
 import 'server-only'
+import { asking } from '@/ai/claude/model'
 import { FACTS, factFor } from '@/guide/facts'
 import type { Met } from '@/guide/met'
 import type { Asks } from '@/guide/script'
-import { client } from './ask'
+import { chosenModel, client } from './ask'
 import { inPace } from './pace'
 import { oneMore } from './questions'
 import { claudeIsOn } from './read'
@@ -70,8 +71,7 @@ export async function answerWelcome(q: Asked, from: string, now = Date.now()): P
     const m = await client()
       .beta.messages.stream(
         {
-          model: 'claude-opus-5-6', max_tokens: 2000,
-          betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+          ...asking(chosenModel()), max_tokens: 2000,
           output_config: { effort: 'low', format: { type: 'json_schema', schema: SHAPE } },
           system: [{ type: 'text', text: RULES, cache_control: { type: 'ephemeral' } }],
           messages: [

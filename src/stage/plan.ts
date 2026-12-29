@@ -1,5 +1,5 @@
 // From a building to the pieces of its model. Plain numbers, no three.js. Metres, x east, y up, z south, 0 0 0 in the middle of the ground.
-import { floorHeight, roomArea, sidesOf, type Building, type Place, type RoomWing, type SharedWing, type Side, type Wing } from '../core/building'
+import { floorHeight, roomArea, roomy, sidesOf, type Building, type Place, type RoomWing, type SharedWing, type Side, type Wing } from '../core/building'
 import { clamp } from './spring'
 
 export const PLINTH = 0.45
@@ -128,7 +128,8 @@ export function faultOf(plan: Plan): string | null {
   return null
 }
 
-export function planOf(building: Building): Plan {
+export function planOf(given: Building): Plan {
+  const building = roomy(given)
   const [mx, my] = middleOf(building)
   const step = floorHeight(building.floors)
   const flats: Flat[] = building.wings.map(w => ({

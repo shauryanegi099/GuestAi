@@ -36,6 +36,7 @@ What it does with awkward orders:
 ## How it is built
 
 - `plan.ts` turns a building into boxes, roofs, rooms and the board. Only numbers, no three.js. `shots.ts` finds the camera for every shot, building and shape of the rect.
+- A wing with more rooms than fit into it is shown longer (`roomy` in `core/building.ts`), so that no room gets too narrow for its number. The hotel keeps the building it was given; only the picture grows.
 - `spring.ts`: everything that moves is a spring without bounce, so it can be sent elsewhere at any moment.
 - `light.ts`: daylight is not guessed on the picture, every surface remembers it. Each round looks from four points of the sun and six of the sky and mixes that into one light map (`uLight`). While something moves the map follows within a few frames; when all is still, 40 rounds make it perfectly soft. Turning the camera costs no light at all. When a single room changes, only the light around it starts again, and not from nothing (`stir(KEEP, near)`): the rest of the picture must not shimmer.
 - Light is measured against open ground: ground in full daylight is exactly 1, so it has exactly the colour of the page. That is why the canvas has no visible edge.

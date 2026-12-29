@@ -275,7 +275,7 @@ export class Stage implements StageApi {
     const instant = first || this.still || !!options.instant
     // On the board nothing is seen of the building, only its rooms find their new places.
     const onBoard = this.pose.at[9]! > 0.5
-    const anew = !instant && !!this.plan && !sameHouse(this.plan.building, building)
+    const anew = !instant && !!this.plan && !sameHouse(this.plan.building, plan.building)
     if (anew) this.endOpening()
     const floors = this.plan?.floors ?? 0
     const drawn = { lift: this.levels.lift.slice(), away: this.levels.away.slice() }
