@@ -79,7 +79,6 @@
   border-radius: 8px;
   background: var(--light);
   opacity: 0;
-  filter: blur(3px);
   transition: opacity 0.35s;
 }
 .debt > *,

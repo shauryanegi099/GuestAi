@@ -1,6 +1,6 @@
 'use client'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Icon, Mark } from '@/ui/icon'
+import { Icon } from '@/ui/icon'
 import { cx } from '@/ui/cx'
 import { firstName } from '@/ai/button'
 import { count } from '@/core/words'
@@ -12,6 +12,7 @@ import { readerComes } from '../mind'
 import { useMark } from '../parts/mark'
 import { pagesFor } from '../place'
 import { useAwake, useMedia } from '../use-media'
+import { Alive } from './alive'
 import { useAloud } from './aloud'
 import { Speak, useEar } from './ear'
 import { useAttached } from './attached'
@@ -48,6 +49,7 @@ export function Box() {
   const touch = useMedia('(pointer: coarse)')
   const asked = useTalk(t => t.list.find(x => x.id === t.open) ?? null)
   const before = useTalk(t => t.list)
+  const thinks = before.some(x => x.state === 'thinking')
   const [text, setText] = useState('')
   /** The cursor is in the field. */
   const [here, setHere] = useState(false)
@@ -286,7 +288,7 @@ export function Box() {
             </span>
           </span>
         )}
-        <Mark className={s.mark} />
+        <Alive mood={ear.on ? 'listens' : thinks ? 'thinks' : 'calm'} className={s.ball} />
         <span className={s.grow} data-text={`${text} `}>
           <textarea
             ref={area}

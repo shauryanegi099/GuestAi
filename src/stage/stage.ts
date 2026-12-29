@@ -42,7 +42,7 @@ const KEEP = 16
 /** The rooms are dealt onto the board at an even speed: the whole of it takes so many seconds, its start is soft (as a pace), and so is its end. */
 const [DEAL, DEAL_START, DEAL_END] = [1.95, 12, 8]
 /** The opening, in seconds: how long the camera flies, and when the first room and the last one begin to fill. */
-const [FLIGHT, FIRST, LAST] = [5.6, 1.5, 3.3]
+const [FLIGHT, FIRST, LAST] = [4.2, 0.6, 2.3]
 /** How often the light runs along the thread of a proposal. */
 const RUNS = 3
 const POSE = 10

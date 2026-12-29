@@ -16,7 +16,7 @@
     inset: 0;
     overflow: hidden;
     border-radius: var(--round);
-    background: var(--field, linear-gradient(rgb(255 255 255 / 0.26), rgb(255 255 255 / 0.5)));
+    background: var(--field, rgb(var(--shade) / 0.07));
     box-shadow: inset 0 1px 1px var(--field-line, rgb(var(--shade) / 0.09));
   }
   /* Every part is as long as the tube and is put in its place without a new layout. */

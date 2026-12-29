@@ -20,7 +20,6 @@ import { Prepared } from '../../parts/prepared'
 import { Refused } from '../../parts/refused'
 import { useCardFor } from '../../parts/use-cards'
 import { Says, Work } from '../../parts/work'
-import type { Scene } from '../../theatre/theatre'
 import { Hand } from './carry'
 import { Lanes } from './lanes'
 import { Table } from './table'
@@ -47,8 +46,6 @@ export function Desk() {
     setRefused(null)
     setPicked({ tab, rooms })
   }
-  const todo = useMemo(() => slotsOf(lanes).map(j => j.room.id), [lanes])
-  const scene = useMemo((): Scene => ({ shot: { kind: 'building' }, only: todo.length ? todo : null }), [todo])
   const counts = countsOf(look, lanes)
   const table = tab !== 'todo'
   return (
@@ -70,7 +67,6 @@ export function Desk() {
           )}
         </>
       }
-      strip={{ scene, label: todo.length ? 'The hotel, with the rooms that are being prepared' : 'The hotel now' }}
       says={<Voice look={look} lanes={lanes} hand={hand} chosen={chosen} refused={refused && refused.look === look ? refused.error : ''} onRefused={error => setRefused({ error, look })} onEnd={() => choose(NONE)} />}
       memory={tab}
       className={choosing && phone ? s.choosing : undefined}
@@ -78,7 +74,7 @@ export function Desk() {
       <div id="cleaning-panel" role="tabpanel" aria-labelledby={`cleaning-${tab}`}>
         {!table ? (
           <>
-            {hasCleaners(look) || todo.length ? <Lanes look={look} hand={hand} onRefused={error => setRefused({ error, look })} /> : <Nobody />}
+            {hasCleaners(look) || slotsOf(lanes).length > 0 ? <Lanes look={look} hand={hand} onRefused={error => setRefused({ error, look })} /> : <Nobody />}
             <Reports look={look} />
           </>
         ) : lines.length ? (

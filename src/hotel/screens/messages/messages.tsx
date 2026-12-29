@@ -141,7 +141,6 @@ export function Messages() {
           </>
         )
       }
-      strip={{ scene: view.scene, label: view.label, moment: view.moment, params: { room: view.room } }}
     >
       <div ref={body} className={s.body} onKeyDown={back}>
         {none ? (

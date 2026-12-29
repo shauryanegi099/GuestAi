@@ -13,12 +13,12 @@
     --line: 1.9px;
   }
 
-  /* The glass: clear, a little lighter than what is behind it, with a crisp edge */
+  /* The glass: clear, with a crisp edge that also stands out from white */
   .walls {
-    fill: rgb(255 255 255 / 0.34);
+    fill: rgb(var(--shade) / 0.07);
   }
   .lid {
-    fill: rgb(255 255 255 / 0.3);
+    fill: rgb(255 255 255 / 0.7);
   }
   .shadow {
     fill: none;
@@ -163,7 +163,7 @@
 
   /* Twelve pixels wide: only the glass, its level and its colour */
   .ground {
-    fill: var(--field, rgb(255 255 255 / 0.55));
+    fill: rgb(var(--shade) / 0.13);
   }
   .colour {
     fill: var(--colour, transparent);

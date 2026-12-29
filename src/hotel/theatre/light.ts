@@ -124,8 +124,9 @@ export class Light {
     }
     // On a wide surface the light falls on the part that matters.
     const aim = one.el.querySelector('[data-aim]')?.getBoundingClientRect()
-    const start = aim ? Math.min(aim.left - c.left - 140, at.x - at.half * 3) : left - 70
-    return { ...lamp, ax: start, ay: bottom, bx: right + 100, by: bottom, lands: Math.max(0.05, (top - y) / (bottom - y)), cut: bottom, k: 1, reach: 1 }
+    const [first, last] = [left > 8 ? left + 30 : left - 70, right < c.width - 8 ? right - 30 : right + 100]
+    const start = aim ? Math.max(first, Math.min(aim.left - c.left - 140, at.x - at.half * 3)) : first
+    return { ...lamp, ax: start, ay: bottom, bx: last, by: bottom, lands: Math.max(0.05, (top - y) / (bottom - y)), cut: bottom, k: 1, reach: 1 }
   }
 
   private draw = (now: number) => {

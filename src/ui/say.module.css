@@ -5,7 +5,7 @@
     display: flex;
     gap: 12px;
   }
-  .voice > svg {
+  .voice > [data-ball] {
     margin-top: 2px;
   }
   .words {
@@ -20,7 +20,7 @@
     gap: 8px;
     margin-top: 14px;
   }
-  /* The buttons stand below the words, not below the mark. */
+  /* The buttons stand below the words, not below the ball. */
   .under {
     margin-left: 34px;
   }

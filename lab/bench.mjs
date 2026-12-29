@@ -7,7 +7,7 @@ import { createServer } from 'vite'
 /** @typedef {{ width?: number, height?: number, scale?: number, touch?: boolean, said?: string[] }} Size said: collects what the page writes, instead of failing. */
 
 /** The colour of the page, which the bench gives to the stage. @type {[number, number, number]} */
-export const PAGE = [227, 222, 225]
+export const PAGE = [246, 244, 243]
 /** One of every kind, and one with everything that a hotel can have. */
 export const HOTELS = ['six', 'presque', 'corner', 'courtyard', 'tower', 'big', 'straight-5-4-pitched-reception.restaurant.pool.hall']
 /** @type {string[]} */

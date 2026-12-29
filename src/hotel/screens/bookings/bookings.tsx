@@ -7,7 +7,6 @@ import { Empty } from '@/ui/say'
 import { useApp, useDark, useHotel, useKept, useLook, usePlace } from '../../app'
 import { BACK, usePast } from '../../parts/past'
 import { Work } from '../../parts/work'
-import type { Scene } from '../../theatre/theatre'
 import { Controls } from './controls'
 import { readFilter, sourcesOf, toParams, usual, isUsual, type Filter } from './filter'
 import { beganOn, listOf, monthsBefore, owedBy, titleOf, wantsOlder } from './list'
@@ -17,7 +16,6 @@ import s from './bookings.module.css'
 
 /** So many months more when they ask for older ones with a button. At the end of the list it is one after the other. */
 const MANY = 3
-const NOW: Scene = { shot: { kind: 'building' } }
 
 /** How far back the list goes, and what is still on its way. */
 function useOlder(f: Filter) {
@@ -81,7 +79,6 @@ export function Bookings() {
       {...cursor}
       title={none ? 'Bookings' : titleOf(f, many, all)}
       controls={!none && <Controls look={look} f={f} sources={sources} began={Math.min(beganOn(look), look.today - BACK)} onChange={set} />}
-      strip={{ scene: NOW, label: 'The hotel now' }}
       says={<Voice look={look} f={f} many={many} owed={owed} older={older} follows={follows} away={away} onMore={() => older.more(MANY)} />}
       memory={key}
     >

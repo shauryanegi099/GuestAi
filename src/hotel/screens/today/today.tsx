@@ -103,7 +103,7 @@ export function Today() {
       </section>
 
       <Now card={lit} others={others} guest={next} room={lamp} onLater={later} onChoose={choose} />
-      <Tabs id="today" label="Guests" tall className={s.tabs} tabs={tabs} value={tab} onChange={setTab} />
+      <Tabs id="today" label="Guests" className={s.tabs} tabs={tabs} value={tab} onChange={setTab} />
       <section id="today-panel" role="tabpanel" aria-labelledby={`today-${tab}`} className={s.list}>
         {tab === 'nights' ? <Nights look={look} onPoint={setNight} /> : <List key={tab} tab={tab} to={to} sort={sort} onSort={setSort} />}
       </section>

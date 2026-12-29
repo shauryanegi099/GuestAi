@@ -119,7 +119,7 @@
     left: calc(var(--side) * -1);
     right: calc(var(--side) * -1);
     height: 16px;
-    background: linear-gradient(var(--light) 50%, rgb(251 246 243 / 0));
+    background: linear-gradient(var(--light) 50%, rgb(255 255 255 / 0));
     pointer-events: none;
   }
 }

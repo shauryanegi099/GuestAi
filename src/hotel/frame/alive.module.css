@@ -1,0 +1,38 @@
+.alive {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+}
+.painted {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.4s;
+}
+/* The ball takes 0.6 of the canvas and stands a little above its middle, see guide/orb.ts. */
+.canvas {
+  position: absolute;
+  top: -7.3px;
+  left: -10px;
+  width: 50px;
+  height: 50px;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.here .canvas {
+  opacity: 1;
+}
+.here .painted {
+  opacity: 0;
+}
+.glow {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(251 190 74 / 0.75) 30%, rgb(251 190 74 / 0) 70%);
+  opacity: 0;
+}

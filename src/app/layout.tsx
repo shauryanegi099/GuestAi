@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, date: false, address: false, email: false },
 }
 
-export const viewport: Viewport = { themeColor: '#E3DEE1', width: 'device-width', initialScale: 1, viewportFit: 'cover' }
+export const viewport: Viewport = { themeColor: '#F6F4F3', width: 'device-width', initialScale: 1, viewportFit: 'cover' }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Every page is made when it is asked for. The security policy allows only scripts that carry the number of this one visit (src/proxy.ts), and a page made in advance cannot know it.

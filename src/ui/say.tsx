@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
+import { Ball } from './ball'
 import { cx } from './cx'
-import { Mark } from './icon'
 import s from './say.module.css'
 
-/** What Guest AI says: its mark and a sentence. small: in the size of everything else. live: read aloud when it changes. */
+/** What Guest AI says: its ball and a sentence. small: in the size of everything else. live: read aloud when it changes. */
 export function Say({ children, small, live, className }: { children: ReactNode; small?: boolean; live?: boolean; className?: string }) {
   return (
     <div className={cx(s.voice, className)}>
-      <Mark />
+      <Ball />
       <div className={cx(small ? undefined : 'say', s.words)} role={live ? 'status' : undefined}>
         {children}
       </div>

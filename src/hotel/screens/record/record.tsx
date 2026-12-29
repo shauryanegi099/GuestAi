@@ -12,7 +12,6 @@ import { One } from '../../parts/one'
 import { Over } from '../../parts/over'
 import { Says, Work } from '../../parts/work'
 import { Home } from '../../theatre/hall'
-import type { Scene } from '../../theatre/theatre'
 import { GoTo } from '../calendar/dates'
 import { List } from './list'
 import { May, MayVoice } from './may'
@@ -24,7 +23,6 @@ const TABS = [
   { key: 'done', text: 'What was done' },
   { key: 'may', text: 'What it may do' },
 ] as const
-const FRONT: Scene = { shot: { kind: 'front' } }
 const HAND = { hover: true, pick: true } as const
 
 export function Record() {
@@ -49,7 +47,6 @@ export function Record() {
           {!may && <Filters f={f} onChange={set} />}
         </>
       }
-      strip={may ? { scene: FRONT, label: 'The hotel now. It leads to Rooms.' } : undefined}
       says={may && <MayVoice />}
     >
       {may ? <May /> : <Done f={f} id={key} onChange={set} />}

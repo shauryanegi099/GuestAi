@@ -1,10 +1,8 @@
 'use client'
 // How it goes: how full the hotel is, what the rooms bring, which rooms and which sources. The headline answers it in words, compared with the time before. Every number says how it comes about when somebody presses it.
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { iso, type Day } from '@/core/days'
-import type { Look } from '@/core/look'
+import { iso } from '@/core/days'
 import { totals, type DayNumbers, type Report } from '@/core/report'
-import { percent } from '@/core/words'
 import { Bone, Bones, Lines } from '@/ui/bones'
 import { Button, buttonClass } from '@/ui/button'
 import { cx } from '@/ui/cx'
@@ -17,17 +15,13 @@ import { saveFile } from '../../parts/file'
 import { BACK } from '../../parts/past'
 import { Says, Work } from '../../parts/work'
 import type { Params } from '../../place'
-import type { Scene } from '../../theatre/theatre'
-import { roomsOn } from '../today/lists'
 import { Chart } from './chart'
 import { useNumbers } from './numbers'
 import { PeriodButtons } from './period'
 import { NightTable, nothingSold, Origins } from './tables'
-import { answerOf, barsOf, beforeText, beginsAt, datesOf, figuresOf, fileOf, filesOf, isNight, paramsOf, readPeriod, shifted, standsOut, tenseOf, whyNot, type Bar, type Figure, type FileKind, type Period, type Preset } from './view'
+import { answerOf, barsOf, beforeText, beginsAt, datesOf, figuresOf, fileOf, filesOf, paramsOf, readPeriod, shifted, standsOut, tenseOf, whyNot, type Figure, type FileKind, type Period, type Preset } from './view'
 import s from './reports.module.css'
 
-/** The hotel at the top follows when the pointer rests a moment, not on every night it crosses. */
-const RESTS = 80
 /** The nights as they look while nothing is known about them. */
 const unknown = (p: Period): DayNumbers[] => Array.from({ length: p.to - p.from }, (_, i) => ({ day: p.from + i, rooms: 0, sold: 0, closed: 0, room: 0, unused: 0, other: 0, taxes: 0, received: 0 }))
 
@@ -87,15 +81,8 @@ export function Reports() {
   const nothing = !!shown && !all.sold && !all.room
   const figures = figuresOf(all, old, code)
 
-  // ---- the picture, and the hotel at the top
+  // ---- the picture
   const [table, setTable] = useKept('reports table', false)
-  const pointed = point === null ? null : bars[point]
-  const [near, setNear] = useState<Bar | null>(null)
-  useEffect(() => {
-    const t = setTimeout(() => setNear(pointed ?? null), pointed ? RESTS : 240)
-    return () => clearTimeout(t)
-  }, [pointed])
-  const { scene, moment, night } = useMemo(() => stripOf(look, near && isNight(near) ? near.from : null), [look, near])
 
   const save = (kind: FileKind) => {
     if (!shown) return
@@ -125,7 +112,6 @@ export function Reports() {
           {chosen.preset && <span className={s.dates}>{datesOf(chosen, today)}</span>}
         </>
       }
-      strip={{ scene, label: `The hotel, ${moment}`, moment, params: night === null ? {} : { night: iso(night) } }}
       says={
         <Says className={cx(found.state !== 'failed' && !saved && s.last)}>
           {found.state === 'failed' ? (
@@ -239,19 +225,6 @@ export function Reports() {
       )}
     </Work>
   )
-}
-
-/** The hotel of that night. Nights that this browser does not know show the hotel of tonight. */
-function stripOf(look: Look, day: Day | null): { scene: Scene; moment: string; night: Day | null } {
-  const { today } = look
-  const known = day !== null && day !== today && day > today - BACK && day >= beginsAt(look)
-  const n = look.night(known ? day : today)
-  const open = n.total - n.closed
-  return {
-    scene: { shot: { kind: 'building' }, ...(known && { rooms: roomsOn(look, day) }) },
-    moment: `${known ? `Night of ${look.day(day)}` : 'Tonight'}, ${open ? `${percent(Math.min(1, n.sold / open))} full` : 'all rooms closed'}`,
-    night: known ? day : null,
-  }
 }
 
 function Figures({ all, before, waits, asked, onAsk }: { all: readonly Figure[]; before: string; waits: boolean; asked: Figure['key'] | null; onAsk(key: Figure['key'] | null): void }) {

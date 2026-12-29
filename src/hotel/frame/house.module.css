@@ -15,7 +15,7 @@
 }
 .name[data-hovered],
 .name[aria-expanded='true'] {
-  background: rgb(255 255 255 / 0.4);
+  background: rgb(var(--shade) / 0.06);
 }
 .name[data-pressed] {
   background: rgb(var(--shade) / 0.12);

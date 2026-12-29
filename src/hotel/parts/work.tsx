@@ -1,14 +1,9 @@
 'use client'
-// The frame of every page where the work is the page: the headline, the buttons under it, the hotel at the top right, the work below, and what the page says beside the box.
+// The frame of every page where the work is the page: the headline, the buttons under it, the work below, and what the page says beside the box.
 import { useLayoutEffect, useRef, type ComponentProps, type ReactNode, type Ref } from 'react'
-import type { Screen } from '@/ai/types'
 import { cx } from '@/ui/cx'
 import { useApp } from '../app'
-import { Go } from '../frame/go'
-import type { Params } from '../place'
-import { Home } from '../theatre/hall'
 import { useCursor } from './cursor'
-import type { Scene } from '../theatre/theatre'
 import s from './work.module.css'
 
 /** The upper part of what the page says is only there for the work to fade out. The style sheet has the same number. */
@@ -20,8 +15,6 @@ export interface WorkProps extends Omit<ComponentProps<'div'>, 'title' | 'childr
   title: ReactNode
   /** The buttons under the title: one line of Button, Menu, Tabs. */
   controls?: ReactNode
-  /** The hotel of the moment the page is about. label: what a screen reader calls it. moment: which moment, if it is not now. Pressing it leads to Rooms. */
-  strip?: { scene: Scene; label: string; moment?: string | null; to?: Screen; params?: Params }
   /** One thing at a time, the most urgent first. Use <Says>. */
   says?: ReactNode
   /** Stays at the top while the work scrolls, for example the names of the columns. */
@@ -32,18 +25,12 @@ export interface WorkProps extends Omit<ComponentProps<'div'>, 'title' | 'childr
   memory?: string
   children: ReactNode
 }
-export function Work({ title, controls, strip, says, head, own, memory, className, children, ...rest }: WorkProps) {
+export function Work({ title, controls, says, head, own, memory, className, children, ...rest }: WorkProps) {
   return (
     <div {...rest} className={cx(s.work, own && s.own, className)}>
       <header className={s.top}>
         <h1 className={cx('answer', s.title)}>{title}</h1>
         {controls && <div className={s.controls}>{controls}</div>}
-        {strip && (
-          <Go to={strip.to ?? 'rooms'} params={strip.params ?? {}} className={s.strip} aria-label={strip.label}>
-            <Home scene={strip.scene} className={s.hotel} waits />
-            {strip.moment && <span className={s.moment}>{strip.moment}</span>}
-          </Go>
-        )}
       </header>
       {says}
       {own ? children : <Scrolls head={head} memory={memory ?? ''}>{children}</Scrolls>}

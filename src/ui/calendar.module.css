@@ -298,7 +298,7 @@
     .name:hover:not(:active),
     .twelve button:hover:not(:active, :disabled),
     .day:hover:not(.chosen, .outside, .over, :active)::before {
-      background: var(--bare-hover, rgb(255 255 255 / 0.5));
+      background: var(--bare-hover, rgb(var(--shade) / 0.06));
     }
   }
   @media (max-width: 720px), (pointer: coarse) {

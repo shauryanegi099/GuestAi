@@ -15,7 +15,7 @@ const panel = document.querySelector<HTMLFormElement>('#panel')!
 document.body.classList.toggle('bare', q.has('bare'))
 document.body.classList.toggle('long', q.has('long'))
 
-const stage = new Stage({ canvas, background: '#E3DEE1', still: q.has('still'), quality: (q.get('quality') ?? 'auto') as NonNullable<StageOptions['quality']> })
+const stage = new Stage({ canvas, background: '#F6F4F3', still: q.has('still'), quality: (q.get('quality') ?? 'auto') as NonNullable<StageOptions['quality']> })
 let rooms: StageRoom[] = []
 let states: Record<string, RoomState> = {}
 let hotel = q.get('building') ?? 'presque'

@@ -6,10 +6,6 @@
   /* From the edge of the light to the words */
   --in: 44px;
 }
-/* The light of the room falls through the bottom edge of the picture, so that has to stay open. */
-.page[data-lit] > header > a::after {
-  background: linear-gradient(90deg, var(--ground) 12%, rgb(227 222 225 / 0) 42%);
-}
 /* The list fades out itself, and the light goes down to the edge of the window. */
 .page.page::after {
   display: none;
@@ -59,7 +55,6 @@
   height: var(--row);
   border-radius: 16px 0 0 16px;
   background: var(--light);
-  filter: blur(3px);
   opacity: 0;
   transform: translateY(calc(var(--row) * var(--at)));
   transition:
@@ -136,19 +131,16 @@
   min-height: min(100%, 532px);
   max-height: 100%;
 }
-/* The light comes from above and reaches the edges of the window. */
+/* A white card that goes on to the edges of the window. The row of the guest runs into it. */
 .talk > [data-pool] {
-  inset: -20px 0 0;
+  inset: 0;
 }
 .talk > [data-pool]::before {
   display: none;
 }
 .talk > [data-pool]::after {
+  border-radius: 28px 0 0;
   filter: none;
-  -webkit-mask: linear-gradient(90deg, transparent, #000 36px), linear-gradient(transparent, #000 40px);
-  -webkit-mask-composite: source-in;
-  mask: linear-gradient(90deg, transparent, #000 36px), linear-gradient(transparent, #000 40px);
-  mask-composite: intersect;
 }
 .talk > .near,
 .talk > .back {
@@ -369,8 +361,7 @@
     inset: calc(var(--room) - 40px) 0 0;
   }
   .talk > [data-pool]::after {
-    -webkit-mask: linear-gradient(transparent, #000 54px);
-    mask: linear-gradient(transparent, #000 54px);
+    border-radius: 24px 24px 0 0;
   }
   .talk > .near {
     display: block;
@@ -417,11 +408,11 @@
     flex-wrap: wrap-reverse;
     margin: auto calc(var(--edge) * -1) 0;
     padding: 18px var(--edge) calc(var(--dock-high) + var(--line-more, 0px) + 8px);
-    background: linear-gradient(rgb(251 246 243 / 0), var(--light) 18px);
+    background: linear-gradient(rgb(255 255 255 / 0), var(--light) 18px);
     transition: bottom 0s 0.5s;
   }
   .talk[data-talk=''] .foot > [data-write] > :last-child {
-    background: linear-gradient(rgb(227 222 225 / 0), var(--ground) 18px);
+    background: linear-gradient(rgb(246 244 243 / 0), var(--ground) 18px);
   }
   /* While somebody writes, the keyboard is where the box was. */
   .foot > [data-write]:has(textarea:focus) > :last-child {

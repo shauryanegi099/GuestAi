@@ -26,7 +26,6 @@ import { Own } from '../reports/period'
 import { canGoOn, fileOf, inWords, itemsOf, nameOf, owingOf, paramsOf, readTimes, saysOf, sumOf, TIMES, titleOf, waysOf, type Chosen, type Item, type Owes, type Period, type Time } from './view'
 import s from './payments.module.css'
 
-const NOW = { shot: { kind: 'building' as const } }
 /** So many who owe something are always there. */
 const FEW = 5
 
@@ -81,7 +80,6 @@ export function Payments() {
           </Button>
         </>
       }
-      strip={{ scene: NOW, label: 'The hotel now' }}
       memory={`${chosen.from} ${chosen.to}`}
       says={
         <Says className={cx(past.state !== 'failed' && !saved && !worst && s.quiet)}>

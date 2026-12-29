@@ -5,7 +5,7 @@ import { Bone, Bones, Lines, Rooms } from '@/ui/bones'
 import { cx } from '@/ui/cx'
 import s from './bones.module.css'
 
-const PAGES = [42, 64, 48, 74, 104, 82, 50, 52]
+const PAGES = [42, 64, 48, 74, 104, 82, 52]
 /** Who stays from which night on, and how long, in the rows of a calendar. Only a shape. */
 const STAYS = ['1.5-3 5.5-4', '1.5-3 4.5-3 8.5-3', '0-1.5 6.5-2 9.5-4', '0-5.5 9.5-2', '0-2.5 4.5-3 10.5-3', '5.5-3 10.5-2', '0-5.5 5.5-3', '1.5-2 5.5-2 7.5-2', '2.5-3 6.5-2', '0-3.5 5.5-3 9.5-4', '3.5-4 8.5-2', '0-2.5 6.5-5'].map(row => row.split(' ').map(stay => stay.split('-')))
 const between = ([from, long]: string[]) => ({ '--from': from, '--long': long }) as CSSProperties
@@ -22,7 +22,7 @@ export function HotelBones({ page = 'today', words }: { page?: Screen; words?: s
             <Bone key={w} w={w} />
           ))}
         </div>
-        <Bone w={58} className={s.find} />
+        <Bone w={72} className={s.find} />
         <Bone w={110} className={s.new} />
       </div>
       {kind === 'hotel' ? (
@@ -59,7 +59,6 @@ export function HotelBones({ page = 'today', words }: { page?: Screen; words?: s
                 <Bone key={i} w={w} h={32} round={16} />
               ))}
             </div>
-            {page !== 'calendar' && page !== 'chat' && <Rooms className={s.strip} />}
           </div>
           {kind === 'sheet' ? (
             <div className={s.sheet}>

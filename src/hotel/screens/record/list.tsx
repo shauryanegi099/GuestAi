@@ -10,7 +10,8 @@ import { count } from '@/core/words'
 import { Bones, Lines } from '@/ui/bones'
 import { Button } from '@/ui/button'
 import { cx } from '@/ui/cx'
-import { Icon, Mark } from '@/ui/icon'
+import { Ball } from '@/ui/ball'
+import { Icon } from '@/ui/icon'
 import { giveCursor } from '@/ui/press'
 import { AWAY, useApp, useHotel, useKept, useLook, useMe, usePlace } from '../../app'
 import { Go } from '../../frame/go'
@@ -266,7 +267,7 @@ const Line = memo(function Line({ row, on, at, look, role, away, onLit }: LinePr
         )}
         {why && (
           <p className={s.why}>
-            <Mark className={s.mark} />
+            <Ball small className={s.mark} />
             {why}
           </p>
         )}
@@ -299,7 +300,7 @@ const Line = memo(function Line({ row, on, at, look, role, away, onLit }: LinePr
         )}
       </div>
       <p className={s.who}>
-        {e.via === 'ai' && <Mark className={s.mark} />}
+        {e.via === 'ai' && <Ball small className={s.mark} />}
         {whoOf(e)}
       </p>
       <div className={s.end}>

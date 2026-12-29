@@ -1,5 +1,5 @@
 'use client'
-// The one thing that needs somebody now, as one calm line in the light that falls out of its room: what is the matter and what would be done, and the button for it. Everything else is one press away.
+// The one thing that needs somebody now, as one calm line on a white card: what is the matter and what would be done, and the button for it. Everything else is one press away.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { sayTime } from '@/core/days'
 import type { Booking, Id } from '@/core/types'
@@ -56,8 +56,8 @@ export function Now({ card, others, guest, room, onLater, onChoose }: { card: Ca
     >
       <div key={what} className={cx(s.what, comes && s.comes)} role="status">
         <h2>{card ? card.title : guest ? `Next: ${look.name(guest)}${guest.eta === null ? '' : `, ${sayTime(guest.eta)}`}` : 'Nothing needs you right now'}</h2>
-        {/* What the button does stands beside it before anybody presses it. */}
-        {!open && <p>{card ? says.join('. ') || card.offer || card.why : guest ? `Nothing else needs you now. ${sentence(look, guest)}` : ''}</p>}
+        {/* The button says what it does. Here stands why, and every step in its exact words is under Details. */}
+        {!open && <p>{card ? card.why || card.offer || says.join('. ') : guest ? `Nothing else needs you now. ${sentence(look, guest)}` : ''}</p>}
         {open && card && <Details card={card} says={offer.says} />}
         {error?.of === what && (
           <p className="strong" role="alert">
@@ -69,10 +69,10 @@ export function Now({ card, others, guest, room, onLater, onChoose }: { card: Ca
         {card ? <Offer key={card.id} card={card} how={offer.how} onRefused={text => setError({ of: card.id, text })} /> : act && <Dark steps={act.steps} text={`${act.text} to ${look.roomOf(guest!)!.number}`} />}
         {card && (
           <>
-            <Button aria-expanded={open} onClick={() => setWide(open ? null : what)}>
+            <Button kind="bare" aria-expanded={open} onClick={() => setWide(open ? null : what)}>
               Details
             </Button>
-            <Button onClick={() => onLater(card)}>Not now</Button>
+            <Button kind="bare" onClick={() => onLater(card)}>Not now</Button>
           </>
         )}
         {others.length > 0 && (

@@ -11,7 +11,7 @@ export const UNREADY = `<!doctype html>
 <meta name="robots" content="noindex">
 <title>Guest AI needs a database</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fbf6f3; color: #2b2930; font: 17px/1.6 system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #ffffff; color: #2b2930; font: 17px/1.6 system-ui, sans-serif; }
   main { max-width: 34rem; padding: 2rem 1.5rem; }
   h1 { font-size: 1.9rem; font-weight: 500; line-height: 1.2; margin: 0 0 .75rem; }
   ol { margin: 1.5rem 0; padding-left: 1.4rem; }

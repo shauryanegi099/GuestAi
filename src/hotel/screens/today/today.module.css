@@ -16,21 +16,22 @@
   z-index: 5;
   inset: auto 0 0;
   height: 96px;
-  background: linear-gradient(rgb(227 222 225 / 0), var(--ground) 40px);
+  background: linear-gradient(rgb(246 244 243 / 0), var(--ground) 40px);
   pointer-events: none;
 }
 .hotel {
   z-index: -1;
-  top: -52px;
+  top: -56px;
   right: calc(var(--edge) * -1);
-  left: 32%;
-  height: 400px;
+  left: 25%;
+  height: 530px;
 }
 
 .lead {
   grid-area: lead;
   justify-self: start;
-  padding: 34px 0 44px;
+  min-height: 424px;
+  padding: 30px 0 0;
 }
 .when {
   margin-top: 16px;
@@ -38,8 +39,8 @@
 }
 .counts {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 26px;
+  flex-direction: column;
+  gap: 9px;
   margin-top: 26px;
 }
 .count {
@@ -53,15 +54,23 @@
   color: var(--ink);
 }
 
-/* ---- the light, one line high */
+/* ---- the one thing, on a white card. The light of its room falls on it. */
 .now {
-  --pool: 0 calc(var(--edge) * -1 - 50px) 0 -24px;
   grid-area: now;
   display: flex;
   align-items: center;
   gap: 16px 40px;
   min-height: 92px;
-  padding: 18px 0;
+  margin: 0;
+  padding: 18px 22px 18px 28px;
+  border-radius: 24px;
+  background: var(--light);
+  box-shadow: var(--card);
+}
+/* The card is the lit surface itself: the light of the room ends on it. */
+.now > [data-pool] {
+  inset: 0;
+  opacity: 0;
 }
 .what {
   flex: 1;
@@ -79,7 +88,7 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   text-wrap: pretty;
 }
 .details {
@@ -130,7 +139,7 @@
 /* ---- the lists, each with its number */
 .tabs {
   grid-area: tabs;
-  margin: 26px 0 18px -16px;
+  margin: 30px 0 10px -12px;
 }
 
 .list {
@@ -248,34 +257,35 @@
 
 @media (max-width: 1380px), (max-height: 850px) {
   .hotel {
-    height: 350px;
+    top: -48px;
+    height: 440px;
   }
   .lead {
-    padding: 22px 0 30px;
+    min-height: 344px;
+    padding-top: 20px;
   }
   .when {
     margin-top: 12px;
   }
   .counts {
+    gap: 6px;
     margin-top: 18px;
   }
   .now {
-    min-height: 84px;
-    padding: 14px 0;
+    min-height: 80px;
+    padding: 14px 18px 14px 24px;
   }
   .tabs {
-    margin: 18px 0 10px -16px;
+    margin: 20px 0 8px -12px;
   }
   .line:not(.heads) {
     min-height: 56px;
   }
 }
-@media (max-width: 1300px) {
-  .hotel {
-    left: 46%;
-  }
-}
 @media (max-width: 1140px) {
+  .hotel {
+    left: 30%;
+  }
   .today {
     --cols: minmax(180px, 1.4fr) 90px minmax(130px, 1fr) 120px;
   }
@@ -303,6 +313,7 @@
     margin: 0 calc(var(--edge) * -1);
   }
   .lead {
+    min-height: 0;
     padding: 6px 0 0;
   }
   .offer {

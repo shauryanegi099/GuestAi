@@ -23,13 +23,13 @@
     position: absolute;
     inset: 1px -12px;
     border-radius: 10px;
-    background: var(--bare-hover, rgb(255 255 255 / 0.4));
+    background: var(--bare-hover, rgb(var(--shade) / 0.06));
     opacity: 0;
     transition: opacity 0.2s;
   }
   .head:active::before {
     opacity: 1;
-    background: var(--quiet-press, rgb(255 255 255 / 0.7));
+    background: var(--quiet-press, rgb(var(--shade) / 0.12));
   }
   @media (hover: hover) {
     .head:hover::before {

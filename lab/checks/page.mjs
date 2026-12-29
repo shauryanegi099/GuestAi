@@ -27,7 +27,7 @@ const checks = {
             canvas.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:200px'
             document.body.append(canvas)
           }
-          const stage = new lab.Stage({ canvas, background: '#E3DEE1' })
+          const stage = new lab.Stage({ canvas, background: '#F6F4F3' })
           const s = /** @type {any} */ (stage)
           const off = stage.bind(canvas, { turn: true, zoom: true })
           stage.on('move', () => {})
@@ -192,7 +192,7 @@ const checks = {
       const { s, run, pixels } = Reflect.get(window, 'tools')
       const empty = () => {
         const { data } = pixels()
-        for (let i = 0; i < data.length; i += 4) if (data[i] !== 227 || data[i + 1] !== 222 || data[i + 2] !== 225) return false
+        for (let i = 0; i < data.length; i += 4) if (data[i] !== 246 || data[i + 1] !== 244 || data[i + 2] !== 243) return false
         return true
       }
       s.show(false)
@@ -367,7 +367,7 @@ const checks = {
       // The building comes long after the stage.
       const canvas = document.createElement('canvas')
       document.body.append(canvas)
-      const late = new lab.Stage({ canvas, background: '#E3DEE1' })
+      const late = new lab.Stage({ canvas, background: '#F6F4F3' })
       late.resize(300, 200)
       let ready = 0
       late.on('ready', () => void ready++)
@@ -433,7 +433,7 @@ const checks = {
       const seen = () => {
         const { data, width, height } = pixels()
         let n = 0
-        for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - 227) + Math.abs(data[i + 1] - 222) + Math.abs(data[i + 2] - 225) > 12) n++
+        for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - 246) + Math.abs(data[i + 1] - 244) + Math.abs(data[i + 2] - 243) > 12) n++
         return (100 * n) / (width * height)
       }
 

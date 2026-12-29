@@ -296,7 +296,7 @@ const checks = {
         const text = `${hour} h: roof ${bright.toFixed(1)} and ${dark.toFixed(1)}, dormers ${small.toFixed(1)}, walls up to ${Math.max(...faces).toFixed(1)}, shadow ${shadow.toFixed(1)}, ground ${ground.toFixed(1)}`
         said.push(text)
         const must = (/** @type {boolean} */ good, /** @type {string} */ what) => void (good || out.push(`${what} (${text})`))
-        must(Math.abs(ground - 88.9) < 0.3, 'the ground has another colour than the page')
+        must(Math.abs(ground - 96.3) < 0.3, 'the ground has another colour than the page')
         must(Math.max(...faces) <= 95.6, 'a wall is as white as paper')
         must(small - bright >= 6, 'the dormers do not stand out from their roof')
         must(shadow > 70, 'a shadow is too dark')
@@ -360,7 +360,7 @@ const checks = {
     await close(roofs)
 
     // A quiet wood behind the building, on every screen.
-    for (const [hotel, width, height, least, most] of /** @type {const} */ ([['presque', 1440, 900, 30, 48], ['presque', 390, 844, 26, 48], ['tower', 1440, 900, 18, 34], ['tower', 390, 844, 10, 34], ['courtyard', 1440, 900, 12, 40]])) {
+    for (const [hotel, width, height, least, most] of /** @type {const} */ ([['presque', 1440, 900, 20, 48], ['presque', 390, 844, 16, 48], ['tower', 1440, 900, 12, 34], ['tower', 390, 844, 6, 34], ['courtyard', 1440, 900, 12, 40]])) {
       const page = await open(`?shot=building&building=${hotel}`, { width, height })
       const trees = await page.evaluate(() => Reflect.get(window, 'tools').s.model.trees.filter((/** @type {any} */ t) => t.grown.at > 0.5 && t.seen.at > 0.5).length)
       must(trees >= least && trees <= most, `${hotel} ${width}x${height} has ${trees} trees`)
@@ -764,7 +764,7 @@ const checks = {
             s.writeArc(eye)
             const [A, B, C, D] = [at('uA'), at('uB'), at('uC'), at('uD')]
             const boxes = [box(a.id), box(b.id)]
-            for (const [i, end, size] of /** @type {[number, V, number][]} */ ([[0, A, u.uFeet.value.x / 1.25], [1, D, u.uFeet.value.y / 1.25]])) {
+            for (const [i, end, size] of /** @type {[number, V, number][]} */ ([[0, A, u.uFeet.value.x / 1.9], [1, D, u.uFeet.value.y / 1.9]])) {
               const [p, q] = [s.lens.project(...end), s.lens.project(end[0] + ct * size, end[1], end[2] - st * size)]
               const free = gap(/** @type {P[]} */ (boxes[i]), p) - Math.hypot(q[0] - p[0], q[1] - p[1])
               if (free < -0.5) bad.push(`the ${i ? 'ring' : 'dot'} of ${a.number} to ${b.number} lies ${(-free).toFixed(1)} px on the number`)

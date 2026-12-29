@@ -807,7 +807,7 @@
   top: 126px;
   bottom: 0;
   width: calc(var(--edge) + 4px);
-  background: linear-gradient(90deg, rgb(227 222 225 / 0), var(--ground));
+  background: linear-gradient(90deg, rgb(246 244 243 / 0), var(--ground));
   pointer-events: none;
 }
 

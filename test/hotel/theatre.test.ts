@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Shot, StageEvents } from '@/stage/types'
 import { Light } from '@/hotel/theatre/light'
-import { modelOf, Theatre, type Scene } from '@/hotel/theatre/theatre'
+import { changedRooms, modelOf, Theatre, type Scene } from '@/hotel/theatre/theatre'
 import { Look } from '@/core/look'
 import { demo, NOW } from '../core/kit'
 
@@ -142,6 +142,41 @@ test('what is talked about in several places: the last one counts, and nothing i
   second()
   second()
   expect([last('highlight'), last('propose'), theatre.state.getState().marked]).toEqual([[[c]], [null], null])
+})
+
+test('a room that was just changed lights up for a moment, but not half the house and not while something else is shown', async () => {
+  const ids = look.rooms.map(r => r.id)
+  const { states } = modelOf(look)
+  const other = states[ids[0]!] === 'closed' ? 'available' : 'closed'
+  expect(changedRooms(states, { ...states, [ids[0]!]: other, brandNew: 'available' })).toEqual([ids[0]])
+  const home = await open(LARGE)
+  vi.useFakeTimers()
+  try {
+    theatre.shine([ids[0]!])
+    expect(last('highlight')).toEqual([[ids[0]]])
+    // The next change takes over, and the end of the first one does not end it.
+    vi.advanceTimersByTime(1000)
+    theatre.shine([ids[1]!])
+    vi.advanceTimersByTime(1000)
+    expect(last('highlight')).toEqual([[ids[1]]])
+    vi.advanceTimersByTime(1000)
+    expect(last('highlight')).toEqual([null])
+    const before = count('highlight')
+    theatre.shine([])
+    theatre.shine(ids.slice(0, 7))
+    home.show({ shot: { kind: 'room', id: ids[2]! } })
+    const shown = count('highlight')
+    theatre.shine([ids[0]!])
+    expect(count('highlight')).toBe(shown)
+    home.show(building)
+    const off = theatre.mark({ only: [ids[3]!] })
+    theatre.shine([ids[0]!])
+    expect(last('highlight')).toEqual([[ids[3]]])
+    off()
+    expect(count('highlight')).toBeGreaterThan(before)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('a press names the room and the floor just as the 3D hotel says them', async () => {

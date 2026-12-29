@@ -25,7 +25,7 @@
     transition-duration: 0.06s;
   }
   .quiet {
-    background: var(--quiet, rgb(255 255 255 / 0.44));
+    background: var(--quiet, rgb(var(--shade) / 0.065));
   }
   .quiet:active {
     background: var(--quiet-press, rgb(var(--shade) / 0.12));
@@ -46,13 +46,13 @@
   }
   @media (hover: hover) {
     .quiet:hover:not(:active) {
-      background: var(--quiet-hover, rgb(255 255 255 / 0.8));
+      background: var(--quiet-hover, rgb(var(--shade) / 0.12));
     }
     .go:hover:not(:active) {
       background: #43303a;
     }
     .bare:hover:not(:active) {
-      background: var(--bare-hover, rgb(255 255 255 / 0.5));
+      background: var(--bare-hover, rgb(var(--shade) / 0.06));
     }
   }
 

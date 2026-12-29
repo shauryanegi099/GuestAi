@@ -36,7 +36,7 @@ const EDGE = 3
 const BLUR = 20
 /** The colour of light, and of the surface it lands on (--light). */
 const WHITE = [255, 255, 255] as const
-const LANDED = [251, 246, 243] as const
+const LANDED = [255, 255, 255] as const
 
 /** Paints into width x height points, each `step` pixels of the page wide. */
 export function paint(into: Uint8ClampedArray, width: number, height: number, step: number, b: Beam) {

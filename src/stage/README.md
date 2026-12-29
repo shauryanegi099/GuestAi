@@ -7,7 +7,7 @@ One canvas behind the whole website, one building on it. `types.ts` is the contr
 ```ts
 import { Stage, StageUnavailable } from '@/stage/stage'
 
-const stage = new Stage({ canvas, background: '#E3DEE1', still: reducedMotion }) // throws StageUnavailable: show the plain list of rooms instead
+const stage = new Stage({ canvas, background: '#F6F4F3', still: reducedMotion }) // throws StageUnavailable: show the plain list of rooms instead
 stage.resize(innerWidth, innerHeight) //      again whenever the window changes
 stage.setRect({ x, y, width, height }) //     where the building sits, in CSS pixels of the canvas; the first call is instant
 stage.load(building, rooms) //                called again, the old building turns into the new one

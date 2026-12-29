@@ -31,7 +31,7 @@
   position: absolute;
   inset: 100% 0 auto;
   height: 14px;
-  background: linear-gradient(var(--ground), rgb(227 222 225 / 0));
+  background: linear-gradient(var(--ground), rgb(246 244 243 / 0));
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s;
@@ -106,7 +106,6 @@
   border-radius: 8px;
   background: var(--light);
   opacity: 0;
-  filter: blur(3px);
   transition: opacity 0.35s;
 }
 .row > span {

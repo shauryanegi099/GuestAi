@@ -17,13 +17,11 @@ import { useApp, useDark, useHotel, useKept, useLook, useMe, usePlace } from '..
 import { Go } from '../../frame/go'
 import { useAct } from '../../parts/act'
 import { Says, Work } from '../../parts/work'
-import type { Scene } from '../../theatre/theatre'
 import { useAwake } from '../../use-media'
 import { DateButtons, DateTitle, GoTo, viewsAt } from '../calendar/dates'
 import { isView, NIGHTS, type View } from '../calendar/grid'
 import { Sight } from '../calendar/sight'
 import cal from '../calendar/calendar.module.css'
-import { roomsOn } from '../today/lists'
 import { Form, FormButtons, type FormHandle } from './form'
 import { Nights } from './nights'
 import { Table, type Point, type TableHandle } from './table'
@@ -31,7 +29,7 @@ import { between, cellOf, FRESH, ideaSays, ideasOf, isOne, newsOf, nightsText, p
 import s from './prices.module.css'
 
 const views = viewsAt('guest-ai prices')
-/** The hotel above follows the pointer when it rests a moment, not on every night it crosses. */
+/** What is said follows the pointer when it rests a moment, not on every night it crosses. */
 const RESTS = 80
 
 interface Was {
@@ -221,24 +219,13 @@ function Board() {
     if (!act.away) act.run(steps, undefined, then)
   }
 
-  // ---- the hotel above
+  // ---- the night the pointer rests on
   const [near, setNear] = useState<Point | null>(null)
   useEffect(() => {
     const t = setTimeout(() => setNear(point), point ? RESTS : 240)
     return () => clearTimeout(t)
   }, [point])
   const { today } = look
-  const night = Math.max(today, near?.day ?? choice?.from ?? today)
-  const kind = near ? near.type : choice?.types.length === 1 ? choice.types[0]! : null
-  const scene = useMemo((): Scene => {
-    const only = kind && look.types.length > 1 ? look.rooms.filter(r => r.typeId === kind).map(r => r.id) : null
-    return { shot: { kind: 'building' }, ...(night !== today && { rooms: roomsOn(look, night) }), ...(only && { only }) }
-  }, [look, night, kind, today])
-  const [sold, total] = useMemo(() => {
-    const n = kind && look.h.get('types', kind) ? look.nightOf(kind, night)! : look.night(night)
-    return [n.sold, n.total]
-  }, [look, kind, night])
-  const moment = `${kind ? `${look.h.get('types', kind)?.name}, ` : ''}${night === today ? (kind ? 'tonight' : 'Tonight') : `${kind ? 'night' : 'Night'} of ${look.day(night)}`}, ${sold} of ${total} sold`
 
   // ---- what stands in the form
   const one = choice && isOne(choice) && look.h.get('types', choice.types[0]!) ? choice : null
@@ -383,7 +370,6 @@ function Board() {
           )}
         </Says>
       }
-      strip={{ scene, label: `The hotel, ${moment}`, moment, params: night === today ? {} : { night: iso(night) } }}
     >
       {forTable && <span className={cx(cal.edge, s.edge)} aria-hidden="true" />}
       {forTable && (

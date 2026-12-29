@@ -166,7 +166,7 @@ export default function Tour() {
     talk.close()
     ball.is('calm')
     // It goes to where it can always be found from now on.
-    const box = document.querySelector('[data-guide="box"] svg')
+    const box = document.querySelector('[data-guide="box"] [data-ball]')
     ball.into(box)
     end()
   }, [end])

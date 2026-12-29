@@ -49,7 +49,7 @@
   z-index: -1;
   inset: 0 0 auto;
   height: 220px;
-  background: linear-gradient(var(--light) 24px, rgb(227 222 225 / 0));
+  background: linear-gradient(var(--light) 24px, rgb(246 244 243 / 0));
 }
 .stage {
   position: relative;
@@ -222,27 +222,22 @@
   .foot {
     padding: 0 0 12px;
   }
-  /* The place of the hotel on Today, so that it is there already when Today comes. */
+  /* The place of the hotel on Today, so that it is there already when Today comes. See today.module.css. */
   .away {
-    top: 24px;
+    top: calc(var(--head) - 56px);
     right: calc(-1 * var(--edge));
-    left: 24%;
-    height: 560px;
+    left: 25%;
+    height: 530px;
   }
 }
 @media (max-width: 1380px), (max-height: 850px) {
   .away {
-    height: 500px;
-  }
-}
-/* A low window: the headline there is one long line, and the hotel begins where it ends. */
-@media (max-height: 800px) and (min-width: 1001px) {
-  .away {
-    left: 34%;
+    top: calc(var(--head) - 48px);
+    height: 440px;
   }
 }
 @media (max-width: 1140px) {
   .away {
-    left: 31%;
+    left: 30%;
   }
 }

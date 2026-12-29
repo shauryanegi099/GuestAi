@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Booking, Entry, Id } from '@/core/types'
 import { Button } from '@/ui/button'
-import { Mark } from '@/ui/icon'
+import { Ball } from '@/ui/ball'
 import { useHotel, useLook } from '../../app'
 import { useServer } from '../../parts/server'
 import { cameBy } from './lines'
@@ -65,7 +65,7 @@ export function History({ of, id, children }: { of: 'booking' | 'room'; id: Id; 
       {shown.length > 0 && <ul className={s.said}>
         {shown.map(e => (
           <li key={e.id} className={s.change}>
-            {e.via === 'ai' && <Mark className={s.by} />}
+            {e.via === 'ai' && <Ball small className={s.by} />}
             {e.lines.map((line, i) => (
               <p key={i} className={e.undo === 'undone' ? 'soft' : undefined}>
                 {line}

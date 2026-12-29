@@ -5,7 +5,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgb(227 222 225 / 0.7);
+  background: rgb(246 244 243 / 0.7);
 }
 .behind[data-entering] {
   animation: in 0.2s;

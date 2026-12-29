@@ -123,6 +123,8 @@ const FLOW: Record<Mood, number> = { calm: 0.55, speaks: 1, listens: 0.7, thinks
 const LARGEST = 1000
 /** Milliseconds. If the pictures take longer than this on average, they become coarser. */
 const SLOW = 26
+/** Milliseconds between two pictures while a ball that stands there all day only waits. */
+const REST = 45
 
 export class Orb {
   private readonly gl: WebGLRenderingContext
@@ -132,6 +134,7 @@ export class Orb {
   private now = { time: 40, loud: 0, ear: 0, mind: 0, beat: 1, turn: 0 }
   private last = 0
   private frame = 0
+  private wait = 0
   private px = 0
   private coarse = 1
   private slow: number[] = []
@@ -143,6 +146,8 @@ export class Orb {
     private readonly still = false,
     /** The graphics card went away, or came back. */
     private readonly gone: (gone: boolean) => void = () => {},
+    /** It is seen all day, so it takes it easy while nothing happens. */
+    private readonly all = false,
   ) {
     const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' })
     if (!gl) throw new Error('No WebGL here')
@@ -222,7 +227,18 @@ export class Orb {
   }
 
   private ask() {
-    if (!this.frame && !this.asleep && !document.hidden) this.frame = requestAnimationFrame(this.step)
+    if (this.frame || this.wait || this.asleep || document.hidden) return
+    if (!this.resting) this.frame = requestAnimationFrame(this.step)
+    else
+      this.wait = window.setTimeout(() => {
+        this.wait = 0
+        if (!this.asleep) this.frame = requestAnimationFrame(this.step)
+      }, REST)
+  }
+  /** It stands on a page that is open all day: while nothing happens a few pictures a second are enough. */
+  private get resting() {
+    const { now } = this
+    return this.all && !this.still && this.mood === 'calm' && now.mind < 0.02 && now.ear < 0.02 && now.loud < 0.02
   }
   private step = (t: number) => {
     this.frame = 0
@@ -242,7 +258,7 @@ export class Orb {
       now.turn += s * (0.12 + now.mind * 1.3)
     }
     this.draw()
-    this.watch(gap)
+    if (!this.resting) this.watch(gap)
     if (!this.still) return this.ask()
     // Without movement it is drawn only until it has arrived.
     if (Math.abs(now.loud - this.goal) > 0.01 || Math.abs(now.ear - Number(mood === 'listens')) > 0.01 || now.beat < 1) this.ask()
@@ -272,6 +288,7 @@ export class Orb {
   }
   end() {
     cancelAnimationFrame(this.frame)
+    clearTimeout(this.wait)
     this.asleep = true
     this.canvas.removeEventListener('webglcontextlost', this.lost)
     this.canvas.removeEventListener('webglcontextrestored', this.back)

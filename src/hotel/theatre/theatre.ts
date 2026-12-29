@@ -59,6 +59,8 @@ interface Home {
   unbind?: () => void
 }
 
+/** So long, in milliseconds, a room that was just changed stands out, and so many of them at the most. */
+const [SHINES, MOST_SHINE] = [1700, 6]
 /** From this height on, in pixels, the hotel is the page and not a strip of it. */
 const LARGE = 300
 /** In a strip up to this height the whole hotel would be tiny, so there it shows its front. */
@@ -106,7 +108,7 @@ export class Theatre {
     void import('@/stage/stage')
       .then(({ Stage }) => {
         if (gone) return
-        const stage = new Stage({ canvas, background: '#E3DEE1', still })
+        const stage = new Stage({ canvas, background: '#F6F4F3', still })
         this.stage = stage
         const offs = [
           stage.on('ready', () => this.state.setState({ ready: true })),
@@ -263,6 +265,20 @@ export class Theatre {
       this.remark()
     }
   }
+  /** These rooms were just changed: for a moment only they have colour, so that everybody sees where it happened. Not when it was half the house, and not while something else is being shown. */
+  shine(rooms: readonly Id[]) {
+    // The one before ends first, otherwise it would stand in the way of this one.
+    this.unshine()
+    if (!rooms.length || rooms.length > MOST_SHINE || this.marks.length || this.home?.scene.shot.kind === 'room' || this.home?.scene.rooms || this.home?.scene.instead) return
+    const end = this.mark({ only: rooms })
+    const timer = setTimeout(() => this.unshine(), SHINES)
+    this.unshine = () => {
+      clearTimeout(timer)
+      this.unshine = () => {}
+      end()
+    }
+  }
+  private unshine = () => {}
   private remark() {
     const what = this.marks.at(-1) ?? null
     if (JSON.stringify(what) !== JSON.stringify(this.state.getState().marked)) this.state.setState({ marked: what })
@@ -332,6 +348,12 @@ function movedGuest(was: Look, now: Look) {
 export function follow(theatre: Theatre, store: HotelStore): () => void {
   theatre.set(modelOf(store.look))
   return store.state.subscribe((now, was) => {
-    if (now.look !== was.look) theatre.set(modelOf(now.look), now.waiting > was.waiting ? movedGuest(was.look, now.look) : null)
+    if (now.look === was.look) return
+    const [here, next] = [now.waiting > was.waiting, modelOf(now.look)]
+    const moved = here ? movedGuest(was.look, now.look) : null
+    theatre.set(next, moved)
+    if (here && !moved) theatre.shine(changedRooms(modelOf(was.look).states, next.states))
   })
 }
+/** The rooms that have become something else. */
+export const changedRooms = (was: Model['states'], now: Model['states']): Id[] => Object.keys(now).filter(id => was[id] !== undefined && was[id] !== now[id])

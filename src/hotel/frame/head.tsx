@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/ui/button'
 import { Menu } from '@/ui/float'
+import { Ball } from '@/ui/ball'
 import { Icon } from '@/ui/icon'
 import { cx } from '@/ui/cx'
 import { count } from '@/core/words'
@@ -10,10 +11,9 @@ import { useApp, useLoads, useLook, useMe, usePlace } from '../app'
 import { NAMES, pagesFor } from '../place'
 import { Go } from './go'
 import { House } from './house'
-import { focusBox } from './keys'
 import s from './head.module.css'
 
-/** What the front desk needs all day stands in the head. The rest is one press further, so that the head stays calm. */
+/** What the front desk needs all day stands in the head. The rest is one press further, so that the head stays calm. Guest AI has its own place at the right. */
 const REST: readonly Screen[] = ['prices', 'payments', 'reports', 'record', 'settings']
 
 /** How much waits on three of the pages. */
@@ -85,7 +85,7 @@ export function Head() {
           {[...pagesFor(me.role)].sort((a, b) => Number(REST.includes(a)) - Number(REST.includes(b))).map(p => {
             const w = waiting[p]
             return (
-              <li key={p} className={REST.includes(p) ? s.rest : undefined}>
+              <li key={p} className={REST.includes(p) || p === 'chat' ? s.rest : undefined}>
                 <Go
                   to={p}
                   aria-current={p === page ? 'page' : undefined}
@@ -121,10 +121,12 @@ export function Head() {
         </ul>
       </nav>
       <div className={s.tools}>
-        <Button kind="bare" keys="/" aria-label="Find" onClick={focusBox}>
-          <Icon name="find" />
-          <span>Find</span>
-        </Button>
+        {me.role !== 'cleaner' && (
+          <Go to="chat" className={s.ask} aria-current={page === 'chat' ? 'page' : undefined} aria-label={NAMES.chat}>
+            <Ball small />
+            <span>{NAMES.chat}</span>
+          </Go>
+        )}
         {me.role !== 'cleaner' && (
           <Button kind="bare" keys="N" aria-label={kept.has('new booking') ? 'Continue booking' : 'New booking'} onClick={() => places.open({ new: true })}>
             <Icon name="plus" />
