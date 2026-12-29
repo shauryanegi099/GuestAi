@@ -112,6 +112,15 @@ export class Clash extends Error {
     super(`This does not fit with "${rule}".`, options)
   }
 }
+/**
+ * Why the database did not answer, in a few words. Next writes the digest of an error into the page that says it failed, and nothing else of it, so whoever looks after the site can read the reason there.
+ * Every address, name of a server and everything in quotes stays out of it.
+ */
+export function reason(e: unknown): string {
+  const { name = 'Error', code, codeName, message = '' } = e as { name?: string; code?: unknown; codeName?: string; message?: string }
+  const words = message.split('\n')[0]!.replace(/\S*(:\/\/|@|\.net|\.com|\d\.\d)\S*/g, '*').replace(/(["'`]).*?\1/g, '*').replace(/[^\w .:*()-]/g, ' ').slice(0, 160)
+  return ['database', name, code ?? '', codeName ?? '', words].map(String).filter(Boolean).join(' ')
+}
 /** 11000: something with the same key is there. 121: a document is not as migrate.ts wants it. */
 function clear(e: unknown, name: Name): unknown {
   const { code, message } = e as { code?: unknown; message: string }
@@ -192,6 +201,7 @@ function door(frame: Frame): Db {
       } catch (e) {
         const why = clear(e, name)
         frame.failed ??= { e: why }
+        if (why instanceof Error && !(why instanceof Clash) && !('digest' in why)) Object.assign(why, { digest: reason(why) })
         throw why
       }
     }

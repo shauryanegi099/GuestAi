@@ -75,7 +75,7 @@ export function Box() {
   const booking = look.bookingNumbered(params.b)
   // A field has no dots at the end of what does not fit.
   const name = [booking ? look.name(booking) : ''].map(n => (n.length > (narrow ? 18 : 28) ? firstName(n) : n)).map(n => (n.length > (narrow ? 10 : 28) && !n.includes(' ') ? 'this guest' : n))[0]
-  const words = file ? 'Say how, for example: all on floor 2' : booking ? `Ask about ${name}` : params.room ? `Ask about ${params.room}` : narrow ? 'Find a guest, or ask' : 'Find a guest, or say what you need'
+  const words = file ? 'Say how, for example: all on floor 2' : booking ? `Ask about ${name}` : params.room ? `Ask about ${params.room}` : narrow ? 'Find a guest, or ask' : page === 'chat' ? 'Ask, or say what you need' : 'Find a guest, or just ask'
 
   // The page answers every letter at once. What it means may come a moment later.
   const later = useDeferredValue(text)
@@ -89,7 +89,7 @@ export function Box() {
   const near = here || ear.on
   // To know what is worth trying it tries it, which takes a moment in a large hotel. The box is open before that.
   const soon = useDeferredValue(near)
-  const tries = useMemo(() => (!said && soon && reader ? reader.examples(look, page ?? pagesFor(me.role)[0]!, me) : []), [said, soon, reader, look, page, me])
+  const tries = useMemo(() => (!said && soon && reader && page !== 'chat' ? reader.examples(look, page ?? pagesFor(me.role)[0]!, me) : []), [said, soon, reader, look, page, me])
 
   const write = (next: string) => {
     setText(next.slice(0, MOST))
@@ -136,7 +136,7 @@ export function Box() {
         }))
       : [
           ...tries.map(t => ({ key: t, text: t, take: () => write(t) })),
-          ...(before.length && !ear.on
+          ...(before.length && !ear.on && page !== 'chat'
             ? [
                 {
                   key: 'earlier',

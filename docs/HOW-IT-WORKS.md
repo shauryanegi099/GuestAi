@@ -198,3 +198,7 @@ When something does not come over, the log of the server says which question it 
 - **What a document looks like stands in `SHAPES` in `src/server/migrate.ts`.** Every start brings the rules and indexes of the database to that. Documents that are there already are not changed by it: a new field needs a value that fits when it is missing, or a step that fills it in.
 - MongoDB runs from `.data/` inside this folder, on port 5545, and only for this project.
 - Ports: site 3700, copies from 3210 on.
+
+## Papers
+
+`src/core/sheets.ts` makes every paper out of the hotel as it is now: folio, invoice, registration card, confirmation, the lists of a day, and an own one with whatever words somebody gives it. An answer of Guest AI only names them (`Reply.papers`), so a paper on the screen is never older than the hotel. The reader makes them without Claude (`src/ai/reader/papers.ts`), Claude makes them with the tool `make_papers`. `src/hotel/parts/paper.tsx` shows them and hands them to the printer of the browser, which can also save a PDF. Nothing is saved, so nobody has to say yes.

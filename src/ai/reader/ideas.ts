@@ -47,6 +47,7 @@ export function ideas(l: Look, screen: Screen, by: Actor): string[] {
   if (by.role === 'cleaner') return some([c.busy && `${c.busy} is clean`, 'What is next?', c.dirty && `Start ${c.dirty}`, c.free && `The shower in ${c.free} is broken`, 'Which rooms are dirty?', c.free && `Is ${c.free} free tonight?`])
   const { parking, door } = l.hotel.facts
   const byScreen: Record<Screen, Maybe[]> = {
+    chat: [c.guest && `Print the guest folio for ${c.guest}`, 'Registration cards for everybody arriving today', 'Print the daily report'],
     today: [c.leaves && `Check out ${c.leaves}`, 'Who arrives today?', l.unplaced().length > 0 && 'Give rooms to the unassigned bookings', c.guest && `Find ${c.guest} another room`, 'Who still has to pay?', 'What is free tonight?', 'How full are we tomorrow?'],
     calendar: ['What is free next weekend?', c.guest && `${c.guest} is staying one more night`, c.free && `Close ${c.free} tomorrow for painting`, c.comes && `When does ${c.comes} leave?`, 'How full are we next week?', 'Which nights are sold out?'],
     rooms: ['Which rooms are ready?', c.free && `Close ${c.free} until tomorrow, the shower leaks`, c.guestRoom && `Who is in ${c.guestRoom}?`, 'Which rooms are closed?', c.dirty && `When is ${c.dirty} ready?`, 'What is free tonight?'],
@@ -62,6 +63,18 @@ export function ideas(l: Look, screen: Screen, by: Actor): string[] {
   return some([...byScreen[screen], c.guest && `Charge ${c.guest} ${c.lunch} for lunch`, 'Who arrives today?', 'What is free tonight?', 'Which rooms are ready?', 'What is important today?', 'When is check-out?'])
 }
 
+/** What the chat offers before anybody has written, in groups. Only sentences that work right now may be shown, see works(). */
+export function offers(l: Look): { title: string; asks: string[] }[] {
+  const c = cast(l)
+  const some = (title: string, list: Maybe[]) => ({ title, asks: list.filter(s => !!s) as string[] })
+  return [
+    some('Papers', [c.guest && `Print the guest folio for ${c.guest}`, c.leaves && `Print the invoice for ${c.leaves}`, 'Registration cards for everybody arriving today', 'Print the cleaning list', 'Print the daily report']),
+    some('Guests', ['Who arrives today?', c.leaves && `Check out ${c.leaves}`, c.guest && `${c.guest} is staying one more night`, 'Who arrives tomorrow?']),
+    some('Rooms', ['What is free tonight?', c.dirty && `When is ${c.dirty} ready?`, 'Which rooms are dirty?', l.unplaced().length > 0 && 'Give rooms to the unassigned bookings', c.free && `Close ${c.free} tomorrow for painting`]),
+    some('Money', ['Who still has to pay?', 'How full were we last week?', 'How much money came in today?', 'Any price ideas?']),
+  ]
+}
+
 /** "How do I book a room?" is answered with sentences that do it. Empty when nobody knows what is meant. */
 export function howTo(l: Look, by: Actor, about: string): string[] {
   const c = cast(l)
@@ -74,6 +87,7 @@ export function howTo(l: Look, by: Actor, about: string): string[] {
     [/\b(extend|longer|shorten|dates?|nights?|stay)\b/, [c.guest && `${c.guest} is staying one more night`]],
     [/\b(refund|money back)\b/, [c.guest && `Refund ${c.guest} ${c.lunch}, broken heating`]],
     [/\bdiscount\b/, [c.guest && `Give ${c.guest} ${c.lunch} off for the noise`]],
+    [/\b(print|invoices?|folios?|receipts?|papers?|pdf)\b/, [c.guest && `Print the invoice for ${c.guest}`, c.guest && `Print the guest folio for ${c.guest}`, 'Print the daily report']],
     [/\b(charge|bill|extras?|minibar)\b/, [c.guest && `Charge ${c.guest} ${c.lunch} for lunch`, c.guest && `Show the bill of ${c.guest}`]],
     [/\b(pay|paid|payments?|cash|card)\b/, [c.owes && `${c.owes} paid by card`, 'Who still has to pay?']],
     [/\b(prices?|rates?)\b/, ['Raise weekend prices 10% next month', `Set ${c.type} to ${c.price} tomorrow`, 'Any price ideas?']],

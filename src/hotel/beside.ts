@@ -19,6 +19,8 @@ export function makesRoom(places: Places, talk: Conversation): () => void {
       const from = was
       const now = (was = places.get())
       if (spotOf(now) === spotOf(from)) return
+      // In the chat every answer stays where it is.
+      if (now.page === 'chat' && from.page === 'chat') return
       const other = now.page !== from.page
       const x = talk.get(talk.state.getState().open)
       if (x) {

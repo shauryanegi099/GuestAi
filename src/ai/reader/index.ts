@@ -29,5 +29,6 @@ export function understand(text: string, x: { look: Look; by: Actor; context: Co
 export { answerTo } from './answer'
 export { isList } from '../list'
 export { draftFrom, type Found, type Missing } from './booking'
-export { examples } from './examples'
+export { examples, works } from './examples'
+export { offers } from './ideas'
 export { prepared } from './prepared'

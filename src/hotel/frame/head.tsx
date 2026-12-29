@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/ui/button'
+import { Menu } from '@/ui/float'
 import { Icon } from '@/ui/icon'
 import { cx } from '@/ui/cx'
 import { count } from '@/core/words'
@@ -11,6 +12,9 @@ import { Go } from './go'
 import { House } from './house'
 import { focusBox } from './keys'
 import s from './head.module.css'
+
+/** What the front desk needs all day stands in the head. The rest is one press further, so that the head stays calm. */
+const REST: readonly Screen[] = ['prices', 'payments', 'reports', 'record', 'settings']
 
 /** How much waits on three of the pages. */
 function useWaiting(): Partial<Record<Screen, { n: number; says: string }>> {
@@ -78,10 +82,10 @@ export function Head() {
         }}
       >
         <ul>
-          {pagesFor(me.role).map(p => {
+          {[...pagesFor(me.role)].sort((a, b) => Number(REST.includes(a)) - Number(REST.includes(b))).map(p => {
             const w = waiting[p]
             return (
-              <li key={p}>
+              <li key={p} className={REST.includes(p) ? s.rest : undefined}>
                 <Go
                   to={p}
                   aria-current={p === page ? 'page' : undefined}
@@ -100,6 +104,20 @@ export function Head() {
               </li>
             )
           })}
+          {me.role !== 'cleaner' && (
+            <li className={s.more}>
+              <Menu
+                label="More pages"
+                button={
+                  <button type="button" className={cx(s.moreButton, page && REST.includes(page) && s.here)}>
+                    {page && REST.includes(page) ? NAMES[page] : 'More'}
+                    <Icon name="down" />
+                  </button>
+                }
+                actions={REST.map(p => ({ key: p, text: NAMES[p], now: p === page, href: places.href(p), onPick: () => places.go(p) }))}
+              />
+            </li>
+          )}
         </ul>
       </nav>
       <div className={s.tools}>

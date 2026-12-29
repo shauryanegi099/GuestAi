@@ -78,7 +78,7 @@ export function demoHotel(id: Id, now: number): HotelData {
         { id: 'late', name: 'Late check-out', price: 25_00, per: 'once', taxed: true, online: false },
         { id: 'bed', name: 'Rollaway bed', price: 15_00, per: 'night', taxed: true, online: true },
       ],
-      contact: {},
+      contact: { address: '116 Main St\nPresque Isle, Maine 04769', phone: '1-207-764-6504', email: 'welcome@presqueislehotel.com' },
       openDay: today, serviceEvery: 3, secondLook: false, clockShift, demo: true, nextRef: 0,
     }],
     types: TYPES.map(t => ({ ...t })),

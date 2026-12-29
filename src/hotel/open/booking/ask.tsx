@@ -6,6 +6,7 @@ import { extraCosts } from '@/core/jobs/costs'
 import { leaving } from '@/core/jobs/guests'
 import { isLive } from '@/core/look'
 import { readCount, readReason } from '@/core/read'
+import { FOR_ONE, sheetOf, type OnePaper } from '@/core/sheets'
 import { extraRate, howMany } from '@/core/tax'
 import type { Booking } from '@/core/types'
 import { count } from '@/core/words'
@@ -19,7 +20,7 @@ import { useDark, useKept, useLook, useMe } from '../../app'
 import { Go } from '../../frame/go'
 import { Act } from '../../parts/act'
 import { useAmount } from '../../parts/amount'
-import { PaperBill, printIt } from '../../parts/paper'
+import { usePrint } from '../../parts/paper'
 import { InFoot } from '../foot'
 import { after, giveBack, howBack, type Question } from './next'
 import { earlyOf, keepWays, lessOf, more, readShare, REASONS, usuals, type Keep } from './sums'
@@ -310,15 +311,24 @@ function Free({ b, onClose }: Props) {
   )
 }
 
+const KINDS: { key: OnePaper; text: string }[] = [
+  { key: 'invoice', text: 'Invoice' },
+  { key: 'folio', text: 'Guest folio' },
+  { key: 'confirmation', text: 'Confirmation' },
+  { key: 'card', text: 'Registration card' },
+]
 /** On paper, or as a file: every computer can save instead of printing. */
 function Print({ b, onClose }: Props) {
   const look = useLook()
   const go = useDark('open')
+  const [kind, setKind] = useState<OnePaper>('invoice')
   // Companies need their address on it. It stays for as long as this page does, for the case that they print it twice.
   const [to, setTo] = useKept(`bill to ${b.id}`, look.person(b))
+  const { print, paper } = usePrint([sheetOf(look, { kind, booking: b.id, to })!], onClose)
   return (
     <>
-      <TextArea label="Who is it for?" letters={400} least={2} value={to} onChange={setTo} hint="Add a company, an address or a tax number if they need one." />
+      <Choice kind="pills" label="Which paper?" options={KINDS} value={kind} onChange={k => setKind(k)} />
+      {(kind === 'invoice' || kind === 'folio') && <TextArea label="Who is it for?" letters={400} least={2} value={to} onChange={setTo} hint="Add a company, an address or a tax number if they need one." />}
       {!look.hotel.contact.address && (
         <p className="soft">
           Your own address is not on it yet.{' '}
@@ -327,10 +337,10 @@ function Print({ b, onClose }: Props) {
           </Go>
         </p>
       )}
-      <PaperBill look={look} b={b} to={to.trim() || look.person(b)} />
-      <InFoot says={<p className="small soft">Your computer can also save it as a file.</p>}>
-        <Button kind={go} data-first="" onClick={() => printIt(`Bill ${b.ref}, ${look.hotel.name}`, onClose)}>
-          Print the bill
+      {paper}
+      <InFoot says={<p className="small soft">Your computer can also save it as a PDF.</p>}>
+        <Button kind={go} data-first="" onClick={print}>
+          {`Print the ${FOR_ONE[kind]}`}
         </Button>
         <Button onClick={onClose}>Not now</Button>
       </InFoot>

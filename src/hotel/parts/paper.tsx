@@ -1,15 +1,17 @@
 'use client'
-// The bill on paper. It is only there while somebody prints, and then it is all there is: the page around it is not printed (ui/base.css).
-import { useEffect, useMemo } from 'react'
+// The papers of the hotel, see core/sheets.ts. The same paper is shown on the screen and printed. The one for the printer is only there while somebody prints, and then it is all there is: the page around it is not printed (ui/base.css).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Look } from '@/core/look'
-import { fullDay } from '@/core/days'
-import { paperOf, type PaperRow } from '@/core/paper'
-import type { Booking } from '@/core/types'
+import { sheetOf, type Sheet, type SheetAsk } from '@/core/sheets'
+import { count } from '@/core/words'
+import { Button } from '@/ui/button'
+import { cx } from '@/ui/cx'
+import { Icon } from '@/ui/icon'
+import { useLook } from '../app'
 import s from './paper.module.css'
 
 /** A computer that saves it as a file calls it by the name of the page. */
-export function printIt(name: string, onDone?: () => void) {
+function printIt(name: string, onDone?: () => void) {
   const was = document.title
   document.title = name
   addEventListener(
@@ -23,61 +25,168 @@ export function printIt(name: string, onDone?: () => void) {
   print()
 }
 
-export function PaperBill({ look, b, to }: { look: Look; b: Booking; to: string }) {
-  const p = useMemo(() => paperOf(look, b), [look, b])
-  const money = (cents: number) => look.money(cents).replace(/^-/, '−')
-  const line = (r: PaperRow) => (
-    <tr key={r.key}>
-      <td>
-        {r.text} <span className="soft">{r.more}</span>
-      </td>
-      <td>{r.cents || r.key !== 'free' ? money(r.cents) : ''}</td>
-    </tr>
-  )
-  const sum = (text: string, cents: number) => (
-    <tr className={s.sum}>
-      <th scope="row">{text}</th>
-      <td>{money(cents)}</td>
-    </tr>
-  )
-  // Without anybody who prints it, it is not heard either.
-  useEffect(() => {
-    document.querySelector('[data-paper]')?.setAttribute('aria-hidden', 'true')
-  }, [])
-  return createPortal(
-    <div data-paper="" className={s.paper}>
-      <header>
+export function OnPaper({ sheet: { title, name, under, hotel, facts, table, none, sums, text, write } }: { sheet: Sheet }) {
+  const side = (i: number) => (table?.right.includes(i) ? s.sum : undefined)
+  return (
+    <article className={s.sheet}>
+      <p className={s.title}>{title}</p>
+      <header className={s.top}>
         <div>
-          <p className={s.name}>{p.hotel.name}</p>
-          {p.hotel.address.map(x => (
-            <p key={x}>{x}</p>
+          <p className={s.name}>{name}</p>
+          {under.map((x, i) => (
+            <p key={i}>{x}</p>
           ))}
-          {p.hotel.reach && <p>{p.hotel.reach}</p>}
-          {p.hotel.taxNumber && <p>Tax number {p.hotel.taxNumber}</p>}
         </div>
-        <div className={s.right}>
-          <p className={s.name}>Bill {p.number}</p>
-          <p>{fullDay(p.day)}</p>
+        <div className={s.hotel}>
+          <p className="strong">{hotel.name}</p>
+          {hotel.lines.map((x, i) => (
+            <p key={i}>{x}</p>
+          ))}
         </div>
       </header>
-      <p className={s.to}>{to}</p>
-      <p>{p.stay}</p>
-      <table>
-        <tbody>{p.rows.map(line)}</tbody>
-        {p.onTop.length > 0 && (
+      {facts.length > 0 && (
+        <dl className={s.facts}>
+          {facts.map(f => (
+            <div key={f.label}>
+              <dt>{f.label}</dt>
+              <dd>{f.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {!table && none && <p>{none}</p>}
+      {table && !text.length ? null : <Words text={table ? [] : text} />}
+      {table && (
+        <table className={s.table}>
+          {table.head.some(Boolean) && (
+            <thead>
+              <tr>
+                {table.head.map((h, i) => (
+                  <th key={i} scope="col" className={side(i)}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+          )}
           <tbody>
-            {sum('Together', p.sum)}
-            {p.onTop.map(line)}
+            {table.rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((c, n) => (
+                  <td key={n} className={side(n)}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
           </tbody>
-        )}
-        <tbody>
-          {sum('Total', p.total)}
-          {p.paid.map(line)}
-        </tbody>
-        <tfoot>{sum(p.due > 0 ? 'Still to pay' : p.due < 0 ? 'To give back' : 'Paid in full', Math.abs(p.due))}</tfoot>
-      </table>
-      {p.inside.length > 0 && <p>In these prices: {p.inside.map(r => `${r.text}, ${r.more}: ${money(r.cents)}`).join('. ')}.</p>}
+        </table>
+      )}
+      {sums.length > 0 && (
+        <dl className={s.sums}>
+          {sums.map((x, i) => (
+            <div key={i} className={cx(x.strong && s.strong)}>
+              <dt>{x.text}</dt>
+              <dd>{x.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {table && <Words text={text} />}
+      {write.length > 0 && (
+        <div className={s.write}>
+          {write.map(w => (
+            <p key={w}>{w}</p>
+          ))}
+        </div>
+      )}
+    </article>
+  )
+}
+const Words = ({ text }: { text: string[] }) => (text.length ? <div className={s.words}>{text.map((x, i) => <p key={i}>{x}</p>)}</div> : null)
+
+/** For the printer. Every paper begins on a page of its own. */
+const ToPrint = ({ sheets }: { sheets: readonly Sheet[] }) =>
+  createPortal(
+    // Without anybody who prints it, it is not heard either.
+    <div data-paper="" aria-hidden="true" className={s.paper}>
+      {sheets.map((x, i) => (
+        <OnPaper key={i} sheet={x} />
+      ))}
     </div>,
     document.body,
+  )
+
+/** The paper that was printed last stays until the printer is done with it. Two at once would both be printed. */
+let gone: (() => void) | null = null
+/** Prints as soon as the papers are there. Safari and Chrome both take the page as it is at that moment. */
+export function usePrint(sheets: readonly Sheet[], onDone?: () => void) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    const t = setTimeout(() => {
+      printIt(sheets.length > 1 ? `${sheets.length} papers, ${sheets[0]!.hotel.name}` : sheets[0]!.file, () => {
+        setOn(false)
+        onDone?.()
+      })
+    }, 30)
+    return () => clearTimeout(t)
+    // What is on the paper when it is pressed counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on])
+  const print = () => {
+    gone?.()
+    gone = () => setOn(false)
+    // Whoever closes the window of the printer without a word to the page can press again.
+    setOn(false)
+    setTimeout(() => setOn(true))
+  }
+  return { print, paper: on ? <ToPrint sheets={sheets} /> : null }
+}
+
+/** The papers of an answer: to look at one after the other, and to print them together. */
+export function Papers({ asks }: { asks: readonly SheetAsk[] }) {
+  const look = useLook()
+  const sheets = useMemo(() => asks.flatMap(a => sheetOf(look, a) ?? []), [look, asks])
+  const [at, setAt] = useState(0)
+  const [all, setAll] = useState(false)
+  const { print, paper } = usePrint(sheets)
+  const view = useRef<HTMLDivElement>(null)
+  /** There is more of it than can be seen. */
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const { scrollHeight = 0, clientHeight = 0 } = view.current ?? {}
+    if (!all) setLong(scrollHeight > clientHeight + 4)
+  }, [all, at, sheets])
+  const sheet = sheets[Math.min(at, sheets.length - 1)]
+  if (!sheet) return <p>This booking is not here any more.</p>
+  return (
+    <div className={s.papers}>
+      <div ref={view} className={cx(s.view, (all || !long) && s.whole)} role="group" aria-label={`${sheet.title}, ${sheet.name}`}>
+        <OnPaper sheet={sheet} />
+      </div>
+      <div className={s.acts}>
+        <Button onClick={print}>{sheets.length > 1 ? `Print all ${sheets.length}` : 'Print or save as PDF'}</Button>
+        {long && (
+          <Button kind="bare" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show less' : 'Show all of it'}
+          </Button>
+        )}
+        {sheets.length > 1 && (
+          <span className={s.turn}>
+            <Button kind="bare" round aria-label="The one before" onClick={() => setAt((at + sheets.length - 1) % sheets.length)}>
+              <Icon name="back" />
+            </Button>
+            <span role="status" className="small soft">
+              {at + 1} of {count(sheets.length, 'paper')}
+            </span>
+            <Button kind="bare" round aria-label="The next one" onClick={() => setAt((at + 1) % sheets.length)}>
+              <Icon name="next" />
+            </Button>
+          </span>
+        )}
+      </div>
+      {paper}
+    </div>
   )
 }

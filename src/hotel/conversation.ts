@@ -293,7 +293,7 @@ const repeats = (plan: Plan, said: string) => {
 
 /** Bookings and conversations that an answer is about. They may be from long ago and not in the browser yet. */
 function mentioned(r: Reply): Id[] {
-  const ids: (Id | null | undefined)[] = [r.show?.booking, r.show?.thread, r.context?.booking, r.context?.thread, ...(r.rows ?? []).flatMap(x => [x.booking, x.thread])]
+  const ids: (Id | null | undefined)[] = [r.show?.booking, r.show?.thread, r.context?.booking, r.context?.thread, ...(r.rows ?? []).flatMap(x => [x.booking, x.thread]), ...(r.papers ?? []).map(p => ('booking' in p ? p.booking : null))]
   for (const s of r.steps ?? []) {
     const a = s.args as Record<string, unknown>
     for (const k of ['booking', 'a', 'b', 'thread'] as const) if (typeof a[k] === 'string' && (k.length > 1 || s.job === 'swapRooms')) ids.push(a[k])
@@ -333,7 +333,7 @@ export function outcome(x: Exchange): string {
   const r = x.reply
   const rows = (r?.rows ?? []).slice(0, 8).map((w, i) => `${i + 1}. ${w.text}${w.sub ? `, ${w.sub}` : ''}`)
   const choose = (r?.choose ?? []).map(c => c.text)
-  const answer = [r?.say ?? '', ...rows, choose.length ? `Offered: ${choose.join(', ')}` : ''].filter(Boolean).join('\n')
+  const answer = [r?.say ?? '', ...rows, choose.length ? `Offered: ${choose.join(', ')}` : '', r?.papers?.length ? `Papers on the screen: ${r.papers.slice(0, 8).map(p => (p.kind === 'own' ? p.title : p.kind)).join(', ')}` : ''].filter(Boolean).join('\n')
   const plan = x.plan?.says.length ? x.plan.says.join('\n') : answer
   if (x.state === 'done') return `Done:\n${x.did.join('\n') || answer}`
   if (x.state === 'plan') return `Shown, not answered yet:\n${plan}`
@@ -390,6 +390,12 @@ export class Conversation {
     this.state.setState(({ list }) => ({ open: list.some(x => x.id === id) ? id : null, list: list.map(x => (x.id === id && !x.seen ? { ...x, seen: true } : x)) }))
     this.see(this.get(id)?.reply?.context ?? {})
     this.readAgain()
+  }
+  /** Begins again with an empty page. What is still on its way to the server stays until it is there. */
+  clear() {
+    for (const x of this.now.list) this.stop(x.id)
+    this.state.setState(({ list }) => ({ list: list.filter(x => x.state === 'done' && !x.saved), open: null }))
+    this.context = {}
   }
   /** Something opens from a line of an answer. */
   follows(id: number, line: number) {
@@ -613,7 +619,7 @@ export class Conversation {
     this.running = { id: x.id, stop }
     const since = store.now()
     this.set(x.id, { state: 'thinking', progress: { doing: '', text: '', since }, careful: true })
-    const before = this.now.list.filter(y => y.id < x.id && !isBusy(y)).slice(-6).map(y => ({ asked: y.asked.slice(0, 2000), said: outcome(y).slice(0, 4000) }))
+    const before = this.now.list.filter(y => y.id < x.id && !isBusy(y)).slice(-12).map(y => ({ asked: y.asked.slice(0, 2000), said: outcome(y).slice(0, 4000) }))
     let heard: Heard
     try {
       heard = await this.claude!({ text: x.asked, file: x.file, context: { ...this.context, nights: this.now.nights }, before, demo: store.me.demo, me: store.me }, now => stop.signal.aborted || this.set(x.id, { progress: { ...now, since } }), stop.signal)

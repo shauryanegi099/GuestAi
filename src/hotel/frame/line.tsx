@@ -4,7 +4,7 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ruleOf } from '@/core/run'
 import type { JobName } from '@/core/jobs'
 import { Button } from '@/ui/button'
-import { useApp, useHotel, useTalk } from '../app'
+import { useApp, useHotel, usePlace, useTalk } from '../app'
 import { useCursor } from '../parts/cursor'
 import { keyName } from './keys'
 import { fully, shortly } from './said'
@@ -32,8 +32,10 @@ export function Line() {
   const away = useHotel(n => n.status === 'away')
   const stuck = useHotel(n => n.stuck)
   const hotel = useHotel(n => n.look.hotel)
-  const waits = useTalk(t => t.list.find(x => x.id !== t.open && (x.state === 'plan' || (!x.seen && (x.state === 'answer' || x.state === 'failed' || x.state === 'done')))))
-  const thinks = useTalk(t => t.list.find(x => x.id !== t.open && (x.state === 'thinking' || x.state === 'line')))
+  // In the chat every answer is on the screen already.
+  const chat = usePlace().page === 'chat'
+  const waits = useTalk(t => chat ? undefined : t.list.find(x => x.id !== t.open && (x.state === 'plan' || (!x.seen && (x.state === 'answer' || x.state === 'failed' || x.state === 'done')))))
+  const thinks = useTalk(t => chat ? undefined : t.list.find(x => x.id !== t.open && (x.state === 'thinking' || x.state === 'line')))
   const el = useRef<HTMLDivElement>(null)
   const cursor = useCursor(el)
   const saving = useLate(last?.state === 'saving', SLOW)

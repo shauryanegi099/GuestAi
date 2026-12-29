@@ -1,5 +1,5 @@
 'use client'
-// Who is in which room on which night. A guest is carried to another room, an empty night becomes a booking, and the hotel above shows the night that is pressed.
+// Who is in which room on which night. A guest is carried to another room, and an empty night becomes a booking. The rooms take the whole window: nothing stands above them but one line.
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -14,9 +14,7 @@ import { useApp, useKept, useLook, usePlace } from '../../app'
 import { BACK, usePast } from '../../parts/past'
 import { useCardFor } from '../../parts/use-cards'
 import { Work } from '../../parts/work'
-import type { Scene } from '../../theatre/theatre'
 import { useMedia } from '../../use-media'
-import { roomsOn } from '../today/lists'
 import { Board, type BoardHandle } from './board'
 import { Hand } from './carry'
 import { DateButtons, DateTitle, viewsAt } from './dates'
@@ -58,7 +56,6 @@ export function Calendar() {
   const { look } = past
   const since = past.state === 'here' ? sight.origin : live.today - BACK
   useLayoutEffect(() => hand.sees(look), [hand, look])
-  const { held, over } = useStore(hand.state, useShallow(h => ({ held: h.held, over: h.over })))
   const [only, setOnly] = useKept<Only>('calendar only', 'all')
   const [night, setNight] = useState<Day | null>(null)
   const board = useRef<BoardHandle>(null)
@@ -111,12 +108,6 @@ export function Calendar() {
   }
   const all = useMemo(() => onlyOf(look), [look])
   const nobody = useMemo(() => (past.state === 'here' ? nobodyIn(look, only, first, first + nights) : null), [look, only, first, nights, past.state])
-  const target = held && over !== null ? sight.list[over] : undefined
-  const scene = useMemo((): Scene => {
-    const room = target?.kind === 'room' ? target.room.id : null
-    const own = held && look.roomOf(held.b)?.id
-    return { shot: { kind: 'building' }, ...(night !== null && night >= since && { rooms: roomsOn(look, night) }), ...(room && { lamp: room, move: own ? { from: own, to: room } : null }) }
-  }, [look, night, since, held, target])
   const press = (day: Day) => {
     // Whoever looks at another night has read why something did not work.
     hand.quiet(true)
@@ -153,12 +144,6 @@ export function Calendar() {
           />
         </>
       }
-      strip={{
-        scene,
-        params: night === null ? {} : { day: iso(night) },
-        label: `The hotel ${night === null ? 'now' : `on the night of ${look.day(night)}`}`,
-        moment: night === null ? null : night === today ? 'Tonight' : `Night of ${look.day(night)}`,
-      }}
     >
       <Board ref={board} look={look} sight={sight} hand={hand} view={view} only={only} night={night} onNight={press} since={since} waits={past.state === 'coming'} offer={card?.steps ?? null} />
       <Voice look={look} hand={hand} night={night !== null && night >= since ? night : null} onNight={setNight} nobody={nobody} onEverybody={() => setOnly('all')} past={past} began={measured && first === sight.origin && first < today ? first : null} card={card} />

@@ -6,7 +6,7 @@ import { SCREENS, type Screen } from '@/ai/types'
 import type { Role } from '@/core/types'
 
 export const NAMES: Record<Screen, string> = {
-  today: 'Today', calendar: 'Calendar', rooms: 'Rooms', bookings: 'Bookings', housekeeping: 'Housekeeping', messages: 'Messages', prices: 'Prices', payments: 'Payments', reports: 'Reports', record: 'AI record', settings: 'Settings',
+  today: 'Today', calendar: 'Calendar', rooms: 'Rooms', bookings: 'Bookings', housekeeping: 'Housekeeping', messages: 'Messages', prices: 'Prices', payments: 'Payments', reports: 'Reports', record: 'AI record', settings: 'Settings', chat: 'Ask AI',
 }
 /** The pages of a colleague, in their order. The first one is where they begin. */
 export const pagesFor = (role: Role): readonly Screen[] => (role === 'cleaner' ? ['housekeeping', 'rooms'] : SCREENS)

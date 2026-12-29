@@ -1,11 +1,11 @@
 /* One sheet with all nights and all rooms, in a window that scrolls in both directions. Every place on it is worked out here, from the number of a day and the number of rows above it. */
 .cal {
   /* How high everything is: the days, a type, a room, a bar, and a line of guests without a room. The script reads these, so they are plain pixels. */
-  --hh: 84px;
-  --gh: 56px;
-  --rh: 39px;
-  --bh: 31px;
-  --lh: 44px;
+  --hh: 60px;
+  --gh: 50px;
+  --rh: 38px;
+  --bh: 29px;
+  --lh: 42px;
   --rule: rgb(var(--shade) / 0.11);
 }
 /* The rooms end above the words of the page, so nothing has to fade out there. */
@@ -50,9 +50,9 @@
 /* ---- the window */
 .board {
   --n: 14;
-  --around: var(--edge);
+  --around: 16px;
   --all: calc(100cqw - 2 * var(--around));
-  --least: max(126px, 48px + var(--longest) * 9.6px);
+  --least: max(178px, 48px + var(--longest) * 9.6px);
   --col: max(24px, calc((var(--all) - var(--least)) / var(--n)));
   --lead: var(--least);
   /* So far the ends of a bar lean. The script has the same numbers. */
@@ -62,7 +62,7 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 0 var(--around) calc(max(var(--covered, 80px), 80px) + 28px);
+  margin: 0 var(--around) max(calc(var(--covered, 0px) + 42px), 72px);
   border-radius: 14px;
   background: var(--paper);
   box-shadow: 0 0 0 1px rgb(var(--shade) / 0.09);
@@ -127,21 +127,13 @@
   height: 100%;
   background: var(--sheet-head);
 }
-.taken {
-  position: absolute;
-  left: 15px;
-  bottom: 9px;
-  font-size: 12.5px;
-  line-height: 16px;
-  color: var(--soft);
-}
 .head {
   position: absolute;
   top: 0;
   left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col));
   width: var(--col);
   height: 100%;
-  padding-top: 10px;
+  padding-top: 7px;
   text-align: center;
   white-space: nowrap;
   cursor: pointer;
@@ -200,19 +192,6 @@
   line-height: 16px;
   letter-spacing: 0;
   color: var(--soft);
-}
-.full {
-  display: flex;
-  justify-content: center;
-  height: 16px;
-  font-size: 12.5px;
-  line-height: 16px;
-  color: var(--soft);
-}
-.full i {
-  max-width: clamp(0px, calc((var(--col) - 32.5px) * 999), 20px);
-  overflow: hidden;
-  font-style: normal;
 }
 .today .weekday,
 .today .letter {
@@ -301,7 +280,7 @@
 .kind b {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   overflow: hidden;
   font-size: 14px;
   line-height: 17px;
@@ -331,43 +310,31 @@
   line-height: 15px;
   white-space: nowrap;
 }
-/* Rooms that are left: the little glass of a free room, and their number. A column of a whole month has space for the number only. */
+/* Rooms that are left, in words where there is space for them. A column of a whole month has space for the number only. */
 .left {
   display: flex;
-  align-items: center;
-  gap: clamp(0px, calc((var(--col) - 32.5px) * 999), 5px);
   color: var(--soft);
 }
-.left::before {
-  content: '';
-  width: clamp(0px, calc((var(--col) - 32.5px) * 999), 9px);
-  height: 12px;
-  border-radius: 2.5px;
-  background: linear-gradient(var(--available), var(--available)) 0 100% / 100% 4px no-repeat;
-  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.38);
+.left i {
+  max-width: clamp(0px, calc((var(--col) - 50.5px) * 999), 40px);
+  overflow: hidden;
+  font-style: normal;
 }
 .few {
   color: var(--ink);
   font-weight: 600;
 }
-.none::before,
-.was .left::before {
-  content: none;
-}
 /* A price that has no space stands in no night: it is either as large as it has to be, or not there. */
 .price {
   --cost: calc(var(--price) * 0.6em + 17px);
-  --high: 21px;
+  --high: 18px;
   --is: calc((var(--col) - 5px - var(--cost)) * 999);
   width: clamp(0px, var(--is), var(--cost));
   height: clamp(0px, var(--is), var(--high));
-  margin-top: clamp(0px, var(--is), 4px);
   overflow: hidden;
-  border-radius: 11px;
-  background: var(--sheet);
-  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.24);
-  font-size: 12.5px;
-  line-height: 21px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 18px;
   text-align: center;
   transition: box-shadow 0.2s;
 }
@@ -538,16 +505,6 @@
 }
 .who > svg {
   margin-left: 6px;
-}
-.guests {
-  margin-right: 7px;
-  font-weight: 400;
-}
-.guests svg {
-  margin-right: 1px;
-}
-.guests::after {
-  content: attr(data-n);
 }
 .later {
   --fill: var(--stay-later);
@@ -862,20 +819,20 @@
 /* ---- a laptop: 1280 wide, or a low window */
 @media (max-width: 1380px), (max-height: 850px) {
   .cal {
-    --hh: 76px;
-    --gh: 52px;
-    --rh: 35px;
-    --bh: 28px;
-    --lh: 40px;
+    --hh: 56px;
+    --gh: 46px;
+    --rh: 34px;
+    --bh: 26px;
+    --lh: 38px;
   }
   .edge {
     top: 114px;
   }
   .board {
-    --least: max(116px, 46px + var(--longest) * 9.6px);
+    --least: max(178px, 46px + var(--longest) * 9.6px);
   }
   .head {
-    padding-top: 7px;
+    padding-top: 6px;
   }
   .date {
     font-size: clamp(15px, calc(var(--col) * 0.6), 24px);
@@ -942,16 +899,8 @@
       inset -1px 0 var(--rule),
       inset 0 -1px var(--rule);
   }
-  .taken {
-    left: var(--edge);
-    bottom: 8px;
-    font-size: 11.5px;
-  }
   .head {
     padding-top: 6px;
-  }
-  .full {
-    font-size: 11.5px;
   }
   .kind {
     box-shadow: inset 0 -1px var(--rule);
@@ -983,7 +932,6 @@
   .price {
     --cost: calc(var(--price) * 0.6em + 11px);
     --high: 19px;
-    margin-top: clamp(0px, var(--is), 2px);
     line-height: 19px;
     font-size: 11.5px;
   }
@@ -1014,5 +962,51 @@
 @media (prefers-reduced-motion: reduce) {
   .row {
     transition: none;
+  }
+}
+
+/* ---- one line above the rooms, and one below them. Everything between belongs to the rooms. */
+@media (min-width: 721px) {
+  .cal > header {
+    --answer: 25px;
+    --answer-line: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    height: 52px;
+    padding: 0 var(--edge) 6px;
+  }
+  .cal > header h1 {
+    font-weight: 300;
+    letter-spacing: -0.025em;
+  }
+  .cal > header h1 + div {
+    margin: 0;
+  }
+  .cal > header svg {
+    width: 16px;
+    height: 16px;
+  }
+  .cal > [data-voice] {
+    min-height: 72px;
+    padding: 16px 0 14px var(--edge);
+  }
+  .cal > [data-voice] :global(.say) {
+    font-size: 16px;
+    line-height: 21px;
+    letter-spacing: -0.006em;
+  }
+  /* Something is open at the right: the line ends before it. Buttons without space there move out of sight, the last ones first. */
+  .cal > header h1 {
+    flex: none;
+  }
+  [data-open] .cal > header {
+    padding-right: calc(var(--panel) + 20px);
+  }
+  [data-open] .cal > header h1 + div {
+    flex-wrap: wrap;
+    height: 36px;
+    overflow: hidden;
   }
 }

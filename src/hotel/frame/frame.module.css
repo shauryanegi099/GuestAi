@@ -17,6 +17,13 @@
   --dock: calc(var(--panel) - var(--panel-left) - var(--edge));
 }
 
+/* The last change stands beside the box of the calendar, so its words end before that. */
+@media (min-width: 721px) {
+  .frame[data-page='calendar']:not([data-open]):has([data-line]:not(:empty)) [data-voice] {
+    right: calc(var(--dock) + var(--edge) + 336px);
+  }
+}
+
 .main {
   position: relative;
   z-index: 2;

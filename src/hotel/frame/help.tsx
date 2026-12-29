@@ -15,7 +15,7 @@ export function Keys({ onClose }: { onClose(): void }) {
     ['Escape', 'One step back'],
     [keyName('Z'), 'Undo your last change'],
     [keyName('Shift+Z'), 'Do it again'],
-    ...(cleaner ? [] : ([['N', 'New booking']] as [string, string][])),
+    ...(cleaner ? [] : ([['N', 'New booking'], ['A', 'Talk with Guest AI']] as [string, string][])),
     ['T', cleaner ? 'Your list' : 'Today'],
     [cleaner ? '1 to 2' : '1 to 9', 'The pages, in their order'],
     ['?', 'This list'],

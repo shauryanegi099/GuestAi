@@ -85,32 +85,41 @@
   }
 }
 
-@media (max-width: 1520px) {
-  .head {
-    gap: 16px;
-  }
-  .nav ul {
-    gap: 0;
-  }
-  .nav a {
-    padding: 0 9px;
-  }
-  .tools {
-    gap: 0;
-  }
-}
-@media (max-width: 1410px) {
-  .nav a {
-    padding: 0 6px;
-  }
-}
-@media (max-width: 1350px) {
+@media (max-width: 1260px) {
   .tools button {
     width: var(--press);
     padding: 0;
   }
   .tools span {
     display: none;
+  }
+}
+
+/* The pages that are not needed all day. In the menu of a narrow window every page has its line. */
+.rest {
+  display: none;
+}
+.moreButton {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 18px;
+  color: var(--soft);
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.here {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .moreButton:hover {
+    color: var(--ink);
+    background: rgb(255 255 255 / 0.4);
   }
 }
 
@@ -164,6 +173,12 @@
   .nav ul {
     display: grid;
     gap: 0;
+  }
+  .rest {
+    display: block;
+  }
+  .more {
+    display: none;
   }
   .nav a {
     justify-content: space-between;

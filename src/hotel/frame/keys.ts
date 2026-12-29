@@ -40,6 +40,7 @@ export function useKeys({ undo, again, back, help }: { undo(): void; again(): vo
     if (e.key === 'n' && me.role !== 'cleaner') return take(() => places.open({ new: true }))
     // A page with nights goes to today. Everywhere else it is the way to the first page.
     if (e.key === 't') return take(() => window.dispatchEvent(new Event('guest-ai:today', { cancelable: true })) && places.go(pagesFor(me.role)[0]!))
+    if (e.key === 'a' && pagesFor(me.role).includes('chat')) return take(() => places.go('chat'))
     const page = /^[1-9]$/.test(e.key) ? pagesFor(me.role)[Number(e.key) - 1] : undefined
     if (page) take(() => places.go(page))
   })

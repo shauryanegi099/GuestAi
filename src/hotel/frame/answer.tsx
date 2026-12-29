@@ -10,6 +10,7 @@ import { AWAY, useApp, useDark, useHotel, useLook, useMe, useOpen, usePlace, use
 import type { Exchange, Plan } from '../conversation'
 import { fromDraft, keyOf } from '../open/new/form'
 import { useMark } from '../parts/mark'
+import { Papers } from '../parts/paper'
 import { stageFor, stageOf } from '../scene'
 import { opens } from '../shows'
 import { keyName } from './keys'
@@ -21,9 +22,28 @@ const LONG = 8000
 
 export function AnswerPane() {
   const x = useTalk(t => t.list.find(y => y.id === t.open) ?? null)
+  const { page } = usePlace()
   // What was asked for by its name is simply shown, see Follow.
   if (!x) return null
-  return x.reply?.go && x.state === 'answer' ? <Follow key={`${x.id} ${x.at}`} x={x} /> : <Answer key={x.id} x={x} />
+  return x.reply?.go && x.state === 'answer' ? <Follow key={`${x.id} ${x.at}`} x={x} /> : page === 'chat' ? null : <Answer key={x.id} x={x} />
+}
+
+/** The same in the chat: what somebody said at the right, and what became of it below. */
+export function Turn({ x }: { x: Exchange }) {
+  const [how, setHow] = useState(false)
+  return (
+    <li className={s.turn} data-turn={x.state}>
+      <p className={s.mine}>
+        {x.file ? x.asked.split('\n').map((line, i) => <span key={i}>{line}</span>) : x.asked}
+        {x.file && <span className={s.file}>{x.file.name}</span>}
+      </p>
+      <div className={s.theirs}>
+        {x.reply?.go && x.state === 'answer' ? <p className="soft">Opened.</p> : <Body x={x} />}
+        {how && <How x={x} />}
+        <Foot x={x} how={how} onHow={() => setHow(!how)} />
+      </div>
+    </li>
+  )
 }
 
 /** "Open the calendar": the screen goes there, and that is the whole answer. */
@@ -103,6 +123,7 @@ function Body({ x }: { x: Exchange }) {
   return (
     <>
       {r.say && <Say live>{r.say}</Say>}
+      {!!r.papers?.length && <Papers asks={r.papers} />}
       {!!r.rows?.length && <Rows x={x} rows={r.rows} />}
       <Choose x={x} choices={r.choose} />
       {!r.choose?.length && !r.rows?.length && !!r.examples?.length && (
@@ -290,7 +311,9 @@ function Foot({ x, how, onHow }: { x: Exchange; how: boolean; onHow(): void }) {
   const look = useLook()
   const open = useOpen()
   const nights = useTalk(n => n.nights)
-  const go = useDark('answer')
+  const dark = useDark('answer')
+  // In the chat more than one can wait. The dark button belongs to the newest question.
+  const go = useTalk(t => t.open === x.id) ? dark : 'quiet'
   const away = useHotel(n => n.status === 'away')
   const r = x.reply
   if (x.state === 'line' || x.state === 'thinking')

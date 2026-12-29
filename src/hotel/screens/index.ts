@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import type { Screen } from '@/ai/types'
 import { Bookings } from './bookings/bookings'
 import { Calendar } from './calendar/calendar'
+import { Chat } from './chat/chat'
 import { Housekeeping } from './housekeeping/housekeeping'
 import { Messages } from './messages/messages'
 import { Payments } from './payments/payments'
@@ -15,5 +16,5 @@ import { Settings } from './settings/settings'
 import { Today } from './today/today'
 
 export const SCREEN: Record<Screen, ComponentType> = {
-  today: Today, calendar: Calendar, rooms: Rooms, bookings: Bookings, housekeeping: Housekeeping, messages: Messages, prices: Prices, payments: Payments, reports: Reports, record: AiRecord, settings: Settings,
+  today: Today, calendar: Calendar, rooms: Rooms, bookings: Bookings, housekeeping: Housekeeping, messages: Messages, prices: Prices, payments: Payments, reports: Reports, record: AiRecord, settings: Settings, chat: Chat,
 }

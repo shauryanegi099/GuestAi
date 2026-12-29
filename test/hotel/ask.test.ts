@@ -40,7 +40,7 @@ describe('the answer of Claude', () => {
     expect(await askClaude({ text: 'x' }, quiet, never, server('<html>', 9, 502))).toEqual(AWAY)
   })
   it('sends only the last things that were said', async () => {
-    const before = Array.from({ length: 9 }, (_, i) => ({ asked: `q${i}`, said: `a${i}` }))
+    const before = Array.from({ length: 15 }, (_, i) => ({ asked: `q${i}`, said: `a${i}` }))
     await askClaude({ text: 'x', before, context: { screen: 'today' } }, quiet, never, server(lines({ reply: { say: 'y' } })))
     expect(sent).toEqual({ text: 'x', context: { screen: 'today' }, before: before.slice(3) })
   })

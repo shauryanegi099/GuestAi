@@ -39,7 +39,7 @@ export async function askClaude(q: Asked, on: (now: Progress) => void, signal: A
     signal.throwIfAborted()
     const { text, file, context = {}, before = [], demo = false, me } = q
     const headers = { 'Content-Type': 'application/json', ...(me && madeFor(me)) }
-    const r = await io(addressIn(demo, '/api/ask'), { method: 'POST', headers, body: JSON.stringify({ text, ...(file && { file }), context, before: before.slice(-6) }), signal: line.signal })
+    const r = await io(addressIn(demo, '/api/ask'), { method: 'POST', headers, body: JSON.stringify({ text, ...(file && { file }), context, before: before.slice(-12) }), signal: line.signal })
     if (!r.ok || !r.body) {
       const said = (await r.json().catch(() => null)) as { error?: string } | null
       return { error: said?.error ?? AWAY, ...((r.status === 401 || r.status === 409) && { signedOut: true }) }

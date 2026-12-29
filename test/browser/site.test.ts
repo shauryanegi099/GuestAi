@@ -745,6 +745,30 @@ describe('on a computer', () => {
     await press(page, /^Undo/)
     await soon(newest).toMatch(/^Undone: .*Callum Reid/)
   })
+  visit('computer', 'the calendar gives everybody a room, and the chat makes a paper', async v => {
+    const { page, newest } = v
+    await v.demo()
+    await v.go('/demo/calendar')
+    // Nothing may lie on this button: the words about the last change stand right beside it.
+    await press(page, /^Give 2 guests/)
+    await soon(newest).toMatch(/room/)
+    await press(page, /^Undo/)
+    await soon(newest).toMatch(/^Undone/)
+    // A page out of the menu opens without loading the site again.
+    await page.evaluate(() => Object.assign(window, { same: true }))
+    await press(page, 'More')
+    await page.getByRole('menuitem', { name: 'Reports' }).click()
+    await page.waitForURL('**/reports')
+    expect(await page.evaluate(() => 'same' in window)).toBe(true)
+    await page.keyboard.press('a')
+    await page.waitForURL('**/chat')
+    await page.locator('#box').fill('print the guest folio for elena')
+    await page.keyboard.press('Enter')
+    await page.getByText('Guest folio', { exact: true }).waitFor()
+    await page.evaluate(() => Object.assign(window, { print: () => Object.assign(window, { printed: document.title }) }))
+    await press(page, 'Print or save as PDF')
+    await soon(() => page.evaluate(() => (window as { printed?: string }).printed)).toBe('Guest folio, Elena Ruiz, Presque Isle Hotel')
+  })
   visit('computer', 'everything with the keyboard alone', async v => {
     const { page, newest } = v
     await v.demo()

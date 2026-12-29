@@ -273,7 +273,7 @@ describe('who may ask, and how often', () => {
   it('only somebody who is signed in, with a complete question', async () => {
     expect((await visit('Hello', '')).heard).toEqual({ error: 'You are signed out.', signedOut: true })
     const as = await open()
-    for (const bad of [{}, { text: '' }, { text: '   ' }, { text: 'x'.repeat(8001) }, { text: 'x', context: { screen: 'nowhere' } }, { text: 'x', context: { day: 1.5 } }, { text: 'x', before: Array(7).fill({ asked: 'a', said: 'b' }) }, { text: 'x', before: [{ asked: 1 }] }]) expect((await send(ask, bad, as)).status, JSON.stringify(bad).slice(0, 60)).toBe(400)
+    for (const bad of [{}, { text: '' }, { text: '   ' }, { text: 'x'.repeat(8001) }, { text: 'x', context: { screen: 'nowhere' } }, { text: 'x', context: { day: 1.5 } }, { text: 'x', before: Array(13).fill({ asked: 'a', said: 'b' }) }, { text: 'x', before: [{ asked: 1 }] }]) expect((await send(ask, bad, as)).status, JSON.stringify(bad).slice(0, 60)).toBe(400)
     expect(asked).toEqual([])
   })
   it('not more than a hotel needs, so that nobody can run up a bill', async () => {

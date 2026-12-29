@@ -10,7 +10,7 @@ const known = new WeakMap<Look, Map<string, string[]>>()
 /** Whether this sentence leads to something right now, and not to a question back. */
 export function works(look: Look, screen: Screen, by: Actor, text: string): boolean {
   const r = read(text, { look, by, context: { screen }, entries: [] })
-  return !r.lost && !r.choose && !!(r.steps?.length || r.rows?.length || (/\?$/.test(text) && r.say))
+  return !r.lost && !r.choose && !!(r.steps?.length || r.rows?.length || r.papers?.length || (/\?$/.test(text) && r.say))
 }
 /** Three sentences that work right now. */
 export function examples(look: Look, screen: Screen, by: Actor): string[] {

@@ -1,6 +1,6 @@
 'use client'
 // What floats above the page: a short list of actions, anything small beside what opened it, and the sheet. Escape and a press beside them close them, and the cursor goes back to where it was.
-import { useId, type ComponentProps, type DOMAttributes, type FocusEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
+import { useId, type ComponentProps, type DOMAttributes, type FocusEvent, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { Dialog, DialogTrigger } from 'react-aria-components/Dialog'
 import { Keyboard } from 'react-aria-components/Keyboard'
 import { Menu as List, MenuItem, MenuTrigger } from 'react-aria-components/Menu'
@@ -55,6 +55,13 @@ export interface Action {
   href?: string
   onPick?(): void
 }
+/** A plain press on a link goes there without loading the site again. One that wants a new tab gets it. */
+function follow(e: MouseEvent<HTMLAnchorElement>, before?: (e: MouseEvent<HTMLAnchorElement>) => void, onPick?: () => void) {
+  before?.(e)
+  if (!onPick || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  onPick()
+}
 export interface MenuProps extends Beside {
   /** What it is a list of, only heard. Without it, it has the name of its button. */
   label?: string
@@ -75,8 +82,8 @@ export function Menu({ button, place = 'bottom start', label, actions }: MenuPro
               href={why ? undefined : href}
               className={cx(s.item, now && s.now, !!why && s.dead)}
               shouldCloseOnSelect={!why}
-              onAction={why ? undefined : onPick}
-              render={p => ('href' in p ? <a {...p} aria-current={now ? 'page' : undefined} /> : <div {...p} aria-current={now || undefined} aria-disabled={why ? true : undefined} />)}
+              onAction={why || href ? undefined : onPick}
+              render={p => ('href' in p ? <a {...p} aria-current={now ? 'page' : undefined} onClick={e => follow(e, p.onClick, onPick)} /> : <div {...p} aria-current={now || undefined} aria-disabled={why ? true : undefined} />)}
             >
               <Text slot="label">{text}</Text>
               {(why || second) && (

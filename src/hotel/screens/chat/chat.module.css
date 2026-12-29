@@ -1,0 +1,55 @@
+.chat,
+.begin {
+  width: min(760px, 100% - 2 * var(--edge));
+  margin: 0 auto;
+}
+.list {
+  display: grid;
+  gap: 40px;
+  /* The newest answer ends above the box. */
+  padding: 24px 0 150px;
+}
+.list > li {
+  scroll-margin-top: calc(var(--head) + 24px);
+}
+.fresh {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--head) + 8px);
+  right: var(--edge);
+}
+.begin {
+  padding: clamp(20px, 7vh, 72px) 0 150px;
+}
+.begin > p {
+  margin-top: 14px;
+}
+.groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px 56px;
+  margin-top: clamp(28px, 6vh, 56px);
+}
+.groups h2 {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.groups button {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 0;
+  color: var(--soft);
+  text-align: left;
+  border-bottom: 1px solid rgb(var(--shade) / 0.1);
+  transition: color 0.2s;
+}
+@media (hover: hover) {
+  .groups button:hover {
+    color: var(--ink);
+  }
+}
+@media (max-width: 720px) {
+  .groups {
+    grid-template-columns: 1fr;
+  }
+}

@@ -6,6 +6,7 @@ import type { Look } from '@/core/look'
 import type { Report } from '@/core/report'
 import { run } from '@/core/run'
 import { HORIZON, type Actor, type Booking, type Entry, type Role } from '@/core/types'
+import { FOR_ALL, FOR_ONE, type ListPaper, type OnePaper, type SheetAsk } from '@/core/sheets'
 import { waysFor } from '@/core/ways'
 import { sameName } from '@/core/words'
 import { fileList, type Attached } from '../list'
@@ -270,6 +271,32 @@ export const TOOLS: readonly Tool[] = [
       if (!p.steps.length) throw new Unclear(p.say || 'Nobody is left to book.')
       const unclear = read?.unclear.length ? `Not read: ${read.unclear.slice(0, 3).join(' ')}` : ''
       return { reply: { say: [a.say?.trim(), p.say, unclear].filter(Boolean).join(' '), steps: p.steps, unsure: true, ...(p.rows.length && { rows: p.rows }), show: { from: Math.min(...all.map(g => g.from)), to: Math.max(...all.map(g => g.to)) } } }
+    },
+  }),
+  tool({
+    name: 'make_papers', who: DESK,
+    help: `Makes papers that the person can look at, print or save as a PDF. Your turn is over then. For one booking: folio (every night, tax, extra and payment on a line of its own), invoice (the bill summed up), card (registration card to sign at check-in), confirmation. For the hotel: arrivals and departures (day is optional), guests (who is in the house), cleaning, day (summary of today with the open bills). The program fills all of these in by itself, with addresses, contacts and sums, so you do not have to look anything up except which booking is meant. own is for everything else, such as a letter, an offer for a group, a notice for the door, a comparison or a report: write title, text and a table yourself, only with facts you have looked up. If they want the same paper for many guests, name one paper for each booking.`,
+    args: z.object({
+      papers: z.array(z.object({
+        kind: z.enum([...Object.keys(FOR_ONE), ...Object.keys(FOR_ALL), 'own']),
+        booking: z.string().optional().describe('Booking number, like #1042. Needed for folio, invoice, card and confirmation'), to: z.string().max(400).optional().describe('Only when a folio or an invoice is made out to somebody else, such as a company with its address, one line each'),
+        day: from.optional(), title: z.string().max(120).optional(), about: z.string().max(120).optional().describe('own: small words at the top, such as Offer or Notice'),
+        text: z.array(z.string().max(2000)).max(40).optional().describe('own: the paragraphs'), columns: z.array(z.string().max(60)).max(8).optional(), rows: z.array(z.array(z.string().max(300)).max(8)).max(400).optional(),
+      })).min(1).max(60),
+      say: z.string().max(600).optional().describe('One short sentence, only when there is something to know about them'),
+    }),
+    about: () => '',
+    run(a, { look: l }) {
+      const papers = a.papers.map((p): SheetAsk => {
+        if (p.kind in FOR_ONE) {
+          if (!p.booking) throw new Unclear(`${p.kind} needs a booking.`)
+          return { kind: p.kind as OnePaper, booking: bookingBy(l, p.booking).id, ...(p.to && { to: p.to }) }
+        }
+        if (p.kind in FOR_ALL) return { kind: p.kind as ListPaper, ...(p.day && { day: dayBy(l, p.day) }) }
+        if (!p.title || (!p.text?.length && !p.rows?.length)) throw new Unclear('own needs a title, and text or rows.')
+        return { kind: 'own', title: p.title, ...(p.about && { about: p.about }), ...(p.text && { text: p.text }), ...(p.columns && { head: p.columns }), ...(p.rows && { rows: p.rows }) }
+      })
+      return { reply: { say: a.say?.trim() || (papers.length === 1 ? 'Here it is. You can print it, or save it as a PDF.' : 'Here they are. You can print them together, or save them as a PDF.'), papers } }
     },
   }),
   tool({

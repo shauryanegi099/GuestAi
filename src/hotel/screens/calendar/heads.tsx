@@ -29,9 +29,6 @@ export const Heads = memo(function Heads({ look, days, since, origin, at, night,
     <div role="row" aria-rowindex={1} className={s.heads}>
       <div role="columnheader" aria-colindex={1} data-corner="" className={s.corner}>
         <span className="sr">Room</span>
-        <span className={s.taken} aria-hidden="true">
-          Taken
-        </span>
       </div>
       {days.map(d => {
         const h = headOf(look, d, d >= since)
@@ -46,11 +43,6 @@ export const Heads = memo(function Heads({ look, days, since, origin, at, night,
             <span className={s.date}>
               {h.date}
               {h.month && <span className={s.month}>{h.month}</span>}
-            </span>
-            {/* A column of a whole month has no space for the sign. */}
-            <span className={s.full}>
-              {h.full.slice(0, -1)}
-              <i>{h.full.slice(-1)}</i>
             </span>
           </div>
         )
@@ -90,7 +82,16 @@ export const Type = memo(function Type({ look, type, shut, days, since, at = fal
           return (
             <span key={d} style={on(d)} aria-hidden="true" className={cx(s.cell, over && s.was)}>
               <span className={cx(s.left, left > 0 ? !over && left <= 2 && s.few : s.none)} title={leftText(left)}>
-                {left > 0 ? left : left < 0 ? <>&minus;{-left}</> : 'full'}
+                {left > 0 ? (
+                  <>
+                    {left}
+                    <i>&nbsp;free</i>
+                  </>
+                ) : left < 0 ? (
+                  <>&minus;{-left}</>
+                ) : (
+                  'full'
+                )}
               </span>
               {price && (
                 <button type="button" tabIndex={-1} data-price={d} className={s.price} title="Change this price">

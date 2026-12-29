@@ -5,7 +5,7 @@ import { Bone, Bones, Lines, Rooms } from '@/ui/bones'
 import { cx } from '@/ui/cx'
 import s from './bones.module.css'
 
-const PAGES = [42, 64, 48, 74, 104, 82, 44, 71, 56, 70, 58]
+const PAGES = [42, 64, 48, 74, 104, 82, 50, 52]
 /** Who stays from which night on, and how long, in the rows of a calendar. Only a shape. */
 const STAYS = ['1.5-3 5.5-4', '1.5-3 4.5-3 8.5-3', '0-1.5 6.5-2 9.5-4', '0-5.5 9.5-2', '0-2.5 4.5-3 10.5-3', '5.5-3 10.5-2', '0-5.5 5.5-3', '1.5-2 5.5-2 7.5-2', '2.5-3 6.5-2', '0-3.5 5.5-3 9.5-4', '3.5-4 8.5-2', '0-2.5 6.5-5'].map(row => row.split(' ').map(stay => stay.split('-')))
 const between = ([from, long]: string[]) => ({ '--from': from, '--long': long }) as CSSProperties
@@ -40,25 +40,18 @@ export function HotelBones({ page = 'today', words }: { page?: Screen; words?: s
             <Bone w={196} className={s.when} />
             <div className={s.counts}>
               {[62, 70, 88, 48].map(w => (
-                <div key={w}>
-                  <Bone w={28} h={34} round={8} />
-                  <span>
-                    <Bone w={34} h={20} />
-                    <Bone w={w} h={10} />
-                  </span>
-                </div>
+                <Bone key={w} w={w + 20} h={14} />
               ))}
             </div>
           </div>
           <div className={s.lit}>
             <Bone w="min(300px, 70%)" h={24} round={8} />
             <Bone w="min(440px, 92%)" />
-            <Bone w="min(380px, 80%)" />
           </div>
           <Lines many={5} className={s.lines} />
         </div>
       ) : (
-        <div className={s.work}>
+        <div className={cx(s.work, page === 'calendar' && s.slim, page === 'chat' && s.chat)}>
           <div className={s.top}>
             {words ? <span className={cx('answer', s.title)}>{words}</span> : <Bone w="min(420px, 74vw)" h={42} round={12} />}
             <div className={s.controls}>
@@ -66,7 +59,7 @@ export function HotelBones({ page = 'today', words }: { page?: Screen; words?: s
                 <Bone key={i} w={w} h={32} round={16} />
               ))}
             </div>
-            <Rooms className={s.strip} />
+            {page !== 'calendar' && page !== 'chat' && <Rooms className={s.strip} />}
           </div>
           {kind === 'sheet' ? (
             <div className={s.sheet}>

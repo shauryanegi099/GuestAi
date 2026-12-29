@@ -14,7 +14,7 @@ import s from './calendar.module.css'
 
 const STATE: Record<RoomState, string> = { occupied: 'occupied', available: 'available', service: 'being prepared', closed: 'closed' }
 
-/** The sign for how many people, and the one for a note, need this much space each. */
+/** The sign for a note needs this much space. */
 const SIGN = 26
 
 /** Where a line stands. The style sheet knows how high the lines are. */
@@ -86,8 +86,7 @@ export const Line = memo(function Line({ look, row, i, above, bars, state, col, 
         const next = b.kind === 'loose' && col ? bars[n + 1] : undefined
         const space = next && (next.from - b.from) * col - 6 - lean * 0.56
         const name = b.kind !== 'loose' ? nameIn(b.text, wide) : space ? nameIn(b.text, space) : { text: b.text, cut: false, rest: wide ? (nameIn(b.text, wide)?.rest ?? 0) : 0 }
-        const guests = b.booking && name && name.rest >= SIGN
-        const noted = b.noted && name && name.rest >= (guests ? 2 * SIGN : SIGN - 6)
+        const noted = b.noted && name && name.rest >= SIGN - 6
         return (
           <div
             key={b.key}
@@ -102,12 +101,6 @@ export const Line = memo(function Line({ look, row, i, above, bars, state, col, 
           >
             {name && (
               <span className={cx(s.who, name.cut && s.cut)}>
-                {/* The number stands in the style sheet, because whoever listens hears it with the name of the bar. */}
-                {guests && (
-                  <span className={s.guests} data-n={b.booking!.people}>
-                    <Icon name="guest" />
-                  </span>
-                )}
                 {name.text}
                 {noted && <Icon name="note" />}
               </span>

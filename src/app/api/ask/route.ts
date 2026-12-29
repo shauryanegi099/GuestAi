@@ -11,7 +11,7 @@ const zQuestion = z.object({
   text: z.string().trim().min(1).max(8000),
   context: z.object({ screen: z.enum(SCREENS), booking: zId, room: zId, thread: zId, day: zDay, nights: z.object({ from: zDay, to: zDay }) }).partial().default({}),
   file: z.union([z.object({ name: z.string().max(200), text: z.string().min(1).max(MOST_TEXT) }), z.object({ name: z.string().max(200), type: z.enum(['application/pdf', 'image/jpeg']), data: z.base64().min(1) })]).optional(),
-  before: z.array(z.object({ asked: z.string().max(2000), said: z.string().max(4000) })).max(6).default([]),
+  before: z.array(z.object({ asked: z.string().max(2000), said: z.string().max(4000) })).max(12).default([]),
 })
 
 /** Vercel takes at most 4.5 MB at once. */

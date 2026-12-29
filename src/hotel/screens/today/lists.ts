@@ -167,7 +167,9 @@ export interface NightRow {
   total: number
   arriving: number
 }
-export const nights = (l: Look, many = 14): NightRow[] =>
+/** So many nights stand in the list of the next ones. */
+export const NIGHTS = 14
+export const nights = (l: Look, many = NIGHTS): NightRow[] =>
   Array.from({ length: many }, (_, i) => {
     const day = l.today + i
     const n = l.night(day)

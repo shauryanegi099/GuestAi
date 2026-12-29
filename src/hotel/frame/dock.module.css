@@ -47,6 +47,35 @@
     bottom: 14px;
   }
 }
+/* Above the box of the calendar are rooms down to its edge. The last change stands at its left instead. */
+@media (min-width: 721px) {
+  :global([data-page='calendar']:not([data-open])) .dock::before {
+    content: none;
+  }
+  :global([data-page='calendar']:not([data-open])) .dock > :global([data-line]) {
+    position: absolute;
+    right: calc(100% + 16px);
+    bottom: 10px;
+    width: 300px;
+  }
+  /* Nothing to say: whatever lies under it can be pressed. */
+  :global([data-page='calendar']:not([data-open])) .dock > :global([data-line]:empty) {
+    pointer-events: none;
+  }
+}
+/* In the chat it stands in the middle, below what was said. */
+@media (min-width: 721px) {
+  :global([data-page='chat']:not([data-open])) .dock {
+    right: 50%;
+    width: min(760px, 100% - 2 * var(--edge));
+    transform: translateX(50%);
+  }
+  :global([data-page='chat']:not([data-open])) .dock::before {
+    inset: -20px -24px -16px;
+    -webkit-mask: none;
+    mask: none;
+  }
+}
 @media (max-width: 720px) {
   .dock {
     right: 0;

@@ -69,6 +69,33 @@
   white-space: pre-line;
 }
 
+/* In the chat */
+.turn {
+  display: grid;
+  gap: 18px;
+}
+.mine {
+  justify-self: end;
+  max-width: 78%;
+  padding: 10px 18px;
+  border-radius: 22px 22px 6px 22px;
+  background: rgb(var(--shade) / 0.09);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.mine > span {
+  display: block;
+}
+.theirs {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.theirs .foot {
+  margin-top: 0;
+  padding-right: 0;
+}
+
 .done li {
   display: flex;
   gap: 8px;

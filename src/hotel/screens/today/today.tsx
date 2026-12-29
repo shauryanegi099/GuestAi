@@ -14,18 +14,17 @@ import type { Scene } from '../../theatre/theatre'
 import { brief } from '../../open/room/state'
 import { scaleEnd } from '../../parts/day'
 import { Over } from '../../parts/over'
-import { roomsOn, sizes, type Sort, type Tab } from './lists'
+import { NIGHTS, roomsOn, sizes, type Sort, type Tab } from './lists'
 import { List, Nights } from './list'
 import { Now } from './now'
-import { Others } from './others'
 import { useCards } from '../../parts/use-cards'
 import s from './today.module.css'
 
 const STATES = [
-  { state: 'occupied', long: 'occupied', slim: 'occupied' },
-  { state: 'available', long: 'available', slim: 'available' },
-  { state: 'service', long: 'being prepared', slim: 'preparing' },
-  { state: 'closed', long: 'closed', slim: 'closed' },
+  { state: 'occupied', long: 'occupied' },
+  { state: 'available', long: 'available' },
+  { state: 'service', long: 'being prepared' },
+  { state: 'closed', long: 'closed' },
 ] as const
 
 const some = (n: number, does: string) => `${n || 'No one'} ${does}`
@@ -42,8 +41,6 @@ export function Today() {
   // The light falls out of the room it is about: of the card, or of the next guest.
   const about = lit ? (lit.show.booking ? look.roomOf(look.booking(lit.show.booking)!)?.id : lit.show.rooms?.[0]) : next && look.roomOf(next)?.id
   const lamp = about ?? null
-  // Whoever stands in the light does not stand in the list below it a second time.
-  const inLight = (lit ? lit.show.booking : next?.id) ?? null
   const many = useMemo(() => sizes(look), [look])
   // Whoever points at another night sees that night, in the building and in the numbers beside it.
   const counts = look.counts(night ?? undefined)
@@ -62,7 +59,7 @@ export function Today() {
     { key: 'nights', text: 'Next nights', always: true },
   ]
   // A list that has just become empty stays until somebody looks at another one.
-  const tabs = TABS.filter(t => t.always || many[t.key] > 0 || t.key === tab).map(({ key, text }) => ({ key, text, ...(key !== 'nights' && { count: many[key] }) }))
+  const tabs = TABS.filter(t => t.always || many[t.key] > 0 || t.key === tab).map(({ key, text }) => ({ key, text, count: key === 'nights' ? NIGHTS : many[key] }))
   const quiet = !many.arriving && !many.leaving
   const fresh = look.h.all('bookings').length === 0
   return (
@@ -94,25 +91,21 @@ export function Today() {
           <span>{fresh ? `${count(sold.free, 'room')} ${sold.free === 1 ? 'is' : 'are'} free tonight` : `${sold.sold} of ${sold.total} rooms sold${night === null ? ' tonight' : ''}`}</span>
         </p>
         <ul className={s.counts} aria-label={night === null ? 'Rooms now' : 'Rooms that night'}>
-          {STATES.map(({ state, long, slim }) => (
+          {STATES.map(({ state, long }) => (
             <li key={state}>
               <Go to="rooms" params={{ state }} className={s.count}>
-                <Glass state={state} size="medium" />
-                <span>
-                  <b>{counts[state]}</b> <em className={s.long}>{long}</em>
-                  <em className={s.slim}>{slim}</em>
-                </span>
+                <Glass state={state} size="dot" />
+                <b>{counts[state]}</b> {long}
               </Go>
             </li>
           ))}
         </ul>
       </section>
 
-      <Now card={lit} more={others.length} guest={next} room={lamp} to={to} onLater={later} />
-      <Others cards={others} onChoose={choose} />
-      <Tabs id="today" label="Guests" className={s.tabs} tabs={tabs} value={tab} onChange={setTab} />
+      <Now card={lit} others={others} guest={next} room={lamp} onLater={later} onChoose={choose} />
+      <Tabs id="today" label="Guests" tall className={s.tabs} tabs={tabs} value={tab} onChange={setTab} />
       <section id="today-panel" role="tabpanel" aria-labelledby={`today-${tab}`} className={s.list}>
-        {tab === 'nights' ? <Nights look={look} onPoint={setNight} /> : <List key={tab} tab={tab} to={to} sort={sort} onSort={setSort} lit={inLight} />}
+        {tab === 'nights' ? <Nights look={look} onPoint={setNight} /> : <List key={tab} tab={tab} to={to} sort={sort} onSort={setSort} />}
       </section>
     </div>
   )

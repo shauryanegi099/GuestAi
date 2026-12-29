@@ -1,9 +1,10 @@
 // What Guest AI answers, whoever worked it out: the reader in the browser, or Claude on the server. It can only answer and propose steps. The jobs do the rest.
 import type { Day } from '@/core/days'
 import type { Step } from '@/core/jobs'
+import type { SheetAsk } from '@/core/sheets'
 import type { Id } from '@/core/types'
 
-export const SCREENS = ['today', 'calendar', 'rooms', 'bookings', 'housekeeping', 'messages', 'prices', 'payments', 'reports', 'record', 'settings'] as const
+export const SCREENS = ['today', 'calendar', 'rooms', 'bookings', 'housekeeping', 'messages', 'prices', 'payments', 'reports', 'record', 'settings', 'chat'] as const
 export type Screen = (typeof SCREENS)[number]
 
 /** What the person is looking at, or spoke about last, so that "her" and "it" mean something. */
@@ -85,6 +86,8 @@ export interface Reply {
   context?: Context
   /** What was looked at to answer, in a few words each. */
   looked?: string[]
+  /** Papers to look at, print or save. The browser writes them from the hotel, so every number on them is right. */
+  papers?: SheetAsk[]
   /** The entry of the record to take back. */
   undo?: Id
   /** Not understood, or only half. A cleverer reader may try. Without one, say explains it and examples help. */

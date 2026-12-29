@@ -59,7 +59,7 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 | `--gap` between columns | 40 | 32 | 24 | 20 |
 | `--ai` the column of Guest AI | 400 | 372 | 320 | full |
 | Head of the page | 64 | 64 | 64 | 52 |
-| Lit row on Today | 140 | 134 | as high as needed | as high as needed |
+| Lit line on Today | 92 | 84 | as high as needed | as high as needed |
 | Row in a list | 34 | 30 | 34 | 60, two lines |
 
 - **Alignment is the only frame.** Everything on a page stands on at most four vertical lines, and the same things on two pages stand on the same line. Text begins exactly at `--edge`. A button that needs room around its words hangs over the edge by its own padding, so that its words stand on the line.
@@ -72,10 +72,10 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 ## 5. The shell
 
 ```
- Presque Isle Hotel   Today  Calendar  Rooms  Bookings 2  Housekeeping 6  Messages 5  Prices  Reports  AI record  Settings      Find   New booking
+ Presque Isle Hotel   Today  Calendar  Rooms  Bookings 2  Housekeeping 6  Messages 5  Ask AI  More v      Find   New booking
 ```
 
-- **Head:** the name of the hotel (opens who is signed in, change person, sign out), ten pages in one line, Find, New booking. The current page is ink and 600, the others soft. Numbers beside three pages say how much waits there. Up to 1140 px the pages move into a menu, on a phone the button for it sits at the bottom left beside the box.
+- **Head:** the name of the hotel (opens who is signed in, change person, sign out), seven pages in one line, the other five (Prices, Payments, Reports, Record, Settings) under More, which has the name of the page while one of them is open, Find, New booking. The current page is ink and 600, the others soft. Numbers beside three pages say how much waits there. Up to 1190 px the pages move into a menu, on a phone the button for it sits at the bottom left beside the box.
 - **The box** is always at the bottom right, on every page, in every state: 48 high, as wide as `--ai`. With a booking open it grows to the width of the booking. On a phone it is the bottom of the screen. Its words change with the place: "Find a guest, or say what you need", "Ask about Mei Tanaka".
 - **The line** sits directly above the box: what was just done, and Undo. It stays until the next change.
 - **The answer** of Guest AI grows up out of the box: the lit surface, floating, at most 60% of the height, closed with Escape.
@@ -85,9 +85,13 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 
 **Today and Rooms: the hotel is the page.** The building stands large on the right (Today) or in the middle (Rooms), comes out of the ground without an edge, and the words stand beside and below it. Opening a booking or a room is a journey: the view travels into that room, the room is then large on the left, its light falls to the right, and the booking stands in it. What was a list becomes a short list at the bottom left, so the next guest is one press away. Closing travels back.
 
+**Today reads from top to bottom and has nothing at its side:** the hotel with the headline and four small numbers, then one line of light with the one thing that needs somebody (what it is, what the button does, the button, Details, Not now, and the others in a menu), then the lists as large numbers to press, then a table with rows of 60 px (56 on a laptop): guest, time, room, what is missing.
+
+**The chat (Ask AI) is a page of its own:** a column of 760 px in the middle, the box below it, what a person said at the right, what Guest AI says without a frame. Papers stand in it as white sheets with a button that prints them. Before the first sentence it shows sentences that work right now.
+
 **All others: the work is the page.** The headline stands at the top left (52 / 54), one line or the controls under it, and the hotel is a strip at the top right, 186 high with the head, fading into the ground. The work begins at the same height on all of them (y = 206 at 1440, 192 on a laptop). The strip shows the night and the room the work is about. Opening a booking or a room there: the strip travels into the room, its light falls down, and the panel stands in it, over the right part of the page (40% of the width, 460 to 600). The left part of the page stays as it was, with the pressed thing still visible. In windows lower than 760 px the strip gives its place to the panel.
 
-**The calendar is a sheet** (`--sheet`, corners 14, lines of shade at 11%) with a day in every column and a room in every row. Its head has the weekday, the date and how full the hotel is, and every type has a line with the rooms that are left and a price that can be pressed. The type whose rooms are in view stays below the days, and its name folds its rooms away. A stay is a bar with leaning ends from midday to midday, so that whoever leaves and whoever comes fit into one day. The line of now runs behind the names and never through a price. While a guest is in the hand, the sheet steps back and only the room below them is white.
+**The calendar is a sheet** (`--sheet`, corners 14, lines of shade at 11%) with a day in every column and a room in every row. It takes the whole window: one line of 52 px above it, 16 px beside it, one line with the box below it, and no strip of the hotel. Its head has the weekday and the date, and every type has a line with the rooms that are left and a price that can be pressed. The type whose rooms are in view stays below the days, and its name folds its rooms away. A stay is a bar with leaning ends from midday to midday, so that whoever leaves and whoever comes fit into one day. The line of now runs behind the names and never through a price. While a guest is in the hand, the sheet steps back and only the room below them is white.
 
 **A phone** is always the second kind: the room on top, the light below it, the work in it, the box under the thumb.
 
