@@ -289,9 +289,9 @@ test('addresses and numbers that are not right', () => {
     note for elena: her phone is 4111 1111 1111 1111 => says: Do not write card numbers here.
     rename elena to Elena Ruiz-Lopez => does: Change Elena Ruiz to Elena Ruiz-Lopez
     change elena's name to Ann 0171 4443322 => lost: I did not understand that. Try it in other words, for example like this.
-    add Tom Reed to the team tom@reed.com => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    add Tom Reed as cleaner, tom@reed.com, 0171 4443322 => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    add a new cleaner called Tom Reed, tom@reed.com => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
+    add Tom Reed to the team tom@reed.com => lost: You can add a colleague in the settings. It takes a moment.
+    add Tom Reed as cleaner, tom@reed.com, 0171 4443322 => lost: You can add a colleague in the settings. It takes a moment.
+    add a new cleaner called Tom Reed, tom@reed.com => lost: You can add a colleague in the settings. It takes a moment.
     change the currency to euros => says: The currency cannot change once there are bookings.
     add rooms 10-11 => chooses: Which room type are they? [King: Sleeps 2] [Two queens: Sleeps 4] [Corner king: Sleeps 3]
   `)).toEqual([])

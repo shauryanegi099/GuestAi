@@ -6,7 +6,7 @@ import {
 import { placeKey } from '@/core/jobs/hotel'
 import { same } from '@/core/jobs/kit'
 import type { Id } from '@/core/types'
-import { list, natural } from '@/core/words'
+export { numbersText } from '@/core/words'
 
 export const MOST_ON_FLOOR = 60
 export interface Answers {
@@ -146,20 +146,6 @@ export function roomsIn(building: Building, was: Building, rooms: readonly Plann
 const bare = ({ wing, floor, side, slot }: Place): Place => ({ wing, floor, side, slot })
 
 // ---- in words
-
-/** "301 to 328", "118, 120 and 122", "101 to 110 and 201 to 210". Numbers that follow each other are one stretch from three on. */
-export function numbersText(numbers: readonly string[], most = 4): string {
-  const stretches: string[][] = []
-  for (const n of [...numbers].sort(natural)) {
-    const last = stretches.at(-1)
-    const before = last?.at(-1)
-    if (before && /^\d+$/.test(before) && /^\d+$/.test(n) && before.length === n.length && Number(n) === Number(before) + 1) last!.push(n)
-    else stretches.push([n])
-  }
-  const parts = stretches.flatMap(x => (x.length > 2 ? [{ text: `${x[0]} to ${x.at(-1)}`, rooms: x.length }] : x.map(text => ({ text, rooms: 1 }))))
-  if (parts.length <= most) return list(parts.map(p => p.text))
-  return list([...parts.slice(0, most - 1).map(p => p.text), `${parts.slice(most - 1).reduce((n, p) => n + p.rooms, 0)} more`])
-}
 
 export interface Difference {
   added: string[]

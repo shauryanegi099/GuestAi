@@ -3,7 +3,7 @@ import { iso, sayTime, weekdayName, type Day, type Minutes } from '@/core/days'
 import { jobOf } from '@/core/jobs'
 import { taxesNow, taxSays } from '@/core/jobs/costs'
 import { nightsOf, type Look } from '@/core/look'
-import { totals, type Report } from '@/core/report'
+import { totals, type Paid, type Report } from '@/core/report'
 import { extraRate } from '@/core/tax'
 import { CLEAN, ROLE, STATUS, type Booking, type Entry, type Role, type Room, type Staff, type Thread } from '@/core/types'
 import { count, people, percent } from '@/core/words'
@@ -123,6 +123,12 @@ export function cleaning(l: Look): string {
   ].join('\n') || 'Nobody cleans today and nothing is waiting.'
 }
 
+/** One payment, or money that was given back. */
+export function paymentLine(l: Look, p: Paid): string {
+  const b = l.booking(p.line.bookingId)
+  return `${date(p.day)} ${sayTime(p.minutes)} | ${l.money(p.cents)} | ${p.way} | ${b ? `#${b.ref} ${name(l, b)}` : 'a booking from before'} | by ${masked(p.line.by, l)}${p.gone ? ' | taken back, does not count' : ''}`
+}
+
 const share = (x: number | null) => (x === null ? 'none' : percent(x))
 export function reportText(l: Look, r: Report): string {
   const t = totals(r.days)
@@ -187,6 +193,7 @@ export function hotelNow(l: Look, by: { name: string; role: Staff['role'] }, on:
       const rooms = l.rooms.filter(r => r.typeId === t.id).map(r => r.number)
       return `${t.name}: ${t.beds}, sleeps ${t.sleeps}${cleaner ? '' : `, usually ${l.money(t.price)}`}, ${count(rooms.length, 'room')}${rooms.length <= 120 ? `: ${rooms.join(', ')}` : ''}`
     }),
+    ...(cleaner ? [] : [`Currency ${h.currency}, time zone ${h.timezone}. The building has ${count(h.building.floors, 'floor')}.`]),
     `Now: ${n.occupied} occupied, ${n.available} available, ${n.service} being prepared, ${n.closed} closed.${cleaner ? '' : ` Tonight ${night.sold} of ${night.total} are sold and ${night.free} are free.`}`,
     `Today: ${l.arriving().length} arriving, ${l.leaving().length} leaving, ${l.staying().length} staying.`,
     ...open(l, cleaner),

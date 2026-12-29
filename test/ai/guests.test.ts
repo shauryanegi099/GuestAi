@@ -218,7 +218,7 @@ test('notes and IDs', () => {
     remember that elena likes the quiet side => does: Add a note to Elena Ruiz: "Elena likes the quiet side"
     make a note on callum's booking: comes by train => does: Add a note to Callum Reid: "Comes by train"
     i checked elena's passport => says: The ID of Elena Ruiz is already marked as seen.
-    confirm the id of hannah => says: Only a person can confirm an ID. Open the booking and mark it there.
+    confirm the id of hannah => asks: Mark the ID of Hannah Boyd as seen
   `)).toEqual([])
 })
 

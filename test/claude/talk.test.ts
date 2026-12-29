@@ -98,11 +98,11 @@ describe('a plan', () => {
   it('never holds what only a person may do, or what the manager has forbidden', async () => {
     const forbidden = must(doOne(h, 'setRule', { job: 'refund', rule: 'never' })).state
     const paid = Look.at(forbidden, NOW).staying().find(b => Look.at(forbidden, NOW).bill(b).paid > 0)!
-    const { asked } = await talkWith(deskOf(forbidden), [[plan(['seeId', { booking: m, seen: true }]), plan(['setRule', { job: 'refund', rule: 'do' }]), plan(['refund', { booking: `#${paid.ref}`, cents: '1', why: 'Sorry' }])], [text('No.')]])
+    const { asked } = await talkWith(deskOf(forbidden), [[plan(['bring', { bookings: m }]), plan(['setRule', { job: 'refund', rule: 'do' }]), plan(['refund', { booking: `#${paid.ref}`, cents: '1', why: 'Sorry' }])], [text('No.')]])
     expect(asked[0]!.messages[0]!.content).toContain('The manager does not want you to do these things: refund a guest.')
     const back = answersIn(asked[1]!)
     expect(back.map(b => b.bad)).toEqual([true, true, true])
-    expect(back[0]!.text).toBe('Step 1: seeId is not something you can plan here.')
+    expect(back[0]!.text).toBe('Step 1: bring is not something you can plan here.')
     expect(back[1]!.text).toBe('Step 1: setRule is not something you can plan here.')
     expect(back[2]!.text).toMatch(/^Step 1 \(Refund a guest\) does not work: /)
   })
@@ -116,7 +116,7 @@ describe('a plan', () => {
   })
   it('can ask back, or offer to take something back', async () => {
     const q = await talkWith(deskOf(h), [[call('ask', { question: 'Which Colin?', answers: [{ text: 'Colin Lindholm', sentence: 'Move Colin Lindholm to 207' }, { text: 'Colin Young', sentence: 'Move Colin Young to 207' }] })]])
-    expect(q.reply).toEqual({ say: 'Which Colin?', choose: [{ text: 'Colin Lindholm', ask: 'Move Colin Lindholm to 207' }, { text: 'Colin Young', ask: 'Move Colin Young to 207' }], looked: [] })
+    expect(q.reply).toEqual({ say: 'Which Colin?', choose: [{ text: 'Colin Lindholm', ask: 'Move Colin Lindholm to 207', claude: true }, { text: 'Colin Young', ask: 'Move Colin Young to 207', claude: true }], looked: [] })
     const entry = (id: string, undo: Entry['undo'], line: string): Entry => ({ id, version: 2, at: NOW, by: 'Lena Ortiz', via: 'hand', asked: '', jobs: ['charge'], lines: [line], undo, undoes: null }) as unknown as Entry
     const entries = [entry('x1', 'yes', 'Added Taxi, $30.00, to the bill of Elena Ruiz'), entry('x2', 'final', 'Started Thursday'), entry('x3', 'undone', 'Charged')]
     const t = await talkWith(deskOf(h, LENA, entries), [[call('record', {})], [call('take_back', { entry: 'x2' }), call('take_back', { entry: 'x3' }), call('take_back', { entry: 'x9' })], [call('take_back', { entry: 'x1' })]])

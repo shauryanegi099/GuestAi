@@ -28,3 +28,17 @@ export const nameKey = (name: string) => searchKey(name).replace(/ /g, '')
 export const sameName = (a: string, b: string) => nameKey(a) === nameKey(b)
 /** For comparing words: no accents, no capitals, no extra spaces. */
 export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** "301 to 328", "118, 120 and 122", "101 to 110 and 201 to 210". Numbers that follow each other are one stretch from three on. */
+export function numbersText(numbers: readonly string[], most = 4): string {
+  const stretches: string[][] = []
+  for (const n of [...numbers].sort(natural)) {
+    const last = stretches.at(-1)
+    const before = last?.at(-1)
+    if (before && /^\d+$/.test(before) && /^\d+$/.test(n) && before.length === n.length && Number(n) === Number(before) + 1) last!.push(n)
+    else stretches.push([n])
+  }
+  const parts = stretches.flatMap(x => (x.length > 2 ? [{ text: `${x[0]} to ${x.at(-1)}`, rooms: x.length }] : x.map(text => ({ text, rooms: 1 }))))
+  if (parts.length <= most) return list(parts.map(p => p.text))
+  return list([...parts.slice(0, most - 1).map(p => p.text), `${parts.slice(most - 1).reduce((n, p) => n + p.rooms, 0)} more`])
+}

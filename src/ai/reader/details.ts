@@ -1,5 +1,5 @@
 // Details of a booking and of its guest: how many people, when they arrive, how to reach them, and notes.
-import { step } from '@/core/jobs'
+import { step, type Step } from '@/core/jobs'
 import { sayTime, type Day, type Minutes } from '@/core/days'
 import type { Booking } from '@/core/types'
 import { count, list, people as sayPeople, sameName, upperFirst } from '@/core/words'
@@ -116,10 +116,11 @@ function noteFor(t: Talk, f: Fit): Reply {
 /** "Note 109 is dirty" is about the room, not about the guest in it. */
 const ofTheRoom = (f: Fit): boolean => !!f.the('GUEST').room && /^(is|are|was|has|needs?|smells?|looks?|will|should|must|dirty|clean|empty|broken)\b/i.test(f.the('TEXT'))
 
-/** Something that the rules leave to a person. */
-const byPerson = (t: Talk, who: Who, text: (b: Booking) => string, fits?: (b: Booking) => boolean): Reply => {
+/** A step about this guest, or why there is none. A person always says yes first. */
+const forOne = (t: Talk, who: Who, what: (b: Booking) => string | Step, fits?: (b: Booking) => boolean): Reply => {
   const b = bookingOf(t, who, fits)
-  return say(text(b), showing(t, b, 'stay'))
+  const is = what(b)
+  return typeof is === 'string' ? say(is, showing(t, b, 'stay')) : plan(t, [is], showing(t, b, 'stay'))
 }
 const FAMILY = '(friend|wife|husband|partner|girlfriend|boyfriend|mother|father|brother|sister|colleague)'
 const DATA = '[all] [personal] (data|details|information|personal details|personal data)'
@@ -256,7 +257,7 @@ export const detailRules: Rule[] = [
     return addNote(t, f, [f.the('GUEST')], `${first(t, b)} ${f.the('TEXT')}`)
   }),
 
-  // ---- only a person can do these
+  // ---- these always wait for a yes
   order(`
     (i|we) (saw|checked|have seen|have checked|verified) OWNER (id|passport|identity|ids)
     (i|we) (saw|checked|have seen|have checked|verified) (id|passport) of GUEST
@@ -265,11 +266,11 @@ export const detailRules: Rule[] = [
     OWNER (id|passport) (is|was) (ok|fine|checked|seen|good)
     (id|passport) of GUEST (is|was) (ok|fine|checked|seen|good)
     GUEST showed [me|us] [his|her|their] (id|passport)
-  `, (f, t) => byPerson(t, whose(f), b => (b.idSeen ? `The ID of ${t.look.person(b)} is already marked as seen.` : 'Only a person can confirm an ID. Open the booking and mark it there.'), b => b.status === 'booked')),
+  `, (f, t) => forOne(t, whose(f), b => (b.idSeen ? `The ID of ${t.look.person(b)} is already marked as seen.` : step('seeId', { booking: b.id, seen: true })), b => b.status === 'booked')),
   order(`
     (delete|remove|erase|forget|clear) ${DATA} (of|for|about) GUEST
     (delete|remove|erase|forget|clear) OWNER ${DATA}
     (forget|erase|anonymise|anonymize) GUEST
     GUEST (wants to be forgotten|wants (his|her|their) data (deleted|removed|erased)|asks to be forgotten)
-  `, (f, t) => byPerson(t, whose(f), b => (t.look.guest(b).forgotten ? 'The personal details of this guest were already removed.' : `Removing personal details is for good, so only a manager can do it. It is in the booking of ${t.look.person(b)}.`))),
+  `, (f, t) => forOne(t, whose(f), b => (t.look.guest(b).forgotten ? 'The personal details of this guest were already removed.' : step('forget', { guest: b.guestId, thread: null })))),
 ]

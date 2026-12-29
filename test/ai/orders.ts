@@ -11,7 +11,7 @@ export interface Order {
   at?: 'tiny' | 'lively'
   /** What was said before, so that the order makes sense. */
   first?: string
-  /** Somebody has looked at the ID of this guest. Only a person can do that. */
+  /** Somebody has looked at the ID of this guest. It is never assumed. */
   known?: string
 }
 const orders = (text: string, more: Partial<Order> = {}): Order[] => text.trim().split('\n').map(line => {
@@ -93,6 +93,8 @@ export const ASKED_FIRST: readonly Order[] = [
     corner king sleeps 4 => setType
     rename room 109 to 109a => setRoom
     tell elena that the repair comes at 3 => message
+    the passport of hannah is checked => seeId
+    forget walter chen => forget
   `),
   ...orders(`
     no taxes for elena, she is from a school => exempt
@@ -104,15 +106,16 @@ export const ASKED_FIRST: readonly Order[] = [
     delete room 4 => dropRoom
   `, { at: 'tiny' }),
 ]
-/** Only a person does these. The reader says so and shows the place. */
-export const BY_HAND: readonly Order[] = orders(`
+/** These can be said in so many ways that Claude reads them. Without Claude the reader shows the place in the settings. */
+export const FOR_CLAUDE: readonly Order[] = orders(`
   add amira as a cleaner => addStaff
   make marco a manager => setStaff
   add a third floor => setBuilding
+`)
+/** Only a person does these. The reader says so and shows the place. */
+export const BY_HAND: readonly Order[] = orders(`
   let guest ai cancel bookings without asking => setRule
   start the new day => newDay
-  the passport of hannah is checked => seeId
-  forget elena ruiz => forget
   bring my bookings over from cloudbeds => bring
 `)
 

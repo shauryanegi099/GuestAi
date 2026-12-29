@@ -200,9 +200,9 @@ test('numbers, prices and the hotel itself', () => {
     what is the name of the hotel => says: Presque Isle Hotel.
     what is our time zone => says: America/New York. It is 11:20 am there now.
     who is the manager => says: Lena Ortiz.
-    which rules are set => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Check a guest in: At once Check a guest out: At once Give or change a room: At once Swap two rooms: At once Guest is here and waiting: At once Add a note: At once Change people or arrival time: At once Change guest details: At once +47
-    what can you do alone => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Check a guest in: At once Check a guest out: At once Give or change a room: At once Swap two rooms: At once Guest is here and waiting: At once Add a note: At once Change people or arrival time: At once Change guest details: At once +10
-    what needs a yes => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Add to a bill: After your yes Record a payment: After your yes +21
+    which rules are set => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Check a guest in: At once Check a guest out: At once Give or change a room: At once Swap two rooms: At once Guest is here and waiting: At once Add a note: At once Change people or arrival time: At once Change guest details: At once +47
+    what can you do alone => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Check a guest in: At once Check a guest out: At once Give or change a room: At once Swap two rooms: At once Guest is here and waiting: At once Add a note: At once Change people or arrival time: At once Change guest details: At once +10
+    what needs a yes => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Confirm a guest's ID: After your yes Remove personal details: After your yes +26
     what did i do last => says: Nothing was changed yet.
     what was changed in 109 today => says: I cannot find that among the last changes. The record shows everything.
     who changed the price of the king => says: I cannot find that among the last changes. The record shows everything.
@@ -215,8 +215,8 @@ test('numbers, prices and the hotel itself', () => {
     which rooms sleep 5 => says: No room here sleeps 5. The largest sleeps 4.
     how many nights did we sell yesterday => says: 89% full yesterday. 47 of 53 rooms were taken.
     which time zone are we in => says: America/New York. It is 11:20 am there now.
-    what can you not do => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Confirm a guest's ID: Only a person Remove personal details: Only a person Change what Guest AI may do: Only a person Change the building: Only a person Add a colleague: Only a person Change a colleague: Only a person Start a new hotel day: Only a person Bring bookings over: Only a person
-    what are you allowed to do => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Check a guest in: At once Check a guest out: At once Give or change a room: At once Swap two rooms: At once Guest is here and waiting: At once Add a note: At once Change people or arrival time: At once Change guest details: At once +47
+    what can you not do => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Change what Guest AI may do: Only a person Start a new hotel day: Only a person Bring bookings over: Only a person
+    what are you allowed to do => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Check a guest in: At once Check a guest out: At once Give or change a room: At once Swap two rooms: At once Guest is here and waiting: At once Add a note: At once Change people or arrival time: At once Change guest details: At once +47
     tell the time => lost: I did not understand that. Try it in other words, for example like this.
   `)).toEqual([])
 })

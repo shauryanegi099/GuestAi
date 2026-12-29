@@ -7,6 +7,9 @@ import type { Id } from '@/core/types'
 export const SCREENS = ['today', 'calendar', 'rooms', 'bookings', 'housekeeping', 'messages', 'prices', 'payments', 'reports', 'record', 'settings', 'chat'] as const
 export type Screen = (typeof SCREENS)[number]
 
+/** A plan with so many steps is shown whole. Of a longer one only the first sentences are seen, until somebody unfolds it. */
+export const ALL_SEEN = 4
+
 /** What the person is looking at, or spoke about last, so that "her" and "it" mean something. */
 export interface Context {
   screen?: Screen
@@ -64,6 +67,8 @@ export interface Choice {
   sub?: string
   /** The sentence to read instead. */
   ask: string
+  /** Claude has asked, so the sentence is for Claude. */
+  claude?: boolean
 }
 
 export interface Reply {

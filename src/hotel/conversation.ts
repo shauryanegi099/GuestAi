@@ -530,7 +530,7 @@ export class Conversation {
   private answerTo(x: Exchange, said: string, front: Front | null): Begin | null {
     const { id, careful, reply: was } = x
     const choose = was?.choose ?? []
-    const on = (asked: string) => ({ asked, id, careful, reply: this.read(asked), fresh: true })
+    const on = (asked: string) => ({ asked, id, careful, reply: this.chosen(choose, asked) ?? this.read(asked), fresh: true })
     // "Elena has only paid $193.00." Then the question stays.
     const still = (why: string) => {
       const next = on(x.asked)
@@ -587,11 +587,16 @@ export class Conversation {
     const x = this.get(id)
     if (x && (x.state === 'failed' || x.state === 'stopped' || x.state === 'no')) this.begin({ asked: x.asked, file: x.file, id, careful: x.careful })
   }
+  /** What Claude has offered goes back to Claude. The reader here could understand only half of such a sentence. */
+  private chosen(offered: readonly Choice[], asked: string): Reply | null {
+    return this.claude && offered.some(c => c.claude && c.ask === asked) ? { say: '', lost: true } : null
+  }
   private get claude() {
     return this.parts.store.claude ? this.parts.claude : undefined
   }
   private begin({ asked, file, reply, id = ++this.last, careful = false, aside = false, fresh = !reply }: Begin) {
     const from = { ...this.context, nights: this.now.nights }
+    const offered = this.get(id)?.reply?.choose ?? []
     const x: Exchange = { id, asked, file, at: this.parts.store.now(), state: 'answer', reply: null, progress: null, plan: null, did: [], saved: false, entries: [], error: '', seen: !aside, careful, from, fresh, line: null }
     this.state.setState(({ list, open }) => {
       const all = list.some(y => y.id === id) ? list.map(y => (y.id === id ? x : y)) : [...list, x]
@@ -601,7 +606,7 @@ export class Conversation {
     })
     // Half of a list would be worse than nothing, so nobody cuts it.
     if (asked.length > LONGEST) return this.set(id, { state: 'failed', error: tooLong(asked) })
-    const r = reply ?? this.read(asked, this.context, file)
+    const r = reply ?? this.chosen(offered, asked) ?? this.read(asked, this.context, file)
     if (!r.lost || !this.claude) return this.settle(id, asking(r, careful))
     // If Claude cannot be reached, this is still better than nothing.
     this.set(id, { state: 'line', reply: r })

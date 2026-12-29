@@ -25,7 +25,7 @@ test('a new booking', () => {
     i need a room for Ann Lee tonight => drafts: Which room type? [King: $98 in total, 9 free] [Two queens: $112 in total, 6 free] [Corner king: $134 in total, 1 free]
     Ann Lee, 8-10 Jan, king => drafts: How many people? [1 person] [2 people]
     Ann Lee king 2 nights from 8 january 3 people => drafts: King sleeps 2. [Two queens: Sleeps 4, $258 in total] [Corner king: Sleeps 3, $308 in total]
-    book two rooms for Ann Lee tomorrow => says: One booking is for one room. Say it once for each room.
+    book two rooms for Ann Lee tomorrow => lost: One booking is for one room. Say it once for each room.
     book a king for Ann Lee tomorrow for two nights, she has a dog => drafts: How many people? [1 person] [2 people]
     book a king for Ann Lee from 8 to 10 january via airbnb => drafts: How many people? [1 person] [2 people]
   `)).toEqual([])

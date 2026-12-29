@@ -34,6 +34,8 @@ export function waysFor(state: HotelState, wanted: Step, { now, by, via }: Pick<
     return l.readyAt(r) !== null && (!then.length || run(h, [...madeReady(l, r), ...then], { now, by, seed: 'then' }).ok)
   }
   const works = ({ steps, text, place, soon }: Idea & { place: number }) => {
+    // Whether somebody looked at an ID is said by the person, and never assumed.
+    if (via === 'ai' && wanted.job !== 'seeId' && steps.some(s => s.job === 'seeId')) return false
     if (tries-- <= 0 || found.length >= most || found.some(w => w.text === text)) return false
     const o = run(state, steps, { now, by, seed: 'try', via })
     if (!o.ok || (soon && !comes(o.state, soon))) return false

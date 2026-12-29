@@ -218,22 +218,22 @@ test('what is written down about a booking and a guest', () => {
   `)).toEqual([])
 })
 
-test('only a person does these', () => {
+test('what Claude does, or a person in the settings', () => {
   expect(wrong(`
-    delete elena's data => says: Removing personal details is for good, so only a manager can do it. It is in the booking of Elena Ruiz.
-    forget elena ruiz => says: Removing personal details is for good, so only a manager can do it. It is in the booking of Elena Ruiz.
+    delete elena's data => says: … still has a booking for Tue 22 Dec to Sat 26 Dec.
+    forget elena ruiz => says: … still has a booking for Tue 22 Dec to Sat 26 Dec.
     delete the conversation with oscar doyle => chooses: Removing a conversation is for good, so only a manager can do it. This is the one with Oscar Doyle. [Mark it as done]
-    add amira as a cleaner => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    remove marco from the team => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    make marco a manager => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    marco forgot his password => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
+    add amira as a cleaner => lost: You can add a colleague in the settings. It takes a moment.
+    remove marco from the team => lost: You can change who may do what in the settings. You find the whole team there.
+    make marco a manager => lost: You can change who may do what in the settings. You find the whole team there.
+    marco forgot his password => lost: You can change who may do what in the settings. You find the whole team there.
     elena showed her passport => says: The ID of Elena Ruiz is already marked as seen.
-    the passport of hannah is checked => says: Only a person can confirm an ID. Open the booking and mark it there.
-    hannah showed her id => says: Only a person can confirm an ID. Open the booking and mark it there.
+    the passport of hannah is checked => asks: Mark the ID of Hannah Boyd as seen
+    hannah showed her id => asks: Mark the ID of Hannah Boyd as seen
     start the new day => says: A new hotel day starts by itself at 4:00 am. Nothing has to be done.
     let guest ai cancel bookings without asking => says: "Cancel a booking" always waits for a yes. Nobody can change that.
-    make the building larger => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
-    add a third floor => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
+    make the building larger => lost: You can change the building in the settings. You see every change before it happens.
+    add a third floor => lost: You can change the building in the settings. You see every change before it happens.
     bring my bookings over from cloudbeds => says: Only a person can bring bookings over from another program, so I leave that to you. It is in the settings, and takes a few minutes.
     how do we switch from cloudbeds => says: Only a person can bring bookings over from another program, so I leave that to you. It is in the settings, and takes a few minutes.
     import our reservations => says: Only a person can bring bookings over from another program, so I leave that to you. It is in the settings, and takes a few minutes.
@@ -484,8 +484,8 @@ test('room types and rooms', () => {
     corner king sleeps 4 => asks: Change Corner king: sleeps 4
     cleaning a king takes 30 minutes => asks: Change King: 30 minutes to clean
     delete room type corner king => says: 8 rooms still have this type. Give them another one first.
-    add room 130 as a king => says: There is no free place for 130 in the building. A manager can make the building larger in the settings.
-    add rooms 301 to 304 as king => says: There is no free place for 301 in the building. A manager can make the building larger in the settings.
+    add room 130 as a king => asks: Change the building: 2 floors, 57 rooms, 1 new (130, King) / There is no free place for 130, so the building gets larger.
+    add rooms 301 to 304 as king => asks: Change the building: 3 floors, 60 rooms, 4 new (301 to 304, King) / There is no free place for 301, so the building gets larger.
     105 is a corner king now => asks: Change room 105: type Corner king
     rename 105 to 105a => asks: Change room 105: number 105a
     remove room 214 from the hotel => says: 214 has 4 bookings ahead: … from Fri 15 Jan, … from Sun 24 Jan, … from Sat 30 Jan and 1 more. Move them first.

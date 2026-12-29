@@ -831,8 +831,8 @@ export const guestJobs = {
   }),
 
   seeId: job({
-    name: "Confirm a guest's ID", group: 'Guests', rule: 'never', locked: true, personOnly: true, who: DESK, needs: 'a person at the desk',
-    help: 'Only a person can confirm that they looked at an ID.',
+    name: "Confirm a guest's ID", group: 'Guests', rule: 'ask', locked: true, who: DESK, needs: 'a booking, and somebody who looked at the ID',
+    help: 'Writes down that somebody at the desk looked at the ID of a guest. Only after the person has said that they did.',
     args: z.object({ booking: zId, seen: z.boolean() }),
     check(l, a) {
       const b = l.booking(a.booking)

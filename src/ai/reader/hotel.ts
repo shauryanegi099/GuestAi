@@ -6,6 +6,7 @@ import { isTimezone, sayTime, zoneName, type Minutes } from '@/core/days'
 import { CURRENCIES, currencyNames, unitOf, type Cents } from '@/core/money'
 import type { Room, RoomType } from '@/core/types'
 import { list, lowerFirst, natural, people, plain, upperFirst } from '@/core/words'
+import { roomsWith } from '../house'
 import type { Reply } from '../types'
 import { amountAt } from './amounts'
 import { isFiller, type Fit } from './grammar'
@@ -19,6 +20,8 @@ import type { Clock } from './when'
 const settings = { show: { screen: 'settings' as const } }
 /** One place of the settings: a part, and a line that opens there. */
 const inSettings = (part: string, at?: string) => ({ show: { screen: 'settings' as const, at: { ...(part !== 'hotel' && { part }), ...(at && { at }) } } })
+/** Something for Claude, because it can be said in so many ways. Without Claude a manager does it in the settings. */
+const inOtherWords = (t: Talk, what: string, where: string, place: Partial<Reply>): Reply => (t.by.role === 'manager' ? say(`You can ${what} in the settings. ${where}`, { ...place, lost: true }) : say(`Only a manager can ${what}.`))
 /** Something that only a person may do, and only a manager. */
 const byHand = (t: Talk, what: string, where = 'It takes a moment in the settings.', place: Partial<Reply> = settings): Reply => (t.by.role === 'manager' ? say(`Only a person can ${what}, so I leave that to you. ${where}`, place) : say(`Only a manager can ${what}.`))
 
@@ -174,11 +177,16 @@ function addRooms(t: Talk, f: Fit): Reply {
   const rooms = []
   for (const number of numbers) {
     const p = placeFor(t, number, floor, taken)
-    if (!p) return say(`There is no free place for ${number}${floor === undefined ? '' : ` on floor ${floor}`} in the building. A manager can make the building larger in the settings.`, inSettings('rooms'))
+    if (!p) {
+      // The building grows by as much as these rooms need. The plan says so, and always waits for a yes.
+      const grown = floor === undefined && t.by.role === 'manager' ? roomsWith(t.look, numbers, type.id) : ''
+      if (typeof grown !== 'string') return plan(t, [grown], { say: `There is no free place for ${number}, so the building gets larger.`, ...inSettings('rooms') })
+      return say(`There is no free place for ${number}${floor === undefined ? '' : ` on floor ${floor}`} in the building. A manager can make the building larger in the settings.`, inSettings('rooms'))
+    }
     taken.add(p.id)
     rooms.push({ number, type: type.id, wing: p.wing, floor: p.floor, side: p.side, slot: p.slot })
   }
-  return plan(t, [step('addRooms', { rooms })], { say: `${numbers.length === 1 ? 'It is' : 'They are'} ${type.name}, on floor ${list([...new Set(rooms.map(r => String(r.floor)))])}, at the next free place.`, ...inSettings('rooms') })
+  return plan(t, [step('addRooms', { rooms })], { say: `${numbers.length === 1 ? 'It is' : 'They are'}${t.look.types.length > 1 ? '' : ` ${type.name},`} on floor ${list([...new Set(rooms.map(r => String(r.floor)))])}, at the next free place.`, ...inSettings('rooms') })
 }
 /** "villa 4" becomes "Villa 4" where the other rooms are written like that. */
 function written(t: Talk, number: string): string {
@@ -422,7 +430,7 @@ const personRules: Rule[] = [
   `, (f, t) => {
     // "Invite Elena to dinner" is not about the team.
     if (/\b(to|for|the|a)\b/i.test(f.get('NAME') ?? '')) return null
-    return byHand(t, 'add a colleague', undefined, inSettings('people'))
+    return inOtherWords(t, 'add a colleague', 'It takes a moment.', inSettings('people'))
   }),
   order(`
     (remove|delete|fire|dismiss) STAFF [from (team|staff)]
@@ -436,7 +444,7 @@ const personRules: Rule[] = [
     (give|remove) TEXT (rights|access|permission|permissions) [to TEXT]
     give STAFF [more] (rights|access|permission|permissions)
     (make|give) [TEXT] (admin|administrator) [rights|access]
-  `, (f, t) => byHand(t, 'change who may do what', 'You find the team in the settings.', inSettings('people', (f.get('STAFF') ?? f.get('CREW'))?.staff[0]?.id))),
+  `, (f, t) => inOtherWords(t, 'change who may do what', 'You find the whole team there.', inSettings('people', (f.get('STAFF') ?? f.get('CREW'))?.staff[0]?.id))),
   ...mayOrders,
   order(`
     (change|edit|redraw|draw|rebuild|extend) [our] building
@@ -444,7 +452,7 @@ const personRules: Rule[] = [
     (add|build|remove) [another|new|NUMBER|first|second|third|fourth|fifth|top|more] (floor|floors|wing|storey|building) [TEXT]
     we have [another|new|NUMBER|first|second|third|fourth|fifth|top|more] (floor|floors|wing|building)
     (change|edit) (shape|plan|drawing) of [our] (building|hotel)
-  `, (_, t) => byHand(t, 'change the building', 'You can draw it in the settings.', inSettings('building'))),
+  `, (_, t) => inOtherWords(t, 'change the building', 'You see every change before it happens.', inSettings('building'))),
   order(`
     (bring|move|import|transfer|copy|take|get|pull|migrate|switch) [all|all of] [my|our|the] [old|other|existing] (bookings|reservations|data|guests|everything) [over] from [my|our|the|a|an|another|other] [old|other|excel|csv] (cloudbeds|cloud beds|mews|opera|little hotelier|sirvoy|guesty|excel|program|system|software|file|spreadsheet|list) [to TEXT]
     (bring|move|import|transfer|copy|migrate) [all|all of] [my|our|the] [old|other|existing] (bookings|reservations|data) [over|here|to guest ai|into guest ai]

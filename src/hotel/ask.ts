@@ -24,8 +24,8 @@ export interface Progress {
 export type Heard = { reply: Reply } | { error: string; signedOut?: boolean }
 
 const AWAY = 'The server cannot be reached. Nothing was changed.'
-/** The server answers within a minute, whatever happens. After this the line is dead, although nobody says so. */
-const LONGEST = 75_000
+/** The server answers within two minutes, whatever happens. After this the line is dead, although nobody says so. */
+const LONGEST = 135_000
 /** For a file it takes up to four minutes. */
 const WITH_FILE = 255_000
 /** Ends early when signal does, and throws its reason then. */

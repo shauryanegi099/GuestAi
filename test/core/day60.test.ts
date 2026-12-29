@@ -118,7 +118,7 @@ it('a day in 60 steps', () => {
   does(step('checkIn', { booking: id('Priya Nair') }))
   expect(refuses(step('checkIn', { booking: id('Priya Nair') }))).toBe('Priya Nair is already marked "staying".')
   expect([state(), due('Priya Nair')]).toEqual(['34/12/6/4, 38 sold, 8 arriving, 4 leaving', 370])
-  expect(refuses(seen('Omar Haddad'), { via: 'ai' })).toBe('Only a person can do that.')
+  expect(refuses(step('newDay', {}), { via: 'ai' })).toBe('Only a person can do that.')
 
   // 22 to 28: one more night, two people leave, one comes early.
   at(725)

@@ -69,8 +69,8 @@ function talksOf(l: Look, who: Guest | Thread): { same: Thread[]; alike: Thread[
 
 export const forgetJobs = {
   forget: job({
-    name: 'Remove personal details', group: 'Guests', rule: 'never', personOnly: true, final: 'Personal details that were removed cannot be brought back.', who: MANAGER, needs: 'a manager, and a guest whose stays are over or somebody who only wrote',
-    help: 'Only a manager can remove the personal details of a guest, or of somebody who wrote and never booked (thread).',
+    name: 'Remove personal details', group: 'Guests', rule: 'ask', locked: true, final: 'Personal details that were removed cannot be brought back.', who: MANAGER, needs: 'a manager, and a guest whose stays are over or somebody who only wrote',
+    help: 'Removes the personal details of a guest for good, or of somebody who wrote and never booked (thread).',
     args: z.object({ guest: zId.nullable().default(null), thread: zId.nullable().default(null) }),
     check(l, a) {
       const t = l.h.get('threads', a.thread)

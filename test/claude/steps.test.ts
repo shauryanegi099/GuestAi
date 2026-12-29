@@ -60,7 +60,7 @@ describe('what Claude can plan', () => {
           expect(Object.keys(p).filter(x => !['enum', 'type', 'items', 'description', 'additionalProperties'].includes(x)), where).toEqual([])
           if (p['type'] === 'array') expect((p['items'] as { type?: string }).type, where).toBe('string')
           // Numbers inside the program are cents, minutes and days. Claude must never see such a detail as a bare number.
-          if (p['type'] === 'integer' || p['type'] === 'number') expect(['people', 'nights', 'sleeps', 'cleanMinutes', 'serviceEvery', 'count', 'most'], where).toContain(k)
+          if (p['type'] === 'integer' || p['type'] === 'number') expect(['people', 'nights', 'sleeps', 'cleanMinutes', 'serviceEvery', 'count', 'most', 'floors', 'rooms_per_floor'], where).toContain(k)
         }
         for (const k of args.required) expect(args.properties, job.const).toHaveProperty(k)
       }
@@ -70,8 +70,9 @@ describe('what Claude can plan', () => {
     for (const role of ['manager', 'desk', 'cleaner'] as const) for (const n of jobsFor(role)) expect(JOBS[n].personOnly, n).toBeFalsy()
     expect(jobsFor('desk')).not.toContain('setHotel')
     expect(jobsFor('cleaner').sort()).toEqual((Object.keys(JOBS) as JobName[]).filter(n => (JOBS[n].who as readonly string[]).includes('cleaner') && !JOBS[n].personOnly).sort())
-    expect(personJobs('desk')).toEqual(["Confirm a guest's ID"])
-    for (const job of ['seeId', 'setRule', 'forget', 'addStaff', 'setStaff', 'newDay', 'setBuilding', 'addRooms', 'constructor', '__proto__', 'nothing']) expect(() => toStep(l, 'manager', { job, args: {} }), job).toThrow(Unclear)
+    expect(personJobs('desk')).toEqual([])
+    expect(personJobs('manager')).toEqual(['Change what Guest AI may do', 'Bring bookings over'])
+    for (const job of ['setRule', 'newDay', 'bring', 'constructor', '__proto__', 'nothing']) expect(() => toStep(l, 'manager', { job, args: {} }), job).toThrow(Unclear)
   })
 })
 
@@ -84,7 +85,7 @@ describe('what Claude writes', () => {
       const d = dice(11)
       for (let i = 0; i < 4000; i++) {
         const s = anyStep(l, d)
-        if (!jobsFor('manager').includes(s.job) || s.job === 'setPrice' || s.job === 'minStay') continue
+        if (!jobsFor('manager').includes(s.job) || s.job === 'setPrice' || s.job === 'minStay' || s.job === 'addRooms' || s.job === 'setBuilding') continue
         const raw = written(l, s)
         if (!raw) continue
         // An hour before the hotel day starts can only mean the night after.

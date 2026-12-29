@@ -89,7 +89,7 @@ test('Umi House: money, prices and bookings', () => {
     how full are we tomorrow => says: 50% full tomorrow. 3 of 6 rooms are taken, 3 are free.
     revenue this week => says: ¥209,000 for rooms from Mon 21 Dec to Sun 27 Dec so far. Sold nights: 9 of 24, 38% Average for a sold night: ¥23,222
     minimum 2 nights for suites next week => asks: Set the shortest stay for Sea view suite every night from Mon 28 Dec to Sun 3 Jan to 2 nights
-    add a cleaner called sora => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
+    add a cleaner called sora => lost: You can add a colleague in the settings. It takes a moment.
   `, { h: seaside(), by: HARUKA })).toEqual([])
 })
 
@@ -279,7 +279,7 @@ test('Dune Inn: everyday questions', () => {
     what is the name of the hotel => says: Dune Inn.
     is there a minimum stay => says: One night is enough tonight.
     what do i do next => says: You have no rooms to clean.
-    what needs a yes => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Add to a bill: After your yes Record a payment: After your yes +21
+    what needs a yes => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Confirm a guest's ID: After your yes Remove personal details: After your yes +26
   `, { h: dune(), by: SALMA })).toEqual([])
 })
 

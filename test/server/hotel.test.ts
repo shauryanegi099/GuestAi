@@ -202,7 +202,7 @@ describe('a hotel in the database', () => {
     const steps = [step('refund', { booking: find(h, 'Elena Ruiz'), cents: 1000, why: 'noise' })]
     expect(await send(id, steps, { via: 'ai' })).toMatchObject({ ok: false, error: 'This needs a yes.' })
     good(await send(id, steps, { via: 'ai', yes: true }))
-    expect(await send(id, [step('seeId', { booking: find(h, 'Priya Nair'), seen: true })], { via: 'ai', yes: true })).toEqual({ ok: false, error: 'Only a person can do that.' })
+    expect(await send(id, [step('setRule', { job: 'refund', rule: 'never' })], { via: 'ai', yes: true })).toEqual({ ok: false, error: 'Only a person can do that.' })
   })
 
   it('cleaners can only do their own work', async () => {

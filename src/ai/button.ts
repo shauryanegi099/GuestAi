@@ -107,7 +107,8 @@ export function buttonFor(l: Look, steps: readonly Step[]): string {
   if (text.length <= LONGEST) return text
   const [head] = parts
   const more = `${head} and ${steps.length - groups[0]!.length} more`
-  return parts.length > 1 && groups[0]!.length < steps.length && more.length <= LONGEST ? more : steps.length > 1 ? `Do all ${steps.length} steps` : `${text.slice(0, LONGEST - 1).trimEnd()}…`
+  // "Check out 34 guests and 155 more" would sound like more guests.
+  return parts.length > 1 && groups[0]!.length === 1 && more.length <= LONGEST ? more : steps.length > 1 ? `Do all ${steps.length} steps` : `${text.slice(0, LONGEST - 1).trimEnd()}…`
 }
 /** "Amira is away today" begins with a name, which keeps its capital letter. */
 const properNoun = (l: Look, text: string) => {

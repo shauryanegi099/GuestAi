@@ -10,6 +10,7 @@ import { readMoney, readPercent, readRate } from '@/core/read'
 import { taxText } from '@/core/tax'
 import type { Id, Role } from '@/core/types'
 import { list, sameName, searchKey } from '@/core/words'
+import { buildingWith, FORMS, MOST_FLOORS, MOST_ON_FLOOR, numbersIn, roomsWith, SHARED_PARTS } from '../house'
 
 /** Claude named something that is not there or cannot be read. The message goes back to Claude. */
 export class Unclear extends Error {}
@@ -144,6 +145,20 @@ function priceBy(l: Look, now: number, change: string): number {
   if (!p.ok) throw new Unclear(p.error)
   return Math.round((now * (100 + (sign === '-' ? -p.value : p.value))) / 100 / unit) * unit
 }
+/** The type of new rooms: the one that was named, or the only one there is. */
+function newType(l: Look, text: string | undefined): Id {
+  if (text !== undefined) return typeBy(l, text).id
+  if (l.types.length === 1) return l.types[0]!.id
+  throw new Unclear(`type is missing: what the new rooms are. There is ${list(l.types.map(t => t.name))}.`)
+}
+const stepOr = (s: Step | string): Step => {
+  if (typeof s === 'string') throw new Unclear(s)
+  return s
+}
+/** What a description turns out to be, when that can be another job. */
+class Whole {
+  constructor(readonly step: Step) {}
+}
 /** A job that is described to Claude in another way than the program uses it. */
 const special = <S extends z.ZodType>(help: string, args: S, turn: (l: Look, a: z.output<S>) => unknown) => ({ help, args, turn: turn as (l: Look, a: unknown) => unknown })
 const SPECIAL: Partial<Record<JobName, ReturnType<typeof special>>> = {
@@ -167,22 +182,46 @@ const SPECIAL: Partial<Record<JobName, ReturnType<typeof special>>> = {
     z.object({ booking: z.string().describe(HOW.booking), price: z.string().describe('The new price of each of these nights, like 90.00. 0 for a free night'), nights: z.array(z.string()).nullable().optional().describe('Which nights, YYYY-MM-DD. null: all of them') }),
     (l, a) => ({ booking: valueOf(l, 'booking', 'booking', a.booking), cents: moneyBy(l, a.price, 0), ...(a.nights !== undefined && { nights: a.nights && a.nights.map(d => dayBy(l, d)) }) }),
   ),
+  addRooms: special(
+    'Adds rooms by their numbers. The program finds their places. If the building has no place for them, it gets longer or higher.',
+    z.object({ numbers: z.array(z.string()).min(1).max(400).describe('Room numbers, or stretches of them like "401-420"'), type: z.string().optional().describe('Name of the room type of all of them. Use one step for each type') }),
+    (l, a) => {
+      const numbers = numbersIn(a.numbers)
+      if (typeof numbers === 'string') throw new Unclear(numbers)
+      return new Whole(stepOr(roomsWith(l, numbers, newType(l, a.type))))
+    },
+  ),
+  setBuilding: special(
+    'Changes the size or the shape of the building in the 3D model. Give only what changes. Rooms that have a place in the new building keep number, type and guests. To add rooms with certain numbers use addRooms.',
+    z.object({
+      floors: z.number().int().min(1).max(MOST_FLOORS).optional().describe('How many floors with rooms'), rooms_per_floor: z.number().int().min(1).max(MOST_ON_FLOOR).optional().describe('On the fullest floor'),
+      shape: z.enum(FORMS as unknown as [string, ...string[]]).optional().describe('Replaces a building that was drawn for this hotel'), roof: z.enum(['pitched', 'flat']).optional(),
+      parts: z.array(z.string()).optional().describe(`What else is in it, all of them: ${SHARED_PARTS.join(', ')}`), numbers: z.enum(['sides', 'order']).optional().describe('Gives all rooms new numbers. sides: odd on one side, even on the other. order: round the floor'),
+      type: z.string().optional().describe('Name of the room type of new rooms'),
+    }),
+    (l, { type, parts, shape, ...a }) => {
+      const strange = parts?.find(p => !(SHARED_PARTS as readonly string[]).includes(p))
+      if (strange) throw new Unclear(`parts can be ${list([...SHARED_PARTS])}.`)
+      const usual = [...l.types].sort((x, y) => l.rooms.filter(r => r.typeId === y.id).length - l.rooms.filter(r => r.typeId === x.id).length)[0]
+      return new Whole(stepOr(buildingWith(l, { ...a, parts: parts as (typeof SHARED_PARTS)[number][] | undefined, shape: shape as (typeof FORMS)[number] | undefined }, type === undefined ? (usual?.id ?? '') : typeBy(l, type).id)))
+    },
+  ),
 }
 
 // ---- the list
-/** Jobs for which a person uses the page itself: they need the plan of the building. */
-const LEFT_OUT: ReadonlySet<JobName> = new Set<JobName>(['addRooms'])
+/** Who may do what, what is gone for good, and the building itself. A person must have read every word of these, so they never stand far down in a long plan. */
+export const WEIGHTY: ReadonlySet<string> = new Set<JobName>(['setStaff', 'forget', 'setBuilding'])
 /** What somebody with this role can ask Claude to do. */
 export const jobsFor = (role: Role): JobName[] => (Object.keys(JOBS) as JobName[]).filter(name => {
   const j = jobOf(name)!
-  return j.who.includes(role) && !j.personOnly && !LEFT_OUT.has(name)
+  return j.who.includes(role) && !j.personOnly
 })
 /** What this person may not do, in the words of the program. */
 export const jobsOfOthers = (role: Role) => (Object.keys(JOBS) as JobName[]).flatMap(name => (jobOf(name)!.who.includes(role) || name === 'newDay' ? [] : [jobOf(name)!.name]))
 /** What only a person can do, in the words of the program. */
 export const personJobs = (role: Role) => (Object.keys(JOBS) as JobName[]).flatMap(name => {
   const j = jobOf(name)!
-  return j.who.includes(role) && (j.personOnly || LEFT_OUT.has(name)) && name !== 'newDay' ? [j.name] : []
+  return j.who.includes(role) && j.personOnly && name !== 'newDay' ? [j.name] : []
 })
 
 const known = new Map<JobName, { properties: Record<string, Json>; required: string[] }>()
@@ -235,7 +274,8 @@ export function toStep(l: Look, role: Role, raw: { job: string; args: Json }): S
     // 90 is as good as "90".
     const a = other.args.safeParse(Object.fromEntries(Object.entries(raw.args).map(([k, v]) => [k, typeof v === 'number' && partsOf(properties[k]!).main['type'] === 'string' ? String(v) : v])))
     if (!a.success) throw new Unclear(`${name}: ${a.error.issues[0]!.path.join('.')} is not right. ${a.error.issues[0]!.message}`)
-    return { job: name, args: other.turn(l, a.data) } as Step
+    const made = other.turn(l, a.data)
+    return made instanceof Whole ? made.step : ({ job: name, args: made } as Step)
   }
   const args = Object.entries(raw.args).map(([key, value]) => {
     const kind = kindOf(name, key, properties[key]!)

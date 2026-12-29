@@ -76,7 +76,7 @@ test('room types', () => {
 
 test('rooms', () => {
   expect(wrong(`
-    add room 130 as king => says: There is no free place for 130 in the building. A manager can make the building larger in the settings.
+    add room 130 as king => asks: Change the building: 2 floors, 57 rooms, 1 new (130, King) / There is no free place for 130, so the building gets larger.
     add room 130 => chooses: Which room type is it? [King: Sleeps 2] [Two queens: Sleeps 4] [Corner king: Sleeps 3]
     add rooms 130 and 131 as king on floor 1 => says: There is no free place for 130 on floor 1 in the building. A manager can make the building larger in the settings.
     add room 230 on floor 2 as two queens => says: There is no free place for 230 on floor 2 in the building. A manager can make the building larger in the settings.
@@ -98,28 +98,28 @@ test('rooms', () => {
 
 test('only for people, or not at all', () => {
   expect(wrong(`
-    add a colleague => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    invite a new cleaner called Rosa Diaz => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    hire Rosa Diaz => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    fire joel => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    remove joel from the team => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    make amira a manager => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    change joel's email => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    give marco more rights => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
+    add a colleague => lost: You can add a colleague in the settings. It takes a moment.
+    invite a new cleaner called Rosa Diaz => lost: You can add a colleague in the settings. It takes a moment.
+    hire Rosa Diaz => lost: You can add a colleague in the settings. It takes a moment.
+    fire joel => lost: You can change who may do what in the settings. You find the whole team there.
+    remove joel from the team => lost: You can change who may do what in the settings. You find the whole team there.
+    make amira a manager => lost: You can change who may do what in the settings. You find the whole team there.
+    change joel's email => lost: You can change who may do what in the settings. You find the whole team there.
+    give marco more rights => lost: You can change who may do what in the settings. You find the whole team there.
     always ask me before you move a guest => says: Only a person can change my rules, so I leave that to you. The rule for "Give or change a room" is "Does it, with undo" now.
     never ask me => says: Only a person can change what Guest AI may do alone, so I leave that to you.
     you can refund without asking => says: "Refund a guest" always waits for a yes. Nobody can change that.
     do not ask me before moving guests => says: That is how it is already. The rule for "Give or change a room" is "Does it, with undo".
     change your rules => says: Only a person can change what Guest AI may do alone, so I leave that to you.
-    add a floor => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
-    change the building => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
+    add a floor => lost: You can change the building in the settings. You see every change before it happens.
+    change the building => lost: You can change the building in the settings. You see every change before it happens.
     start a new day => says: A new hotel day starts by itself at 4:00 am. Nothing has to be done.
     run the night audit => says: A new hotel day starts by itself at 4:00 am. Nothing has to be done.
     end of day => says: A new hotel day starts by itself at 4:00 am. Nothing has to be done.
     delete the record => says: The record cannot be changed or deleted. Everybody can rely on it.
     clear the log => says: The record cannot be changed or deleted. Everybody can rely on it.
-    invite Grace Kim as cleaner => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    hire grace kim => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
+    invite Grace Kim as cleaner => lost: You can add a colleague in the settings. It takes a moment.
+    hire grace kim => lost: You can add a colleague in the settings. It takes a moment.
   `)).toEqual([])
 })
 
@@ -165,8 +165,8 @@ test('only a manager changes the hotel, and only a person changes who may do wha
   expect(wrong(`
     the hotel is called Birch House now => asks: Change the name to Birch House
     never ask me again => says: Only a person can change what Guest AI may do alone, so I leave that to you.
-    add Lisa to the team => says: Only a person can add a colleague, so I leave that to you. It takes a moment in the settings.
-    remove joel => says: Only a person can change who may do what, so I leave that to you. You find the team in the settings.
-    change the building => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
+    add Lisa to the team => lost: You can add a colleague in the settings. It takes a moment.
+    remove joel => lost: You can change who may do what in the settings. You find the whole team there.
+    change the building => lost: You can change the building in the settings. You see every change before it happens.
   `)).toEqual([])
 })

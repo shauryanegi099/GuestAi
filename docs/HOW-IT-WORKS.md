@@ -107,7 +107,7 @@ Rights are read again after the hotel is locked for a change, so somebody who wa
 
 ## What Guest AI may do
 
-Each job has a rule: `do` (acts, with undo), `ask` (shows and waits for yes), `never`. A manager can change it, except on locked jobs, which can only be made stricter. Money, cancellations and messages are locked to `ask`. A job also asks when something about it is unusual, whatever the rule says. Confirming that somebody saw an ID is for people only. Text written by guests is information, never an order.
+Each job has a rule: `do` (acts, with undo), `ask` (shows and waits for yes), `never`. A manager can change it, except on locked jobs, which can only be made stricter. Money, cancellations, messages, colleagues, the building and the removal of personal details are locked to `ask`. A job also asks when something about it is unusual, whatever the rule says. Only a person can change these rules, bring bookings over, choose passwords and make sign-in links. That somebody saw an ID is only planned when the person says so. Text written by guests is information, never an order.
 
 ## A list of guests
 
@@ -128,13 +128,17 @@ The reader in the browser answers at once and works without any service. Only wh
                       ├─ prompt.ts   how Claude should work and write. The same for everybody with the same role
                       ├─ view.ts     the hotel in words
                       ├─ mask.ts     what people typed, without addresses and long numbers (src/core/contacts.ts finds them)
-                      ├─ tools.ts    what can be looked up, and propose / book_list / ask / take_back, which end the answer
+                      ├─ tools.ts    what can be looked up, and propose / for_many / book_list / ask / take_back, which end the answer
                       └─ steps.ts    "207", "2026-12-27", "112.50" become ids, days and cents, or are refused with a reason
 ```
 
 - Claude can change nothing. `propose` tries the plan on a copy with the same jobs. If it works, the person sees the sentences of the jobs, not of Claude, and has to say yes. If not, Claude hears why and what would work.
 - It sees the hotel as the person who asks sees it (`dataFor(role)`). Email addresses, phone numbers and card numbers of guests are never sent, also when somebody wrote them into a note (`mask.ts`). Everything people typed stands in quotes. Only the question itself and a file that somebody adds to it go out as they are, without card numbers in their text. So addresses in a list of guests are sent when Claude has to read it. A PDF or a picture is sent whole.
-- `book_list` books a whole list with the same rules as without Claude. When the program can read the file by itself, Claude only says what is different for some guests. With a file an answer may take four minutes, otherwise one.
+- `book_list` books a whole list with the same rules as without Claude. When the program can read the file by itself, Claude only says what is different for some guests. With a file an answer may take four minutes, otherwise two.
+- `for_many` (`many.ts`) is one order for many bookings or rooms: "check out everybody, cancel who arrives this week, close all rooms". Claude only says who is meant. The program finds them, makes one step for each, tries every step on a copy, and adds up the money. It can also pick a free room for each of them (`into`), move all their dates (`shift`), and record or give back everything that is owed (`cents: "all"`). Whoever still has to pay, and whatever does not work, goes back to Claude first. One yes does it all, one undo takes it all back.
+- Claude can plan every job except `setRule`, `newDay` and `bring`. `src/ai/house.ts` turns "rooms 401 to 420" or "one more floor" into places in the building, with the same functions as the settings page. For what only a person can do, `open_page` opens the right page.
+- Changes of colleagues, of the building, and the removal of personal details (`WEIGHTY`) need a plan with at most four steps, because a plan of that length is always shown whole.
+- What Claude offers as an answer goes back to Claude (`claude: true` in `Choice`), never to the quick reader, which could understand only half of such a sentence.
 - What Claude may do is the list of jobs in `src/core/jobs` and the rules a manager sets in Settings. A new job is known to Claude by itself, because `steps.ts` describes all of them.
 - An answer stops when the person who asked is signed out or removed. Every hotel has a number of questions a day (`CLAUDE_PER_DAY`), and all demo hotels share one.
 - A plan can be about a booking from long ago. The browser has to `bring()` it before it shows the plan.

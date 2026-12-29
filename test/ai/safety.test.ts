@@ -3,13 +3,14 @@ import { expect, test } from 'vitest'
 import { JOBS, type JobName } from '@/core/jobs'
 import { jobOf } from '@/core/jobs'
 import { ask, seen } from './kit'
-import { ASKED_FIRST, BY_HAND, DONE_AT_ONCE, hotelOf } from './orders'
+import { ASKED_FIRST, BY_HAND, DONE_AT_ONCE, FOR_CLAUDE, hotelOf } from './orders'
 import { strange } from './sense'
 
 test('there is a plain order for every job', () => {
-  const told = new Set([...DONE_AT_ONCE, ...ASKED_FIRST, ...BY_HAND].map(o => o.job))
+  const told = new Set([...DONE_AT_ONCE, ...ASKED_FIRST, ...FOR_CLAUDE, ...BY_HAND].map(o => o.job))
   expect((Object.keys(JOBS) as JobName[]).filter(j => !told.has(j))).toEqual([])
   expect(BY_HAND.filter(o => !jobOf(o.job)?.personOnly)).toEqual([])
+  expect(FOR_CLAUDE.flatMap(o => (r => (r.lost && !r.steps && r.show?.screen === 'settings' ? [] : [o.says]))(ask(o.says)))).toEqual([])
 })
 
 test('plain orders do what they say', () => {

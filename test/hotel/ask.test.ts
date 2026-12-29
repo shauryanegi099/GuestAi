@@ -53,7 +53,7 @@ describe('the answer of Claude', () => {
   it('ends by itself when the network is dead and nobody says so', async () => {
     vi.useFakeTimers()
     const waits = askClaude({ text: 'x' }, quiet, never, hangs)
-    await vi.advanceTimersByTimeAsync(80_000)
+    await vi.advanceTimersByTimeAsync(140_000)
     expect(await waits).toEqual(AWAY)
   })
   it('is only for whom the page was made', async () => {

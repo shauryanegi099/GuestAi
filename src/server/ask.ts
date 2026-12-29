@@ -14,8 +14,8 @@ import { Busy, inPace } from './pace'
 import { oneMore } from './questions'
 import { claudeIsOn, find, reportFor } from './read'
 
-/** One person waits for this, so it ends after a minute, whatever happens. A list of a hundred guests takes longer to read. Vercel stops everything after five minutes. */
-const LONGEST = 60_000
+/** One person waits for this, so it ends after two minutes, whatever happens. A list of a hundred guests takes longer to read. Vercel stops everything after five minutes. */
+const LONGEST = 120_000
 const WITH_FILE = 240_000
 const PER_MINUTE = 12
 /** For one hotel, and for all demo hotels together, because anybody can open many of those. 0 means none. */

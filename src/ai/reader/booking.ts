@@ -590,7 +590,7 @@ const several = (t: Talk, from: number, end: number) => t.words.slice(from, end)
 const ONE_EACH = 'One booking is for one room. Say it once for each room.'
 function book(t: Talk, from: number, end: number, walkIn: boolean): Reply | null {
   const l = t.look
-  if (several(t, from, end)) return say(ONE_EACH)
+  if (several(t, from, end)) return say(ONE_EACH, { lost: true })
   const x = read(t, from, end, false, walkIn)
   const d = x.draft
   if (x.wrong) return say(x.wrong, { draft: d })
@@ -706,7 +706,7 @@ export function bareBooking(t: Talk): Reply | null {
   const d = x.draft
   // "Dana" asks about her, also when her message says what she would like.
   if (x.onlyName) return null
-  if (d.name && d.from !== null && several(t, 0, t.words.length)) return say(ONE_EACH)
+  if (d.name && d.from !== null && several(t, 0, t.words.length)) return say(ONE_EACH, { lost: true })
   const enough = d.type || d.people || (d.to !== null && d.name.includes(' '))
   if (x.rest.length || !d.name || !enough) return null
   // "Two queens for José, 31 February" and "King tomorrow, Ann Lee": what is missing or cannot be is said.

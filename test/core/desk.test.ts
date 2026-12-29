@@ -308,8 +308,9 @@ describe('personal details', () => {
     const left = after(after(h, 'note', { booking: id, text: 'Snores' }), 'checkOut', { booking: id }, on(1))
     expect(no(left, 'forget', { guest: who }, { ...on(1), by: MARCO })).toBe('Only a manager can do that.')
     expect(no(left, 'forget', { guest: who }, { ...on(1), by: AMIRA })).toBe('Only a manager can do that.')
-    expect(no(left, 'forget', { guest: who }, { ...on(1), via: 'ai' })).toBe('Only a person can do that.')
     const o = act(left, 'forget', { guest: who }, on(1))
+    // Guest AI may plan it, and somebody always says yes first.
+    expect(act(left, 'forget', { guest: who }, { ...on(1), via: 'ai' }).done[0]).toMatchObject({ asks: true })
     expect(o.done[0]).toMatchObject({ now: 'Remove the name, contact details, notes and messages of Ann Lee', past: 'Removed the personal details of a guest', final: 'Personal details that were removed cannot be brought back.' })
     expect([o.state.get('guests', who), o.state.all('notes')]).toEqual([{ id: who, name: 'Former guest', email: '', phone: '', forgotten: true }, []])
     expect(bill(o.state, id)).toEqual([100, 100, 0])

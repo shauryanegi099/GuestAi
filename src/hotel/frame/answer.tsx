@@ -1,7 +1,8 @@
 'use client'
 // The answer of Guest AI. It grows out of the box, and it goes back into it.
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { Draft, Reply, Row } from '@/ai/types'
+import { ALL_SEEN, type Draft, type Reply, type Row } from '@/ai/types'
+import { jobOf } from '@/core/jobs'
 import { Button } from '@/ui/button'
 import { Icon } from '@/ui/icon'
 import { giveCursor } from '@/ui/press'
@@ -217,7 +218,9 @@ function More({ all, rest, onAll }: { all: boolean; rest: number; onAll(all: boo
 
 function Proposal({ plan, say }: { plan: Plan; say: string }) {
   const [all, setAll] = useState(false)
-  const shown = all || plan.says.length <= 4 ? plan.says : plan.says.slice(0, 3)
+  // What was sent is gone, and everybody knows that. Everything else that is for good is said.
+  const forGood = [...new Set(plan.steps.map(s => (s.job === 'message' ? '' : (jobOf(s.job)?.final ?? ''))))].filter(Boolean).join(' ')
+  const shown = all || plan.says.length <= ALL_SEEN ? plan.says : plan.says.slice(0, 3)
   return (
     <div role="status">
       {plan.changed && <p className="strong">This changed a moment ago. Please read it again.</p>}
@@ -237,6 +240,7 @@ function Proposal({ plan, say }: { plan: Plan; say: string }) {
         })}
       </ol>
       <More all={all} rest={plan.says.length - shown.length} onAll={setAll} />
+      {forGood && !plan.error && <p className="strong">{forGood}</p>}
       {plan.error && <p className="strong">{plan.error}</p>}
     </div>
   )

@@ -6,7 +6,7 @@ import { isCurrency, money, mostOf, unitOf, type Cents } from '../money'
 import { readBuilding } from '../plan'
 import { readEmail, readName, readPhone, readRoomNumber, readText, roomsByNumber, tidy, tidyLines, type Read } from '../read'
 import { ROLE, RULE, type Booking, type Change, type Contact, type Hotel, type Id, type Role, type Room, type Staff, type Tax } from '../types'
-import { count, list, sameName } from '../words'
+import { count, list, sameName, numbersText } from '../words'
 import { andTakes, giveOut, job, joins, MANAGER, retyped, same, sentences, shareOut, tooMuch, zCents, zId, zText, type Job } from './kit'
 
 /** What Guest AI may tell guests. The questions are fixed, the hotel writes the answers. */
@@ -214,6 +214,9 @@ const cleans = (s: { role: Role; active: boolean }) => s.active && s.role === 'c
 /** Browsers still send old names of time zones. */
 const named = <T extends { timezone?: string | undefined }>(a: T): T => (a.timezone === undefined ? a : { ...a, timezone: zoneName(a.timezone) })
 
+/** ", Corner king", where new rooms can be of several types. */
+const typesOf = (l: Look, rooms: readonly { type: Id }[]) => (l.types.length > 1 ? `, ${list([...new Set(rooms.map(r => l.type(r.type).name))])}` : '')
+
 export const hotelJobs = {
   setHotel: job({
     name: 'Change hotel details', group: 'Hotel', rule: 'ask', who: MANAGER, needs: 'what to change',
@@ -394,8 +397,8 @@ export const hotelJobs = {
       }
       return l.rooms.length + a.rooms.length > 2000 ? 'A hotel can have at most 2,000 rooms.' : ''
     },
-    say(_l, a) {
-      const t = a.rooms.length > 6 ? `${a.rooms.length} rooms` : `${a.rooms.length === 1 ? 'room' : 'rooms'} ${list(a.rooms.map(r => numbered(r.number)))}`
+    say(l, a) {
+      const t = `${a.rooms.length === 1 ? 'room' : 'rooms'} ${numbersText(a.rooms.map(r => numbered(r.number)))}${typesOf(l, a.rooms)}`
       return [`Add ${t}`, `Added ${t}`]
     },
     run(w, a, l) {
@@ -448,8 +451,8 @@ export const hotelJobs = {
   }),
 
   setBuilding: job({
-    name: 'Change the building', group: 'Hotel', rule: 'never', personOnly: true, who: MANAGER, needs: 'a manager and the new building',
-    help: 'Only a manager can change the shape of the building.',
+    name: 'Change the building', group: 'Hotel', rule: 'ask', locked: true, who: MANAGER, needs: 'a manager and the new building',
+    help: 'Changes the shape or the size of the building, and with it its rooms.',
     args: z.object({ building: zBuilding, rooms: zNewRooms.min(1, ONE_ROOM) }),
     check(l, a) {
       const e = roomsError(a.rooms, a.building, t => !!l.h.get('types', t))
@@ -471,7 +474,7 @@ export const hotelJobs = {
         const rooms = moved.filter(([r, now]) => now.type === t.id && r.typeId !== t.id).map(([r]) => r.number)
         return rooms.length ? [`${rooms.length > 6 ? `${rooms.length} rooms` : `${rooms.length === 1 ? 'room' : 'rooms'} ${list(rooms)}`} ${rooms.length === 1 ? 'becomes' : 'become'} ${t.name}`] : []
       })
-      const parts = [count(a.building.floors, 'floor'), count(a.rooms.length, 'room'), added.length ? `${added.length} new` : '', gone.length ? `${gone.length} removed` : '', ...others].filter(Boolean)
+      const parts = [count(a.building.floors, 'floor'), count(a.rooms.length, 'room'), added.length ? `${added.length} new (${numbersText(added.map(r => numbered(r.number)))}${typesOf(l, added)})` : '', gone.length ? `${gone.length} removed (${numbersText(gone.map(r => r.number))})` : '', ...others].filter(Boolean)
       return [`Change the building: ${parts.join(', ')}`, `Changed the building: ${parts.join(', ')}`]
     },
     run(w, a, l) {
@@ -484,8 +487,8 @@ export const hotelJobs = {
   }),
 
   addStaff: job({
-    name: 'Add a colleague', group: 'Hotel', rule: 'never', personOnly: true, who: MANAGER, needs: 'a name and what they do',
-    help: 'Only a manager can add people.',
+    name: 'Add a colleague', group: 'Hotel', rule: 'ask', locked: true, who: MANAGER, needs: 'a name and what they do',
+    help: 'Adds somebody to the team. They can sign in after a manager has given them a link from the settings. role: manager, desk (front desk) or cleaner (housekeeping).',
     args: z.object({ name: zText, role: z.enum(['manager', 'desk', 'cleaner']), email: zText.default('') }),
     check(l, a) {
       const n = readName(a.name)
@@ -508,8 +511,8 @@ export const hotelJobs = {
   }),
 
   setStaff: job({
-    name: 'Change a colleague', group: 'Hotel', rule: 'never', personOnly: true, who: MANAGER, needs: 'a person and what changes',
-    help: 'Only a manager can change people. active false: they no longer work here.',
+    name: 'Change a colleague', group: 'Hotel', rule: 'ask', locked: true, who: MANAGER, needs: 'a person and what changes',
+    help: 'Changes the name, the email address or the work of a colleague. active false: they no longer work here.',
     args: z.object({ staff: zId, name: zText.optional(), role: z.enum(['manager', 'desk', 'cleaner']).optional(), email: zText.optional(), active: z.boolean().optional() }),
     check(l, a) {
       const s = l.h.get('staff', a.staff)

@@ -15,6 +15,8 @@ const EMPTY = list('please kindly just the a an now so ok okay also too quickly 
 const LABELS = list('stay room rooms number no nr guest guests person people family booking bookings reservation cleaner housekeeper colleague all both of in on to for this that my our')
 /** What may be said in an order for this job. */
 const MEANS: Partial<Record<JobName, ReadonlySet<string>>> = {
+  seeId: list('id ids passport passports identity card is was checked check seen saw showed shown shows confirm confirmed verified verify his her their mark as'),
+  forget: list('forget delete remove erase wipe personal data details everything about all his her their'),
   moveGuest: list('price same at move put give place get find assign change switch transfer send bring gets takes goes moves into over back from instead another different other new bigger larger ready clean available empty free without unassigned unplaced everyone everybody their her his them upgrade downgrade top floor higher lower upstairs downstairs'),
   swapRooms: list('swap switch exchange trade with places around between'),
   checkIn: list('check in arrived here checked mark as come came'),
@@ -57,6 +59,7 @@ const MEANS: Partial<Record<JobName, ReadonlySet<string>>> = {
   addType: list('add new type create make called named sleeps with price costs cost beds bed minutes clean cleaning takes per night people'),
   setType: list('rename call change set type to price normal usual sleeps beds bed cleaning takes minutes name now from'),
   dropType: list('delete remove drop type'),
+  setBuilding: list('add new create make as room rooms floor type'),
   addRooms: list('add new create make as floor type'),
   setRoom: list('rename call renumber change make turn into to as number type now called becomes'),
   dropRoom: list('delete remove drop'),

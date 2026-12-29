@@ -1,6 +1,8 @@
 // Talking to Guest AI, with a reader that knows a few sentences and a Claude that says what the test wants. The hotel, the server and the store are the real ones.
 import { describe, expect, it } from 'vitest'
+import { planMany, zMany } from '@/ai/claude/many'
 import type { Context, Reply } from '@/ai/types'
+import { iso } from '@/core/days'
 import { step, type Step } from '@/core/jobs'
 import { Look } from '@/core/look'
 import type { Asked, Heard, Progress } from '@/hotel/ask'
@@ -309,6 +311,39 @@ describe('Claude', () => {
       })
     return { ask, calls }
   }
+  it('hears what somebody chooses from its own question, and empties the whole hotel after one yes', async () => {
+    const asked: Asked[] = []
+    const { c, store, last, settled, saved, close } = await sit(async q => {
+      asked.push(q)
+      if (asked.length === 1) return { reply: { say: 'What should happen?', choose: [{ text: 'Cancel Priya', ask: 'cancel priya', claude: true }, { text: 'Everybody', ask: 'who is priya', claude: true }] } }
+      const l = store.look
+      const week = { from: iso(l.today), to: iso(l.today + 7) }
+      const part = (job: string, who: object, args: object) => ({ job, ...who, args: args as Record<string, unknown> })
+      return { reply: planMany(l, { id: store.me.id, name: store.me.name, role: 'manager' }, zMany.parse({ parts: [
+        part('checkOut', { bookings: 'in_house' }, { unused: 'off', owes: 'Power cut' }), part('cancel', { bookings: 'missed' }, { fee: '0' }), part('cancel', { bookings: 'arriving', ...week }, { fee: '0' }), part('block', { rooms: ['all'] }, { ...week, why: 'Power cut' }),
+      ], anyway: true }), Date.now() + 15_000) }
+    })
+    c.ask('empty the hotel')
+    await until('Claude has asked', () => last().state === 'answer' && !!last().reply?.choose)
+    // The reader here knows this sentence. It is for Claude all the same, also when somebody types the answer.
+    c.ask('everybody')
+    await until('there is a plan', () => last().state === 'plan')
+    expect(asked.map(q => q.text)).toEqual(['empty the hotel', 'who is priya'])
+    expect(last().plan!.error).toBe('')
+    const n = last().plan!.steps.length
+    expect(n).toBeGreaterThan(80)
+    c.yes(last().id)
+    await settled()
+    const l = Look.at(await saved(), store.now())
+    expect(l.h.by('bookings', 'status', 'in')).toHaveLength(0)
+    expect(l.rooms.every(r => l.closedOn(r.id))).toBe(true)
+    // One thing in the record, and it can be taken back as a whole.
+    c.ask('undo')
+    await until('it is taken back', () => last().state === 'failed' || (last().state === 'done' && last().saved))
+    expect(last().error).toBe('')
+    expect(Look.at(await saved(), store.now()).h.by('bookings', 'status', 'in').length).toBeGreaterThan(20)
+    close()
+  })
   it('hears only what the reader did not understand, and only proposes', async () => {
     const { ask, calls } = claude()
     const { c, store, last, settled, close } = await sit(ask)

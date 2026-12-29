@@ -31,7 +31,7 @@ test('an empty hotel', () => {
     how full are we tonight => says: 0% full tonight. 0 of 4 rooms are taken, 4 are free.
     which rooms are dirty => says: No room is dirty or being cleaned.
     what does amira have to do => says: Amira has no rooms left to clean.
-    add room 5, big => asks: Add room 5 / It is Big, on floor 2, at the next free place.
+    add room 5, big => asks: Add room 5, Big / It is on floor 2, at the next free place.
     add room 5 => chooses: Which room type is it? [Small: Sleeps 2] [Big: Sleeps 4]
     rename 3 to 13 => asks: Change room 3: number 13
     make 3 a big room => says: The type of 3 is Big already.
@@ -232,6 +232,6 @@ test('everyday questions in an empty one', () => {
     is there a minimum stay => says: One night is enough tonight.
     which rooms are free tonight => says: 4 rooms are free tonight. Small: 2 free, $100 a night Big: 2 free, $150 a night
     what do i do next => says: You have no rooms to clean.
-    what needs a yes => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Add to a bill: After your yes Record a payment: After your yes +21
+    what needs a yes => says: I do 18 kinds of work at once. 34 wait for a yes, and 3 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Confirm a guest's ID: After your yes Remove personal details: After your yes +26
   `, { h: tiny() })).toEqual([])
 })
