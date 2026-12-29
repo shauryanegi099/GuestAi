@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'nod
 import { setTimeout as wait } from 'node:timers/promises'
 import type { HotelState } from '@/core/state'
 import type { Actor, Change, Id, Role } from '@/core/types'
-import { query, tx, type Sql } from './db'
+import { db, key, tx, within, type Db } from './db'
 import { askAgain } from './live'
 
 export interface Me extends Actor {
@@ -53,25 +53,32 @@ const NOBODY = hashPassword(secret())
 type Limit = readonly [key: string, most: number, minutes: number]
 /** Counts a try. Null: there were too many lately. Otherwise a function that takes it back, for a try that turned out to be fine. */
 export async function attempt(...limits: Limit[]): Promise<null | (() => Promise<unknown>)> {
-  const ids: number[] = []
-  const back = () => query('delete from tries where id = any($1)', [ids])
-  for (const [key, most, minutes] of limits) {
-    const now = Date.now()
-    const id = await tx(async sql => {
-      await sql.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [key])
-      // What lies in the future was counted while a clock was wrong.
-      await sql.query('delete from tries where at < $1 or at > $2', [now - DAY, now + MINUTE])
-      const { n } = (await sql.query<{ n: number }>('select count(*) as n from tries where key = $1 and at > $2', [key, now - minutes * MINUTE])).rows[0]!
-      return n < most ? (await sql.query<{ id: number }>('insert into tries (key, at) values ($1, $2) returning id', [key, now])).rows[0]!.id : null
-    })
-    if (id === null) {
+  const id = secret(9)
+  const counted: string[] = []
+  const back = () => db.of('tries').change({ _id: { $in: counted } }, { $pull: { all: { id } } })
+  const now = Date.now()
+  await db.of('tries').remove({ last: { $lt: now - DAY } })
+  for (const [name, most, minutes] of limits) {
+    if (!(await count(name, id, most, minutes))) {
       // The limits after this one are for others too, so what is refused here must not count there.
       await back()
       return null
     }
-    ids.push(id)
+    counted.push(name)
   }
   return back
+}
+/** In one step, so two at the same moment cannot both be the last one. False: it was not counted, because there are `most` already. */
+async function count(name: string, id: string, most: number, minutes: number): Promise<boolean> {
+  const now = Date.now()
+  const later = (than: number, all: string) => ({ $filter: { input: all, as: 't', cond: { $and: [{ $gt: ['$$t.at', than] }, { $lte: ['$$t.at', now + MINUTE] }] } } })
+  const kept = await db.of('tries').changeOne({ _id: name }, [
+    // What lies in the future was counted while a clock was wrong.
+    { $set: { all: later(now - DAY, '$all'), last: { $literal: now } } },
+    { $set: { all: { $cond: [{ $lt: [{ $size: { $ifNull: [later(now - minutes * MINUTE, '$all'), []] } }, most] }, { $concatArrays: [{ $ifNull: ['$all', []] }, [{ id: { $literal: id }, at: { $literal: now } }]] }, '$all'] } } },
+    { $set: { all: { $ifNull: ['$all', []] } } },
+  ], { put: true })
+  return !!kept?.all.some(t => t.id === id)
 }
 export const TOO_OFTEN = 'That was tried too often. Please wait 15 minutes.'
 
@@ -82,63 +89,74 @@ export interface Keys {
   token: string
   browser?: string
 }
-export async function startSession(sql: Sql, hotelId: Id, staffId: Id): Promise<string> {
+/** What everything that belongs to one person begins with. */
+const whose = (hotelId: Id, staffId: Id) => ({ hotel: hotelId, staffId, staff: key(hotelId, staffId) })
+export async function startSession(db: Db, hotelId: Id, staffId: Id): Promise<string> {
   const token = secret(32)
   const now = Date.now()
-  await sql.query('delete from sessions where ends_at < $1', [now])
-  await sql.query('insert into sessions (id, hotel_id, staff_id, made_at, used_at, ends_at, cookie_at) values ($1, $2, $3, $4, $4, $5, $4)', [print(token), hotelId, staffId, now, now + SESSION_DAYS * DAY])
+  await db.of('sessions').remove({ endsAt: { $lt: now } })
+  await db.of('sessions').add([{ _id: print(token), ...whose(hotelId, staffId), madeAt: now, usedAt: now, endsAt: now + SESSION_DAYS * DAY, cookieAt: now }])
   return token
 }
 /** browser: the mark it has already. Several colleagues can share one. */
-async function begin(sql: Sql, hotelId: Id, staffId: Id, browser = secret()): Promise<Keys> {
+async function begin(db: Db, hotelId: Id, staffId: Id, browser = secret()): Promise<Keys> {
   const now = Date.now()
-  await sql.query('delete from browsers where used_at < $1', [now - 365 * DAY])
-  await sql.query('insert into browsers (id, hotel_id, staff_id, used_at) values ($1, $2, $3, $4) on conflict (id, hotel_id, staff_id) do update set used_at = excluded.used_at', [print(browser), hotelId, staffId, now])
-  return { token: await startSession(sql, hotelId, staffId), browser }
+  await db.of('browsers').remove({ usedAt: { $lt: now - 365 * DAY } })
+  await db.of('browsers').put({ _id: `${print(browser)}/${key(hotelId, staffId)}`, ...whose(hotelId, staffId), browser: print(browser), usedAt: now })
+  return { token: await startSession(db, hotelId, staffId), browser }
 }
 
+/** Whose session, account or link it is, as `p`, if they are still on the team. */
+const PERSON = [
+  { $lookup: { from: 'staff', localField: 'staff', foreignField: '_id', pipeline: [{ $match: { active: true } }, { $project: { _id: 0, id: 1, name: 1, role: 1, email: 1 } }], as: 'p' } },
+  { $unwind: '$p' },
+]
+const HOTEL = [{ $lookup: { from: 'hotels', localField: 'hotel', foreignField: '_id', pipeline: [{ $project: { name: 1 } }], as: 'h' } }, { $unwind: '$h' }]
 /** demo: whether a demo hotel is asked for. It has a cookie of its own, so that nobody loses their real hotel by looking at it. */
 export async function whoHas(token: string | undefined, demo: boolean): Promise<Me | null> {
   if (!token || token.length > 100) return null
   const now = Date.now()
   const session = print(token)
-  const r = (
-    await query<{ id: Id; hotelId: Id; name: string; role: Role; email: string; demo: boolean; usedAt: number; cookieAt: number; seenAt: number }>(
-      `select s.staff_id as id, s.hotel_id as "hotelId", p.name, p.role, p.email, h.demo, s.used_at as "usedAt", s.cookie_at as "cookieAt", h.used_at as "seenAt"
-       from sessions s join staff p on p.hotel_id = s.hotel_id and p.id = s.staff_id join hotels h on h.id = s.hotel_id
-       where s.id = $1 and s.ends_at > $2 and p.active and h.demo = $3`,
-      [session, now, demo],
-    )
-  ).rows[0]
+  const [r] = await db.of('sessions').aggregate<{ usedAt: number; cookieAt: number; p: { id: Id; name: string; role: Role; email: string }; h: { _id: Id; demo: boolean; usedAt: number } }>([
+    { $match: { _id: session, endsAt: { $gt: now } } },
+    ...PERSON,
+    { $lookup: { from: 'hotels', localField: 'hotel', foreignField: '_id', pipeline: [{ $match: { demo } }, { $project: { demo: 1, usedAt: 1 } }], as: 'h' } },
+    { $unwind: '$h' },
+    { $project: { _id: 0, usedAt: 1, cookieAt: 1, p: 1, h: 1 } },
+  ])
   if (!r) return null
-  const { usedAt, cookieAt, seenAt, ...me } = r
+  const { usedAt, cookieAt, p, h } = r
+  const me = { id: p.id, hotelId: h._id, name: p.name, role: p.role, email: p.email, demo: h.demo }
   // Whoever comes back often stays signed in.
-  if (now - usedAt > DAY / 4) await query('update sessions set used_at = $2, ends_at = $3 where id = $1', [session, now, now + SESSION_DAYS * DAY])
-  // Somebody looks at this demo hotel, so it is not deleted. When somebody else is writing to it, that says the same.
-  if (demo && now - seenAt > 10 * MINUTE) await query('update hotels set used_at = $2 where id = (select id from hotels where id = $1 for update skip locked)', [me.hotelId, now])
+  if (now - usedAt > DAY / 4) await db.of('sessions').change({ _id: session }, { $set: { usedAt: now, endsAt: now + SESSION_DAYS * DAY } })
+  // Somebody looks at this demo hotel, so it is not deleted.
+  if (demo && now - h.usedAt > 10 * MINUTE) await db.of('hotels').change({ _id: h._id }, { $max: { usedAt: now } })
   return { ...me, session, oldCookie: now - cookieAt > DAY }
 }
 /** For work that takes a while. Throws when somebody who was let in at its beginning may not go on: they were signed out or removed, or have another role now. */
 export async function stillIn(me: Me): Promise<void> {
-  const p = (await query<{ role: Role }>('select p.role from sessions s join staff p on p.hotel_id = s.hotel_id and p.id = s.staff_id where s.id = $1 and s.ends_at > $2 and p.active', [me.session, Date.now()])).rows[0]
-  if (!p) throw new SignedOut()
-  if (p.role !== me.role) throw new Refused(NEW_ROLE)
+  const [s] = await db.of('sessions').aggregate<{ p: { role: Role } }>([{ $match: { _id: me.session, endsAt: { $gt: Date.now() } } }, ...PERSON])
+  if (!s) throw new SignedOut()
+  if (s.p.role !== me.role) throw new Refused(NEW_ROLE)
 }
 export const NEW_ROLE = 'Your role in the hotel has changed. Load the page again.'
-export const cookieSent = (me: Me) => query('update sessions set cookie_at = $2 where id = $1', [me.session, Date.now()])
+export const cookieSent = (me: Me) => db.of('sessions').change({ _id: me.session }, { $set: { cookieAt: Date.now() } })
 
 /** Ends this session and nothing else. Other tabs of the same browser hear of it at once. */
 export async function endSession(token: string | undefined) {
   if (!token) return
-  await tx(async sql => {
-    const s = (await sql.query<{ hotelId: Id; staffId: Id }>('delete from sessions where id = $1 returning hotel_id as "hotelId", staff_id as "staffId"', [print(token)])).rows[0]
-    if (s) await askAgain(sql, s.hotelId, s.staffId)
+  await tx(async db => {
+    const s = await db.of('sessions').take({ _id: print(token) })
+    if (s) await askAgain(db, s.hotel, s.staffId)
   })
 }
 /** Everything that lets somebody in as this person, apart from the password. */
-async function lockOut(sql: Sql, hotelId: Id, staffId: Id) {
-  for (const t of ['sessions', 'browsers', 'invites']) await sql.query(`delete from ${t} where hotel_id = $1 and staff_id = $2`, [hotelId, staffId])
-  await askAgain(sql, hotelId, staffId)
+async function lockOut(db: Db, hotelId: Id, staffId: Id) {
+  const staff = key(hotelId, staffId)
+  // Whoever is signing in as this person right now holds the account, see stillSo(). One of the two has to begin again.
+  await db.of('accounts').change({ _id: staff }, { $inc: { turn: 1 } })
+  for (const name of ['sessions', 'browsers', 'invites'] as const) await db.of(name).remove({ staff })
+  await askAgain(db, hotelId, staffId)
 }
 
 // ---- signing in
@@ -151,25 +169,29 @@ export interface Account {
   email: string
   password: string
 }
-const ACCOUNT = 'select a.hotel_id as "hotelId", a.staff_id as "staffId", h.name as hotel, p.name, p.role, a.email, a.password from accounts a join staff p on p.hotel_id = a.hotel_id and p.id = a.staff_id join hotels h on h.id = a.hotel_id where p.active'
-export const accountOf = async (email: string) => (await query<Account & Record<string, unknown>>(`${ACCOUNT} and a.email = $1`, [email.toLowerCase()])).rows[0]
+async function account(db: Db, where: object, role?: Role): Promise<Account | undefined> {
+  const [a] = await db.of('accounts').aggregate<{ hotel: Id; staffId: Id; email: string; password: string; p: { name: string; role: Role }; h: { name: string } }>([{ $match: where }, ...PERSON, ...HOTEL])
+  return a && (!role || a.p.role === role) ? { hotelId: a.hotel, staffId: a.staffId, hotel: a.h.name, name: a.p.name, role: a.p.role, email: a.email, password: a.password } : undefined
+}
+export const accountOf = (email: string) => account(db, { email: email.toLowerCase() })
 /** Comparing takes a moment. Whether the password is still the same, and this person still there, is only certain while nobody can change it. */
-export const stillSo = async (sql: Sql, a: Account) =>
-  !!(await sql.query('select 1 from accounts a join staff p on p.hotel_id = a.hotel_id and p.id = a.staff_id where a.hotel_id = $1 and a.staff_id = $2 and a.password = $3 and p.active for update of a', [a.hotelId, a.staffId, a.password])).rows[0]
+export const stillSo = async (db: Db, a: Account) =>
+  !!(await db.of('accounts').changeOne({ _id: key(a.hotelId, a.staffId), password: a.password }, { $inc: { turn: 1 } })) && !!(await db.of('staff').one({ _id: key(a.hotelId, a.staffId), active: true }, { fields: { _id: 1 } }))
 
 export async function signIn(email: string, password: string, browser?: string): Promise<Keys | null> {
   const a = await accountOf(email)
   const right = await matches(password, a?.password ?? (await NOBODY))
-  return a && right ? tx(async sql => ((await stillSo(sql, a)) ? begin(sql, a.hotelId, a.staffId, browser) : null)) : null
+  return a && right ? tx(async db => ((await stillSo(db, a)) ? begin(db, a.hotelId, a.staffId, browser) : null)) : null
 }
 /** The fingerprint of this browser, if the person with this address has signed in here before. */
 export async function knownBrowser(token: string | undefined, email: string): Promise<Id | null> {
   if (!token) return null
-  return (await query<{ id: Id }>('select b.id from browsers b join accounts a on a.hotel_id = b.hotel_id and a.staff_id = b.staff_id where b.id = $1 and a.email = $2', [print(token), email.toLowerCase()])).rows[0]?.id ?? null
+  const a = await db.of('accounts').one({ email: email.toLowerCase() }, { fields: { _id: 1 } })
+  return (a && (await db.of('browsers').one({ _id: `${print(token)}/${a._id}` }))?.browser) ?? null
 }
 /** The account of somebody who is signed in, if this is their password. */
 export async function withPassword(me: Me, password: string): Promise<Account | null> {
-  const a = (await query<Account & Record<string, unknown>>(`${ACCOUNT} and a.hotel_id = $1 and a.staff_id = $2`, [me.hotelId, me.id])).rows[0]
+  const a = await account(db, { _id: key(me.hotelId, me.id) })
   return (await matches(password, a?.password ?? (await NOBODY))) && a ? a : null
 }
 /** Somebody else signs in with that address. */
@@ -179,29 +201,30 @@ export class Taken extends Refused {
   }
 }
 /** Makes sure that this person can sign in with this address. A refusal tells that somebody has an account with it, so save() counts it, or somebody could try out a whole list. */
-export async function freeAddress(sql: Sql, email: string, hotelId: Id, staffId: Id) {
-  const { n } = (await sql.query<{ n: number }>('select count(*) as n from tries where key = $1 and at > $2', [`address ${hotelId}`, Date.now() - 60 * MINUTE])).rows[0]!
-  if (n >= 20) throw new Refused('That was tried too often. Please wait an hour.')
-  if (await emailTaken(sql, email, { except: [hotelId, staffId], free: true })) throw new Taken()
+export async function freeAddress(db: Db, email: string, hotelId: Id, staffId: Id) {
+  const tries = (await db.of('tries').one({ _id: `address ${hotelId}` }))?.all ?? []
+  if (tries.filter(t => t.at > Date.now() - 60 * MINUTE).length >= 20) throw new Refused('That was tried too often. Please wait an hour.')
+  if (await emailTaken(db, email, { except: [hotelId, staffId], free: true })) throw new Taken()
 }
-export const countTaken = (hotelId: Id) => query('insert into tries (key, at) values ($1, $2)', [`address ${hotelId}`, Date.now()])
+export const countTaken = (hotelId: Id) => count(`address ${hotelId}`, secret(9), Infinity, 60)
 /**
  * Whether somebody else signs in with this address. Whoever left the team keeps their way in, in case they come back, but only until somebody else needs the address.
  * free: takes it away from somebody who left.
  */
-export async function emailTaken(sql: Sql, email: string, { except = ['', ''], free = false }: { except?: readonly [hotelId: Id, staffId: Id]; free?: boolean } = {}): Promise<boolean> {
-  const other = (await sql.query<{ hotelId: Id; staffId: Id; active: boolean }>('select a.hotel_id as "hotelId", a.staff_id as "staffId", p.active from accounts a join staff p on p.hotel_id = a.hotel_id and p.id = a.staff_id where a.email = $1 and (a.hotel_id, a.staff_id) <> ($2, $3)', [email.toLowerCase(), ...except])).rows[0]
-  if (!other || other.active) return !!other
-  if (free) await sql.query('delete from accounts where hotel_id = $1 and staff_id = $2', [other.hotelId, other.staffId])
+export async function emailTaken(db: Db, email: string, { except = ['', ''], free = false }: { except?: readonly [hotelId: Id, staffId: Id]; free?: boolean } = {}): Promise<boolean> {
+  const other = await db.of('accounts').one({ email: email.toLowerCase(), _id: { $ne: key(...except) } }, { fields: { _id: 1 } })
+  if (!other) return false
+  if (await db.of('staff').one({ _id: other._id, active: true }, { fields: { _id: 1 } })) return true
+  if (free) await db.of('accounts').remove({ _id: other._id })
   return false
 }
 export const TAKEN = 'Somebody already signs in with that email address.'
 /** Gives somebody a way to sign in, or another one. Whoever was signed in as this person has to sign in again, and every link that was made for them or by them ends. */
-export async function setAccount(sql: Sql, { hotelId, staffId, email }: Pick<Account, 'hotelId' | 'staffId' | 'email'>, hash: string, browser?: string): Promise<Keys> {
-  await sql.query('insert into accounts (hotel_id, staff_id, email, password) values ($1, $2, $3, $4) on conflict (hotel_id, staff_id) do update set email = excluded.email, password = excluded.password', [hotelId, staffId, email.toLowerCase(), hash])
-  await lockOut(sql, hotelId, staffId)
-  await endLinks(sql, hotelId, staffId)
-  return begin(sql, hotelId, staffId, browser)
+export async function setAccount(db: Db, { hotelId, staffId, email }: Pick<Account, 'hotelId' | 'staffId' | 'email'>, hash: string, browser?: string): Promise<Keys> {
+  await db.of('accounts').changeOne({ _id: key(hotelId, staffId) }, { $set: { email: email.toLowerCase(), password: hash }, $setOnInsert: { ...whose(hotelId, staffId), recovery: '', turn: 0 } }, { put: true })
+  await lockOut(db, hotelId, staffId)
+  await endLinks(db, hotelId, staffId)
+  return begin(db, hotelId, staffId, browser)
 }
 
 // ---- when nobody remembers a password
@@ -213,22 +236,20 @@ function codesIn(text: string): string[] {
   return Array.from({ length: Math.max(all.length - 15, 0) }, (_, i) => print(all.slice(i, i + 16)))
 }
 /** A code to write down. It lets this one manager in without the password, once, and a new one ends the one before. */
-export async function newCode(sql: Sql, hotelId: Id, staffId: Id): Promise<string> {
+export async function newCode(db: Db, hotelId: Id, staffId: Id): Promise<string> {
   const code = Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('')).join('-')
-  await sql.query('update accounts set recovery = $3 where hotel_id = $1 and staff_id = $2', [hotelId, staffId, codesIn(code)[0]])
+  await db.of('accounts').change({ _id: key(hotelId, staffId) }, { $set: { recovery: codesIn(code)[0]! } })
   return code
 }
 /** The manager with this address, if the code is theirs. */
-export async function withCode(sql: Sql, email: string, code: string): Promise<Account | null> {
-  return (await sql.query<Account & Record<string, unknown>>(`${ACCOUNT} and p.role = 'manager' and a.email = $1 and a.recovery = any($2)`, [email.toLowerCase(), codesIn(code)])).rows[0] ?? null
-}
+export const withCode = async (db: Db, email: string, code: string): Promise<Account | null> => (await account(db, { email: email.toLowerCase(), recovery: { $in: codesIn(code) } }, 'manager')) ?? null
 
 // ---- inviting colleagues
 /** The part of the link that nobody can guess. An older link for the same person ends. */
-export async function makeInvite(sql: Sql, hotelId: Id, staffId: Id, by: Id): Promise<string> {
+export async function makeInvite(db: Db, hotelId: Id, staffId: Id, by: Id): Promise<string> {
   const token = secret()
-  await sql.query('delete from invites where ends_at < $1 or (hotel_id = $2 and staff_id = $3)', [Date.now(), hotelId, staffId])
-  await sql.query('insert into invites (id, hotel_id, staff_id, made_by, ends_at) values ($1, $2, $3, $4, $5)', [print(token), hotelId, staffId, by, Date.now() + 7 * DAY])
+  await db.of('invites').remove({ $or: [{ endsAt: { $lt: Date.now() } }, { staff: key(hotelId, staffId) }] })
+  await db.of('invites').add([{ _id: print(token), ...whose(hotelId, staffId), madeBy: by, endsAt: Date.now() + 7 * DAY }])
   return token
 }
 export interface Invited {
@@ -240,49 +261,51 @@ export interface Invited {
 }
 export async function invited(token: string): Promise<Invited | null> {
   if (token.length > 100 || token.length < 20) return null
-  return (await query<Invited & Record<string, unknown>>('select i.hotel_id as "hotelId", i.staff_id as "staffId", h.name as hotel, p.name, p.email from invites i join staff p on p.hotel_id = i.hotel_id and p.id = i.staff_id join hotels h on h.id = i.hotel_id where i.id = $1 and i.ends_at > $2 and p.active', [print(token), Date.now()])).rows[0] ?? null
+  const [i] = await db.of('invites').aggregate<{ hotel: Id; staffId: Id; p: { name: string; email: string }; h: { name: string } }>([{ $match: { _id: print(token), endsAt: { $gt: Date.now() } } }, ...PERSON, ...HOTEL])
+  return i ? { hotelId: i.hotel, staffId: i.staffId, hotel: i.h.name, name: i.p.name, email: i.p.email } : null
 }
 /** Nobody keeps a way in that they made for themselves. */
-const endLinks = (sql: Sql, hotelId: Id, by: Id) => sql.query('delete from invites where hotel_id = $1 and made_by = $2', [hotelId, by])
+const endLinks = (db: Db, hotelId: Id, by: Id) => db.of('invites').remove({ staff: within(hotelId), madeBy: by })
 /** Uses the link up. False: somebody else has just used it. */
-export const takeInvite = async (sql: Sql, token: string) => !!(await sql.query('delete from invites where id = $1 and ends_at > $2 returning id', [print(token), Date.now()])).rows[0]
+export const takeInvite = async (db: Db, token: string) => (await db.of('invites').remove({ _id: print(token), endsAt: { $gt: Date.now() } })) > 0
 export const OLD_LINK = 'This link was already used or is too old. Ask for a new one.'
 
-const withAccount = async (sql: Sql, hotelId: Id) => (await sql.query<{ id: Id }>('select staff_id as id from accounts where hotel_id = $1', [hotelId])).rows.map(r => r.id)
-export const canSignIn = async (sql: Sql, hotelId: Id, staffId: Id) => (await withAccount(sql, hotelId)).includes(staffId)
+const withAccount = async (db: Db, hotelId: Id) => (await db.of('accounts').find({ _id: within(hotelId) }, { fields: { staffId: 1 } })).map(a => a.staffId)
+export const canSignIn = async (db: Db, hotelId: Id, staffId: Id) => (await withAccount(db, hotelId)).includes(staffId)
 /** Who on the team can sign in, who has a link that they have not used yet, and which managers have a recovery code. */
 export async function whoCanSignIn(hotelId: Id): Promise<{ can: Id[]; invited: Id[]; code: Id[] }> {
-  const open = (await query<{ id: Id }>('select distinct staff_id as id from invites where hotel_id = $1 and ends_at > $2', [hotelId, Date.now()])).rows.map(r => r.id)
-  const code = (await query<{ id: Id }>(`select staff_id as id from accounts where hotel_id = $1 and recovery <> ''`, [hotelId])).rows.map(r => r.id)
-  return { can: await withAccount({ query }, hotelId), invited: open, code }
+  const open = (await db.of('invites').different('staffId', { staff: within(hotelId), endsAt: { $gt: Date.now() } })) as Id[]
+  const accounts = await db.of('accounts').find({ _id: within(hotelId) }, { fields: { staffId: 1, recovery: 1 } })
+  return { can: accounts.map(a => a.staffId), invited: open, code: accounts.filter(a => a.recovery).map(a => a.staffId) }
 }
 
 /** Keeps signing in the same as the list of colleagues: a new address counts at once, and whoever leaves is signed out and stays out. Should they come back, their password still works, with the address that stands in the list by then. */
-export async function followStaff(sql: Sql, hotelId: Id, changes: readonly Change[], after: HotelState) {
+export async function followStaff(db: Db, hotelId: Id, changes: readonly Change[], after: HotelState) {
   let left = false
   for (const c of changes) {
     if (c.t !== 'staff' || !c.was) continue
     const [was, now] = [c.was, c.now?.active ? c.now : null]
-    if (!now) await lockOut(sql, hotelId, c.id)
-    else if (now.role !== was.role) await askAgain(sql, hotelId, c.id)
+    if (!now) await lockOut(db, hotelId, c.id)
+    else if (now.role !== was.role) await askAgain(db, hotelId, c.id)
     if (was.active && was.role === 'manager' && now?.role !== 'manager') {
       left = true
-      await endLinks(sql, hotelId, c.id)
+      await endLinks(db, hotelId, c.id)
     }
     // A link for a manager is only made with a password, see invite(). One from before does not count any more.
-    if (was.role !== 'manager' && now?.role === 'manager') await sql.query('delete from invites where hotel_id = $1 and staff_id = $2', [hotelId, c.id])
-    const account = now && (await sql.query<{ email: string }>('select email from accounts where hotel_id = $1 and staff_id = $2', [hotelId, c.id])).rows[0]
+    if (was.role !== 'manager' && now?.role === 'manager') await db.of('invites').remove({ staff: key(hotelId, c.id) })
+    const mine = { _id: key(hotelId, c.id) }
+    const account = now && (await db.of('accounts').one(mine, { fields: { email: 1 } }))
     if (!account || account.email === now.email.toLowerCase()) continue
     if (now.email) {
-      await freeAddress(sql, now.email, hotelId, c.id)
-      await sql.query('update accounts set email = $3 where hotel_id = $1 and staff_id = $2', [hotelId, c.id, now.email.toLowerCase()])
+      await freeAddress(db, now.email, hotelId, c.id)
+      await db.of('accounts').change(mine, { $set: { email: now.email.toLowerCase() } })
     } else if (was.active) throw new Refused(`${now.name} signs in with that address, so it cannot be empty.`)
     // Their address was taken off the list while they were away. They need a new link.
-    else await sql.query('delete from accounts where hotel_id = $1 and staff_id = $2', [hotelId, c.id])
+    else await db.of('accounts').remove(mine)
   }
   if (!left || after.hotel.demo) return
   // A manager who has never signed in cannot help anybody.
-  const can = await withAccount(sql, hotelId)
+  const can = await withAccount(db, hotelId)
   const managers = after.all('staff').filter(s => s.active && s.role === 'manager')
   if (can.length && !managers.some(m => can.includes(m.id))) throw new Refused(`${managers[0]?.name ?? 'Nobody else'} cannot sign in yet. Send ${managers.length > 1 ? 'one of the other managers' : 'them'} a link first, or nobody could manage the hotel.`)
 }

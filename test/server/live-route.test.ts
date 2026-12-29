@@ -5,7 +5,7 @@ import { step } from '@/core/jobs'
 import type { Saved } from '@/core/types'
 import { savedFor } from '@/core/view'
 import { endSession, startSession } from '@/server/accounts'
-import { query } from '@/server/db'
+import { db, raw } from '@/server/db'
 import { openDemo } from '@/server/demo'
 import { act, readHotel } from '@/server/hotel'
 import { listeners, type News } from '@/server/live'
@@ -35,7 +35,7 @@ test('nobody hears anything without a session', async () => {
 test('a manager hears everything, a cleaner nothing about guests, and another hotel nothing at all', async () => {
   const [token, other] = [await openDemo(), await openDemo()]
   const lena = (await whoHas(token))!
-  const [manager, cleaner, stranger] = await Promise.all([listenAs(`theme=1; demo=${token}`), listenAs(`demo=${await startSession({ query }, lena.hotelId, 'amira')}`), listenAs(`demo=${other}`)])
+  const [manager, cleaner, stranger] = await Promise.all([listenAs(`theme=1; demo=${token}`), listenAs(`demo=${await startSession(db, lena.hotelId, 'amira')}`), listenAs(`demo=${other}`)])
   expect(manager.text.replace(/"now":\d{13}/, '"now":0')).toBe(`event: at\ndata: {"hotel":"${lena.hotelId}","who":"lena manager","version":1,"every":20000,"now":0}\n\n`)
   expect(cleaner.text).toContain('"who":"amira cleaner"')
 
@@ -78,7 +78,7 @@ describe('where the server sleeps between two answers, the browsers ask', () => 
       if (!done.ok) throw new Error(done.error)
       return done.saved[0]!
     }
-    return { lena, manager: `demo=${token}`, cleaner: `demo=${await startSession({ query }, lena.hotelId, 'amira')}`, note }
+    return { lena, manager: `demo=${token}`, cleaner: `demo=${await startSession(db, lena.hotelId, 'amira')}`, note }
   }
 
   test('nobody hears anything without a session', async () => {
@@ -107,17 +107,18 @@ describe('where the server sleeps between two answers, the browsers ask', () => 
     const { lena, manager, note } = await hotel()
     await note('Allergic to nuts')
     for (const from of [0, -5, 2, 9, 1e300, 'x', '1;drop', '']) expect(await askAs(manager, from)).toMatchObject({ at: { version: 2 }, changes: [] })
-    await query('update hotels set version = 100 where id = $1', [lena.hotelId])
+    await raw('hotels').updateOne({ _id: lena.hotelId }, { $set: { version: 100 } })
     expect(await askAs(manager, 1)).toMatchObject({ at: { version: 100 }, changes: [] })
   })
 
   test('only the last minutes are kept, and nothing of somebody whose details were removed', async () => {
     const { lena, note } = await hotel()
-    const kept = async () => (await query<{ version: number }>('select version from news where hotel_id = $1 order by version', [lena.hotelId])).rows.map(r => r.version)
+    const said = () => raw('news').find({ hotel: lena.hotelId, version: { $exists: true } }).sort({ version: 1 }).toArray()
+    const kept = async () => (await said()).map(n => n.version!)
     await note('Allergic to nuts')
     await note('Comes by train')
     expect(await kept()).toEqual([2, 3])
-    await query('update news set at = at - 700000 where hotel_id = $1 and version = 2', [lena.hotelId])
+    await raw('news').updateOne({ hotel: lena.hotelId, version: 2 }, { $inc: { at: -700_000 } })
     await note('Likes tea')
     expect(await kept()).toEqual([3, 4])
 
@@ -127,8 +128,8 @@ describe('where the server sleeps between two answers, the browsers ask', () => 
     const asked = await act(lena.hotelId, lena, order)
     const done = await act(lena.hotelId, lena, { ...order, expect: asked.ok ? [] : asked.ask! })
     expect(done).toMatchObject({ ok: true })
-    await until(async () => (await query('select 1 from removals where hotel_id = $1', [lena.hotelId])).rows.length === 0)
+    await until(async () => !(await raw('removals').countDocuments({ hotel: lena.hotelId })))
     expect((await kept()).every(v => v >= 5)).toBe(true)
-    expect(JSON.stringify((await query('select body from news where hotel_id = $1', [lena.hotelId])).rows)).not.toContain(guest.name)
+    expect(JSON.stringify(await said())).not.toContain(guest.name)
   })
 })

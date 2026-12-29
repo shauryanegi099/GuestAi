@@ -1,213 +1,250 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import pg from 'pg'
-import { beforeAll, expect, test, vi } from 'vitest'
-import { listen, query, snapshot, tx } from '@/server/db'
-import { ownDatabase, until } from './database'
+import { MongoError } from 'mongodb'
+import { afterEach, expect, test, vi } from 'vitest'
+import { Clash, db, key, listen, raw, snapshot, tx, within, type Db, type Kept } from '@/server/db'
+import { openDemo } from '@/server/demo'
+import { kept, ownDatabase, until, whoHas } from './database'
 
-const db = ownDatabase({ empty: true })
+const own = ownDatabase({ cuts: true })
 
-const one = async (text: string, values?: unknown[]) => (await query(text, values)).rows[0]
-/** Somebody else, over a connection of their own. */
-async function other<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
-  const c = new pg.Client({ connectionString: db.url })
-  await c.connect()
-  try {
-    return await fn(c)
-  } finally {
-    await c.end()
-  }
-}
+/** A small counter. */
+const of = (db: Db) => db.of('questions')
+const make = (_id: string, asked = 0): Kept['questions'] => ({ _id, who: _id, day: 1, asked })
+const count = async (_id: string) => (await raw('questions').findOne({ _id }))?.asked ?? null
+const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {})
+afterEach(() => void vi.restoreAllMocks())
 
-beforeAll(async () => {
-  await query('create table counters (id text primary key, n int not null)')
-  await query('create table things (id int primary key, day date, big bigint, at timestamptz, data jsonb)')
+test('what is written comes back the same, and what is not there is left out', async () => {
+  const body = 'Zoë 李 👩‍👧 "x" \\ {$set: 1} \n end'
+  const row = { _id: 'h/1', hotel: 'h', at: 1_798_000_000_123, version: 2 ** 31 + 5, body, person: undefined } as unknown as Kept['news']
+  await db.of('news').put(row)
+  const back = await db.of('news').one({ _id: 'h/1' })
+  expect(back).toEqual({ _id: 'h/1', hotel: 'h', at: 1_798_000_000_123, version: 2 ** 31 + 5, body })
+  expect('person' in back!).toBe(false)
+  await db.of('news').put({ ...row, at: 9_007_199_254_740_991 })
+  expect((await db.of('news').one({ _id: 'h/1' }))!.at).toBe(9_007_199_254_740_991)
 })
 
-test('dates stay text, moments and whole numbers become numbers', async () => {
-  const at = Date.UTC(2026, 2, 29, 1, 30, 0, 123)
-  await query('insert into things values (1, $1, $2, $3, $4)', ['2026-03-29', 9007199254740991, new Date(at), JSON.stringify([1, 'Zoë', null])])
-  expect(await one('select * from things where id = 1')).toEqual({ id: 1, day: '2026-03-29', big: 9007199254740991, at, data: [1, 'Zoë', null] })
-  expect(await one('select count(*) as n, max(at) as last from things')).toEqual({ n: 1, last: at })
-  expect(await one('select null::date as d, null::bigint as b, null::timestamptz as t')).toEqual({ d: null, b: null, t: null })
-})
-
-test('moments are the same in every time zone, before 1970 and with parts of a millisecond', async () => {
-  for (const zone of ['UTC', 'Asia/Kolkata', 'America/St_Johns']) {
-    const row = await tx(async sql => {
-      await sql.query(`set local time zone '${zone}'`)
-      return (await sql.query(`select '1969-12-31T23:59:59.250Z'::timestamptz as a, '2026-07-01T12:00:00.999999Z'::timestamptz as b`)).rows[0]
-    })
-    expect(row).toEqual({ a: -750, b: Date.UTC(2026, 6, 1, 12, 0, 0, 999) })
-  }
-})
-
-test('lists are read like single values', async () => {
-  expect(
-    await one(`select array['2026-01-01', null]::date[] as days, array[1, 2]::bigint[] as big, array['1970-01-01T00:00:01Z']::timestamptz[] as at, array[[1, 2], [3, 4]]::bigint[] as deep, '{}'::date[] as none`),
-  ).toEqual({ days: ['2026-01-01', null], big: [1, 2], at: [1000], deep: [[1, 2], [3, 4]], none: [] })
-})
-
-test('a number that JavaScript cannot hold is an error, not a wrong number', async () => {
-  await expect(query('select 9007199254740993::bigint as n')).rejects.toThrow('too large')
-  expect(await one('select 1 as fine')).toEqual({ fine: 1 })
+test('everything of one hotel is found, and nothing of another one with nearly the same name', async () => {
+  const all = ['demo-a', 'demo-a0', 'demo-a1', 'demo-a-', 'demo-', 'demo-A', 'demo-b']
+  await db.of('news').add(all.flatMap(h => ['0', 'x', '~', 'é'].map(id => ({ _id: key(h, id), hotel: h, at: 1 }))))
+  for (const h of all) expect((await db.of('news').find({ _id: within(h) })).map(x => x.hotel), h).toEqual([h, h, h, h])
 })
 
 test('a transaction happens as a whole or not at all', async () => {
-  await tx(async sql => {
-    await sql.query(`insert into counters values ('whole', 1)`)
-    await sql.query(`update counters set n = 2 where id = 'whole'`)
+  await tx(async db => {
+    await of(db).add([make('whole', 1)])
+    await of(db).change({ _id: 'whole' }, { $set: { asked: 2 } })
   })
-  expect(await one(`select n from counters where id = 'whole'`)).toEqual({ n: 2 })
-
-  const stopped = tx(async sql => {
-    await sql.query(`update counters set n = 3 where id = 'whole'`)
+  expect(await count('whole')).toBe(2)
+  const stopped = tx(async db => {
+    await of(db).change({ _id: 'whole' }, { $set: { asked: 3 } })
     throw new Error('changed my mind')
   })
   await expect(stopped).rejects.toThrow('changed my mind')
-  expect(await one(`select n from counters where id = 'whole'`)).toEqual({ n: 2 })
+  expect(await count('whole')).toBe(2)
 })
 
 test('an error that was swallowed inside does not look like success', async () => {
-  const swallowed = tx(async sql => {
-    await sql.query(`insert into counters values ('swallowed', 1)`)
-    await sql.query('select 1 / 0').catch(() => {})
+  const swallowed = tx(async db => {
+    await of(db).add([make('swallowed')])
+    await of(db).add([{ ...make('bad'), asked: -1 }]).catch(() => {})
   })
   await expect(swallowed).rejects.toThrow('swallowed')
-  expect(await one(`select count(*) as n from counters where id = 'swallowed'`)).toEqual({ n: 0 })
+  expect(await count('swallowed')).toBeNull()
 })
 
-test('a statement that comes after the end is refused', async () => {
+test('a call that comes after the end is refused', async () => {
   let late: Promise<unknown> | undefined
-  await tx(async sql => {
-    late = wait(50).then(() => sql.query(`insert into counters values ('late', 1)`))
+  await tx(async db => {
+    late = wait(50).then(() => of(db).add([make('late')]))
     late.catch(() => {})
   })
   await expect(late).rejects.toThrow('already over')
-  expect(await one(`select count(*) as n from counters where id = 'late'`)).toEqual({ n: 0 })
+  expect(await count('late')).toBeNull()
 })
 
 test('transactions that collide are run again until each has happened exactly once', async () => {
-  await query(`insert into counters values ('race', 0)`)
+  await of(db).add([make('race')])
   let runs = 0
   const add = () =>
-    tx(
-      async sql => {
-        runs++
-        const { rows } = await sql.query<{ n: number }>(`select n from counters where id = 'race'`)
-        await wait(5)
-        await sql.query(`update counters set n = $1 where id = 'race'`, [rows[0]!.n + 1])
-      },
-      { level: 'serializable', tries: 50 },
-    )
+    tx(async db => {
+      runs++
+      const { asked } = (await of(db).one({ _id: 'race' }))!
+      await wait(5)
+      await of(db).change({ _id: 'race' }, { $set: { asked: asked + 1 } })
+    })
   await Promise.all(Array.from({ length: 8 }, add))
-  expect(await one(`select n from counters where id = 'race'`)).toEqual({ n: 8 })
+  expect(await count('race')).toBe(8)
   expect(runs).toBeGreaterThan(8)
 })
 
-test('two transactions that wait for each other both happen', async () => {
-  await query(`insert into counters values ('a', 0), ('b', 0)`)
-  let runs = 0
+test('two transactions that want the same two things both happen', async () => {
+  await of(db).add([make('a'), make('b')])
   const both = (first: string, second: string) =>
-    tx(async sql => {
-      runs++
-      await sql.query('update counters set n = n + 1 where id = $1', [first])
+    tx(async db => {
+      await of(db).change({ _id: first }, { $inc: { asked: 1 } })
       await wait(100)
-      await sql.query('update counters set n = n + 1 where id = $1', [second])
+      await of(db).change({ _id: second }, { $inc: { asked: 1 } })
     })
   await Promise.all([both('a', 'b'), both('b', 'a')])
-  expect((await query(`select n from counters where id in ('a', 'b')`)).rows).toEqual([{ n: 2 }, { n: 2 }])
-  expect(runs).toBe(3)
+  expect([await count('a'), await count('b')]).toEqual([2, 2])
 })
 
 test('it gives up in the end, and other errors are not repeated', async () => {
   const always = vi.fn(async () => {
-    throw Object.assign(new Error('not serializable'), { code: '40001' })
+    throw new MongoError('somebody is there', { errorLabels: ['TransientTransactionError'] } as never)
   })
-  await expect(tx(always, { tries: 3 })).rejects.toThrow('not serializable')
-  expect(always).toHaveBeenCalledTimes(3)
+  const label = vi.spyOn(MongoError.prototype, 'hasErrorLabel').mockReturnValue(true)
+  await expect(tx(always, { patience: 100 })).rejects.toThrow('somebody is there')
+  expect(always.mock.calls.length).toBeGreaterThan(2)
+  label.mockRestore()
 
-  const twice = vi.fn(async (sql: { query: typeof query }) => sql.query(`insert into counters values ('whole', 1)`))
-  await expect(tx(twice)).rejects.toMatchObject({ code: '23505' })
+  await of(db).add([make('once')])
+  const twice = vi.fn((db: Db) => of(db).add([make('once')]))
+  await expect(tx(twice)).rejects.toBeInstanceOf(Clash)
   expect(twice).toHaveBeenCalledTimes(1)
 })
 
-test('a snapshot does not see what is saved while it reads', async () => {
-  await query(`insert into counters values ('calm', 1)`)
-  const read = `select n from counters where id = 'calm'`
-  const seen = await snapshot(async sql => {
-    const before = (await sql.query(read)).rows[0]
-    await other(c => c.query(`update counters set n = 2 where id = 'calm'`))
-    return [before, (await sql.query(read)).rows[0]]
-  })
-  expect(seen).toEqual([{ n: 1 }, { n: 1 }])
-  expect(await one(read)).toEqual({ n: 2 })
-  await expect(snapshot(sql => sql.query(`update counters set n = 3 where id = 'calm'`))).rejects.toMatchObject({ code: '25006' })
+test('orders for one hotel come one after the other, each one on what the one before has saved', async () => {
+  const { hotelId } = (await whoHas(await openDemo()))!
+  // Eight of them as if they came from eight servers, and eight from this one.
+  const order = (hotel?: string) =>
+    tx(async db => {
+      const h = (await db.lock(hotelId))!
+      expect(db.holds(hotelId)).toBe(true)
+      const n = await db.of('news').count({ hotel: hotelId, person: 'order' })
+      await db.of('news').add([{ _id: key(hotelId, `n${n}`), hotel: hotelId, at: h.turn, person: 'order' }])
+    }, { hotel })
+  await Promise.all(Array.from({ length: 16 }, (_, i) => order(i % 2 ? hotelId : undefined)))
+  expect(await raw('news').countDocuments({ hotel: hotelId, person: 'order' })).toBe(16)
+  await expect(db.lock(hotelId)).rejects.toThrow('only be held in a transaction')
+  expect(await tx(db => db.lock('nobody'))).toBeNull()
+  expect(await tx(async db => db.holds(hotelId))).toBe(false)
+  // Somebody who waits for a turn that they have themselves would wait for ever.
+  await expect(tx(() => tx(async () => {}, { hotel: hotelId }), { hotel: hotelId })).rejects.toThrow('waits for itself')
 })
 
-test('the time limits hold inside a transaction, and stay behind with nobody', async () => {
-  const limits = async (sql: { query: typeof query }) =>
-    Object.values((await sql.query<Record<string, string>>(`select current_setting('statement_timeout') as a, current_setting('lock_timeout') as b, current_setting('idle_in_transaction_session_timeout') as c`)).rows[0]!)
-  expect(await tx(limits)).toEqual(['20s', '10s', '20s'])
-  expect(await limits({ query })).toEqual(['0', '0', '0'])
+test('a snapshot does not see what is saved while it reads, and cannot write', async () => {
+  await of(db).add([make('calm', 1)])
+  const seen = await snapshot(async s => {
+    const before = await of(s).one({ _id: 'calm' })
+    await of(db).change({ _id: 'calm' }, { $set: { asked: 2 } })
+    return [before!.asked, (await of(s).one({ _id: 'calm' }))!.asked]
+  })
+  expect(seen).toEqual([1, 1])
+  expect(await count('calm')).toBe(2)
+  await expect(snapshot(s => of(s).change({ _id: 'calm' }, { $set: { asked: 3 } }))).rejects.toThrow()
+  expect(await count('calm')).toBe(2)
 })
 
-test('a connection that breaks in the middle ends that transaction and nothing else', async () => {
-  const broken = tx(async sql => {
-    const { rows } = await sql.query<{ pid: number }>(`insert into counters values ('broken', 1) returning pg_backend_pid() as pid`)
-    // Nothing is running on the connection when it breaks. This is the moment that would end the process.
-    await other(c => c.query('select pg_terminate_backend($1)', [rows[0]!.pid]))
-    await wait(100)
-    await sql.query('select 1')
+test('MongoDB itself refuses what does not look right, and what is there already, and says which rule it was', async () => {
+  const { hotelId } = (await whoHas(await openDemo()))!
+  const b = (await kept('bookings', hotelId))[0]!
+  const rule = (work: Promise<unknown>) => work.then(() => 'taken', (e: unknown) => (e instanceof Clash ? e.rule : e))
+  const more = (change: object) => rule(db.of('bookings').add([{ ...b, _id: key(hotelId, 'more'), id: 'more', ref: 999_999, outside: null, ...change }]))
+  expect(await more({ ref: b.ref })).toBe('bookings_ref')
+  for (const wrong of [{ status: 'gone' }, { from: b.to + 1 }, { from: 1.5 }, { people: 0 }, { guestId: null }, { prices: [-1] }, { ref: NaN }]) expect(await more(wrong), JSON.stringify(wrong)).toBe('bookings')
+  expect(await more({ outside: 'Cloudbeds 1' })).toBe('taken')
+  expect(await rule(db.of('bookings').change({ _id: b._id }, { $set: { outside: 'Cloudbeds 1' } }))).toBe('bookings_outside')
+  expect(await rule(db.of('hotels').change({ _id: hotelId }, { $set: { currency: 'dollars' } }))).toBe('hotels')
+})
+
+test('what stands on a bill, in a message and in the record can only be added', async () => {
+  const { hotelId: hotel } = (await whoHas(await openDemo()))!
+  for (const name of ['lines', 'messages', 'log'] as const) {
+    const it = db.of(name)
+    const one = { _id: (await kept(name, hotel))[0]!._id }
+    const row = (await raw(name).findOne(one as never)) as never
+    const no = 'can never be changed or removed'
+    await expect(it.change({ hotel }, { $set: { by: 'x' } }), name).rejects.toThrow(no)
+    await expect(it.changeOne(one, { $set: { by: 'x' } }), name).rejects.toThrow(no)
+    await expect(it.changeEach([{ ...one, set: { by: 'x' } }]), name).rejects.toThrow(no)
+    await expect(it.put(row), name).rejects.toThrow(no)
+    await expect(it.remove({ hotel }), name).rejects.toThrow(no)
+    await expect(it.take(one), name).rejects.toThrow(no)
+    await expect(tx(db => db.of(name).remove({ hotel })), name).rejects.toThrow(no)
+    // After the cleaning it is closed again.
+    await expect(tx(async db => {
+      await db.cleaning(async () => {})
+      await db.of(name).remove({ hotel })
+    }), name).rejects.toThrow(no)
+  }
+  await expect(db.of('log').change({ hotel }, { $set: { undo: 'undone', by: 'x' } })).rejects.toThrow('can never be changed')
+  await expect(db.cleaning(async () => {})).rejects.toThrow('only possible in a transaction')
+})
+
+test('a connection that breaks in the middle does not make anything happen twice, or by half', async () => {
+  let runs = 0
+  await tx(async db => {
+    runs++
+    await of(db).add([make('broken', runs)])
+    if (runs === 1) own.cut()
+    await of(db).add([make('broken too', runs)])
   })
-  await expect(broken).rejects.toThrow()
-  expect(await one(`select count(*) as n from counters where id = 'broken'`)).toEqual({ n: 0 })
+  expect(runs).toBeGreaterThan(1)
+  expect([await count('broken'), await count('broken too')]).toEqual([runs, runs])
 })
 
 test('connections that die while nobody uses them are replaced', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  await Promise.all([1, 2, 3].map(() => query('select pg_sleep(0.05)')))
-  const killed = await other(c => c.query<{ n: number }>(`select count(pg_terminate_backend(pid))::int as n from pg_stat_activity where application_name = 'guest-ai' and datname = $1`, [db.name]))
-  expect(killed.rows[0]!.n).toBeGreaterThan(2)
-  await until(() => warn.mock.calls.length === killed.rows[0]!.n)
-  expect(await one('select 1 as x')).toEqual({ x: 1 })
-  warn.mockRestore()
+  await Promise.all([1, 2, 3].map(n => of(db).add([make(`idle ${n}`)])))
+  for (let i = 0; i < 3; i++) {
+    expect(own.cut()).toBeGreaterThan(0)
+    await wait(i * 20)
+    expect(await count('idle 1')).toBe(0)
+    own.cut()
+    await of(db).add([make(`after ${i}`)])
+    expect(await count(`after ${i}`)).toBe(0)
+  }
 })
 
 test('when all connections are taken, a question waits its turn', async () => {
-  // Longer than the usual limit for reaching a server, which once counted here too.
-  const busy = Array.from({ length: 10 }, () => query('select pg_sleep(5.5)'))
-  expect(await one('select 1 as here')).toEqual({ here: 1 })
+  await of(db).add([make('slow')])
+  const busy = Array.from({ length: 10 }, () => raw('questions').find({ _id: 'slow', $where: 'sleep(2500) || true' }).toArray())
+  expect(await count('slow')).toBe(0)
   await Promise.all(busy)
 })
 
-test('failures leave no connection behind', async () => {
-  await Promise.all(Array.from({ length: 60 }, (_, i) => tx(sql => sql.query(i % 2 ? 'select 1 / 0' : 'nonsense')).catch(() => {})))
-  const { rows } = await query<{ state: string }>(`select state from pg_stat_activity where application_name = 'guest-ai' and datname = $1 and pid <> pg_backend_pid()`, [db.name])
-  expect(rows.length).toBeLessThan(10)
-  expect(rows.every(r => r.state === 'idle')).toBe(true)
+test('failures leave nothing open behind', async () => {
+  const held = async () => {
+    const [s] = (await raw('news').db.client.db('admin').aggregate([{ $currentOp: { allUsers: true, idleSessions: true } }, { $match: { 'transaction.parameters.autocommit': false, appName: 'guest-ai' } }, { $count: 'n' }]).toArray()) as { n: number }[]
+    return s?.n ?? 0
+  }
+  const before = await held()
+  await Promise.all(Array.from({ length: 60 }, (_, i) => tx(async db => {
+    await of(db).add([make(`fails ${i}`)])
+    if (i % 2) throw new Error('no')
+    await of(db).add([make(`fails ${i}`)])
+  }).catch(() => {})))
+  expect(await raw('questions').countDocuments({ _id: /^fails/ })).toBe(0)
+  // Other test files have transactions of their own.
+  await until(async () => (await held()) <= before + 4)
 })
 
-test('listening goes on after the connection was lost, and says so', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+test('listening hears what was saved, in order and never what was not, and goes on after the connection was lost', async () => {
+  quiet()
   const heard: string[] = []
   const back: boolean[] = []
-  const stop = listen('try "it"', text => heard.push(text), again => back.push(again))
+  const stop = listen(n => n.hotel === 'ears' && heard.push(n._id), again => back.push(again))
   await until(() => back.length === 1)
-  const say = (text: string) => query('select pg_notify($1, $2)', ['try "it"', text])
+  const say = (id: string) => db.of('news').put({ _id: key('ears', id), hotel: 'ears', at: 1 })
   await say('one')
-  await until(() => heard.length === 1)
-
-  await other(c => c.query(`select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'guest-ai listen' and datname = $1`, [db.name]))
-  await until(() => back.length === 2)
+  await tx(async db => {
+    await db.of('news').add([{ _id: key('ears', 'never'), hotel: 'ears', at: 1 }])
+    throw new Error('no')
+  }).catch(() => {})
   await say('two')
   await until(() => heard.length === 2)
-  expect(heard).toEqual(['one', 'two'])
-  expect(back).toEqual([false, true])
+
+  own.cut()
+  await say('three')
+  await until(() => heard.length === 3)
+  await say('four')
+  await until(() => heard.length === 4)
+  expect(heard).toEqual(['one', 'two', 'three', 'four'].map(x => key('ears', x)))
 
   await stop()
-  await until(async () => (await one(`select count(*) as n from pg_stat_activity where application_name = 'guest-ai listen' and datname = $1`, [db.name]))!.n === 0)
-  await say('three')
-  await wait(50)
-  expect(heard).toEqual(['one', 'two'])
-  warn.mockRestore()
+  await say('five')
+  await wait(100)
+  expect(heard).toHaveLength(4)
 })

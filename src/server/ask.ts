@@ -8,9 +8,10 @@ import { Look } from '@/core/look'
 import { HotelState } from '@/core/state'
 import { dataFor, entriesFor } from '@/core/view'
 import { Refused, SignedOut, stillIn, type Me } from './accounts'
-import { query } from './db'
+import { db } from './db'
 import { readHotel, readLog } from './hotel'
 import { Busy, inPace } from './pace'
+import { oneMore } from './questions'
 import { claudeIsOn, find, reportFor } from './read'
 
 /** One person waits for this, so it ends after a minute, whatever happens. A list of a hundred guests takes longer to read. Vercel stops everything after five minutes. */
@@ -40,11 +41,8 @@ export const client = () => (state().client ??= new Anthropic({ timeout: WITH_FI
 export async function mayAsk(me: Me, now = Date.now()): Promise<boolean> {
   if (!inPace(`ask ${me.hotelId}`, PER_MINUTE, { now })) throw new Busy()
   const most = perDay()
-  return most >= 1 && (await query(
-    `insert into questions (who, day, asked) select case when demo then 'demo' else id end, case when demo then $2 else open_day end, 1 from hotels where id = $1
-     on conflict (who, day) do update set asked = questions.asked + 1 where questions.asked < $3 returning asked`,
-    [me.hotelId, Math.floor(now / 86_400_000), Math.floor(most)],
-  )).rows.length > 0
+  const h = await db.of('hotels').one({ _id: me.hotelId }, { fields: { openDay: 1 } })
+  return !!h && oneMore(me.demo ? 'demo' : me.hotelId, me.demo ? Math.floor(now / 86_400_000) : h.openDay, Math.floor(most))
 }
 
 const sendWith = (signal: AbortSignal): Send => async (params, onText) => {
@@ -74,7 +72,7 @@ export async function answer(me: Me, q: Question, tell: (p: Piece) => void, send
   const by = { id: me.id, name: me.name, role: me.role }
   const desk: Desk = {
     look: Look.at(HotelState.from(dataFor(me.role, h.data()), h.version), now), by,
-    entries: entriesFor(me.role, await readLog({ query }, me.hotelId, { most: 60, role: me.role })),
+    entries: entriesFor(me.role, await readLog(db, me.hotelId, { most: 60, role: me.role })),
     async older(text) {
       const mine = desk.look.h
       const more = (await find(me, { text })).rows.filter(c => !mine.get(c.t, c.id))

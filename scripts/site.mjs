@@ -2,7 +2,8 @@
 import { spawn } from 'node:child_process'
 import net from 'node:net'
 import path from 'node:path'
-import { ensure, leave, Plain, root, start, url } from './db.mjs'
+import { leave, Plain, root, start, url } from './db.mjs'
+import { carry } from './from-postgres.mjs'
 
 export const port = Number(process.env.PORT || 3700)
 /** Where Next puts what it builds. The same rule is in next.config.ts. */
@@ -50,13 +51,15 @@ export async function site(/** @type {'dev' | 'start'} */ command) {
 
   try {
     await start()
-    await ensure()
     if (asked) return
-    child = next([command, '-p', String(port), '-H', process.env.NETWORK ? '0.0.0.0' : 'localhost'], { DATABASE_URL: url() })
+    const brought = await carry()
+    if (brought) console.log(brought)
+    if (asked) return
+    child = next([command, '-p', String(port), '-H', process.env.NETWORK ? '0.0.0.0' : 'localhost'], { MONGODB_URI: url() })
     const code = await ended(child)
     if (!asked) process.exitCode = code
   } catch (e) {
-    // Ctrl+C can hit a program of PostgreSQL in the very moment in which it is started, and then that one fails.
+    // Ctrl+C can come in the very moment in which the database is started, and then that fails.
     if (!asked) throw e
   } finally {
     await leave()

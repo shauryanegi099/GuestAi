@@ -7,7 +7,7 @@ import { report, type Report } from '@/core/report'
 import type { Change, Entry, Id } from '@/core/types'
 import { changesFor, dataFor, entriesFor, savedFor } from '@/core/view'
 import type { Me } from './accounts'
-import { query, snapshot } from './db'
+import { db, snapshot } from './db'
 import { readHotel, readLog, type Answer } from './hotel'
 import { BACK, findOlder, loadOlder, loadPeriod } from './rows'
 import { sleeps } from './where'
@@ -33,8 +33,8 @@ export async function startFor(me: Me, older: readonly Id[] = []): Promise<Start
   const h = await readHotel(me.hotelId)
   if (!h) return null
   const missing = me.role === 'cleaner' ? [] : older.filter(id => !h.get('bookings', id) && !h.get('threads', id))
-  const more = missing.length ? (await snapshot(sql => loadOlder(sql, me.hotelId, missing))).filter(c => !h.get(c.t, c.id)) : []
-  const entries = await readLog({ query }, me.hotelId, { most: 60, role: me.role })
+  const more = missing.length ? (await snapshot(db => loadOlder(db, me.hotelId, missing))).filter(c => !h.get(c.t, c.id)) : []
+  const entries = await readLog(db, me.hotelId, { most: 60, role: me.role })
   const { session: _, oldCookie: __, ...you } = me
   return { me: you, version: h.version, data: pack(dataFor(me.role, (more.length ? h.with(more) : h).data())), now: Date.now(), entries: entriesFor(me.role, entries.filter(e => e.version <= h.version)), claude: claudeIsOn(), asks: sleeps() }
 }
@@ -46,17 +46,17 @@ export const answerFor = (me: Me, a: Answer): Answer & { now: number } => ({ ...
 export async function find(me: Me, { text, id }: { text?: string; id?: Id }): Promise<{ version: number; rows: Change[]; now: number }> {
   const now = Date.now()
   if (me.role === 'cleaner') return { version: 0, rows: [], now }
-  return snapshot(async sql => {
-    const version = (await sql.query<{ version: number }>('select version from hotels where id = $1', [me.hotelId])).rows[0]?.version ?? 0
-    const ids = id ? [id] : await findOlder(sql, me.hotelId, text ?? '', 20)
+  return snapshot(async db => {
+    const version = (await db.of('hotels').one({ _id: me.hotelId }, { fields: { version: 1 } }))?.version ?? 0
+    const ids = id ? [id] : await findOlder(db, me.hotelId, text ?? '', 20)
     // Only these bookings, not everything the same guests ever did.
-    return { version, rows: ids.length ? changesFor(me.role, await loadOlder(sql, me.hotelId, ids)) : [], now }
+    return { version, rows: ids.length ? changesFor(me.role, await loadOlder(db, me.hotelId, ids)) : [], now }
   })
 }
 
 /** Who was in which room on some nights from long ago, and what they paid. The browser has the hotel, its rooms and its types already. */
 export async function nightsFor(me: Me, from: Day, to: Day): Promise<{ rows: string } | null> {
-  const then = me.role === 'cleaner' ? null : await snapshot(sql => loadPeriod(sql, me.hotelId, from, to, null))
+  const then = me.role === 'cleaner' ? null : await snapshot(db => loadPeriod(db, me.hotelId, from, to, null))
   return then && { rows: pack({ ...then.data(), hotel: [], types: [], rooms: [], staff: [] }) }
 }
 
@@ -68,6 +68,6 @@ export async function reportFor(me: Me, from: Day, to: Day): Promise<Report | nu
   if (from >= l.today - BACK + 32) return report(l, from, to)
   const MS = 86_400_000
   const { clockShift } = h.hotel
-  const then = await snapshot(sql => loadPeriod(sql, me.hotelId, from, to, [(from - 2) * MS - clockShift, (to + 2) * MS - clockShift]))
+  const then = await snapshot(db => loadPeriod(db, me.hotelId, from, to, [(from - 2) * MS - clockShift, (to + 2) * MS - clockShift]))
   return then && report(Look.at(then, Date.now()), from, to)
 }

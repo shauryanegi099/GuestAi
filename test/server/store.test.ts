@@ -6,14 +6,14 @@ import { Look } from '@/core/look'
 import { HotelState } from '@/core/state'
 import type { Role } from '@/core/types'
 import { dataFor } from '@/core/view'
-import { query, snapshot } from '@/server/db'
+import { raw, snapshot } from '@/server/db'
 import { openDemo } from '@/server/demo'
 import { readHotel } from '@/server/hotel'
 import { loadHotel } from '@/server/rows'
 import { differ, inspect } from '../core/kit'
 import { anyStep, dice } from '../core/play'
 import { browserFor, demoFor, knock, longAgo, openSession, pause, Radio, until } from './browsers'
-import { ownDatabase, whoHas } from './database'
+import { ownDatabase, setHotel, whoHas } from './database'
 
 ownDatabase()
 describe('one browser', () => {
@@ -84,8 +84,8 @@ describe('one browser', () => {
     const guest = h.get('guests', old.guestId)!
     await longAgo(hotelId, old.id)
     const now = { ...guest, name: 'Zoë Änderung', phone: '+49 (30) 1234-567' }
-    await query('update guests set name = $3, phone = $4, search = $5 where hotel_id = $1 and id = $2', [hotelId, guest.id, now.name, now.phone, searchText(now)])
-    await query('update hotels set version = version + 1 where id = $1', [hotelId])
+    await raw('guests').updateOne({ hotel: hotelId, id: guest.id }, { $set: { name: now.name, phone: now.phone, search: searchText(now) } })
+    await setHotel(hotelId)
     const { store, close } = await browserFor(token, new Radio(hotelId, dice(1), 0), dice(1))
     expect(store.look.booking(old.id)).toBeNull()
     for (const text of ['zoe', 'ZOË anderung', 'nderung zo', 'aenderung', '4930123', '030 1234567', '+49 30 1234', String(old.ref), `#${old.ref}`]) expect(await store.find(text), text).toContain(old.id)
@@ -165,7 +165,7 @@ describe('many browsers', () => {
     // The network is good again, and the next copy that somebody asks for arrives.
     radio.good = true
     await radio.send()
-    const truth = (await snapshot(async sql => loadHotel(sql, hotelId, Look.at((await readHotel(hotelId))!, Date.now()).today)))!
+    const truth = (await snapshot(async db => loadHotel(db, hotelId, Look.at((await readHotel(hotelId))!, Date.now()).today)))!
     await until('everybody has heard everything', () => all.every(({ store }) => store.look.h.version === truth.version && store.state.getState().waiting === 0))
     clearInterval(life)
     expect(done).toBeGreaterThan(20)

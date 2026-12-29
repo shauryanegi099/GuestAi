@@ -1,15 +1,15 @@
-// The private PostgreSQL of this project: its own data in .data/, its own port, only reachable from this computer.
-// No other PostgreSQL on the computer is read, started or stopped.
+// The private MongoDB of this project: its own data in .data/, its own port, only reachable from this computer.
+// No other MongoDB on the computer is read, started or stopped.
 //
-//   pnpm db start | stop [--yes] | status | url [name] | create <name> | drop <name> | reset --yes | migrate
-import { spawn } from 'node:child_process'
+//   pnpm db start | stop [--yes] | status | url [name] | drop <name> | reset --yes | migrate
+import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import pg from 'pg'
+import { MongoClient } from 'mongodb'
 
 export const root = path.resolve(import.meta.dirname, '..')
 for (const f of ['.env.local', '.env']) {
@@ -17,14 +17,18 @@ for (const f of ['.env.local', '.env']) {
 }
 
 const data = path.join(root, '.data')
-const cluster = path.join(data, 'pg')
-const log = path.join(data, 'pg.log')
-const secret = path.join(data, 'password')
+const folder = path.join(data, 'mongo')
+const log = path.join(data, 'mongo.log')
+const secret = path.join(data, 'mongo.password')
+/** With this the server knows the others of its kind. There is only one, but MongoDB asks for it as soon as there is a password. */
+const keyFile = path.join(data, 'mongo.key')
 const lock = path.join(data, 'lock')
-const using = path.join(data, 'using')
-const passing = path.join(data, 'stop-when-unused')
-const PORT = Number(process.env.DB_PORT || 5544)
+const using = path.join(data, 'mongo-used-by')
+const passing = path.join(data, 'mongo-stop-when-unused')
+const PORT = Number(process.env.DB_PORT || 5545)
 const USER = 'guest_ai'
+/** Only a set of servers can save several things at once and tell what is new. A set can also be one server. */
+const SET = 'guest-ai'
 
 /** The database of this site. A second site (COPY=name) has its own. */
 export const main = process.env.COPY ? `guest_ai_${process.env.COPY}` : 'guest_ai'
@@ -32,82 +36,27 @@ export const main = process.env.COPY ? `guest_ai_${process.env.COPY}` : 'guest_a
 /** An error whose message is meant for the person at the keyboard. */
 export class Plain extends Error {}
 
-// ---- The programs of PostgreSQL
+// ---- The program
 
-/**
- * Runs one of them to its end. Ctrl+C in a terminal goes to every program there, but these must finish what they have begun, so they run detached from it.
- * @param {string} dir
- * @param {string} name
- * @param {string[]} args
- * @param {{ input?: string, deaf?: boolean }} [options] deaf: what it says is not wanted
- * @returns {Promise<{ code: number | null, said: string }>} the code is 0 if all went well, and null if something killed it
- */
-function tool(dir, name, args, { input = '', deaf = false } = {}) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(path.join(dir, name), args, { env: env(), detached: true, stdio: deaf ? 'ignore' : 'pipe' })
-    let said = ''
-    p.stdout?.on('data', d => (said += d))
-    p.stderr?.on('data', d => (said += d))
-    p.on('error', reject)
-    p.on('close', code => resolve({ code, said }))
-    p.stdin?.on('error', () => {})
-    p.stdin?.end(input)
-  })
-}
-
-/** @type {{ dir: string, major: number }[] | undefined} */
+/** @type {string | undefined} */
 let found
-/** Every complete PostgreSQL on this computer, in the order in which we would like to use them. */
-async function programs() {
+/** The newest MongoDB on this computer that is new enough. */
+async function mongod() {
   if (found) return found
-  const versions = (/** @type {string} */ dir, /** @type {(name: string) => boolean} */ ok = () => true) =>
-    fs.existsSync(dir) ? fs.readdirSync(dir).filter(ok).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map(v => path.join(dir, v, 'bin')) : []
-  const asked = process.env.PG_BIN
-  const dirs = asked
-    ? [asked]
-    : [
-        ...(process.env.PATH ?? '').split(path.delimiter).filter(Boolean),
-        '/Applications/Postgres.app/Contents/Versions/latest/bin',
-        ...versions('/Applications/Postgres.app/Contents/Versions', v => v !== 'latest'),
-        ...versions('/opt/homebrew/opt', v => v.startsWith('postgresql')),
-        ...versions('/usr/local/opt', v => v.startsWith('postgresql')),
-        ...versions('/usr/lib/postgresql'),
-      ]
-  /** @type {{ dir: string, major: number }[]} */
-  const list = []
-  for (const dir of new Set(dirs)) {
-    if (!['postgres', 'initdb', 'pg_ctl'].every(p => fs.existsSync(path.join(dir, p)))) continue
-    const { said } = await tool(dir, 'postgres', ['--version']).catch(() => ({ said: '' }))
-    const major = Number(/ (\d+)/.exec(said)?.[1])
-    if (major >= 15) list.push({ dir, major })
+  const asked = process.env.MONGOD
+  const versions = (/** @type {string} */ dir) =>
+    fs.existsSync(dir) ? fs.readdirSync(dir).filter(v => v.startsWith('mongodb-')).sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map(v => path.join(dir, v, 'bin/mongod')) : []
+  const files = asked ? [asked] : [...(process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map(d => path.join(d, 'mongod')), ...versions('/opt/homebrew/opt'), ...versions('/usr/local/opt')]
+  for (const file of new Set(files)) {
+    if (!fs.existsSync(file)) continue
+    const major = await new Promise(resolve => execFile(file, ['--version'], (e, said) => resolve(e ? 0 : Number(/v(\d+)\./.exec(said)?.[1]))))
+    if (major >= 7) return (found = file)
   }
-  if (!list.length) {
-    throw new Plain(
-      asked
-        ? `PG_BIN is ${asked}, but PostgreSQL 15 or newer is not there. It must be the folder that holds postgres, initdb and pg_ctl.`
-        : 'PostgreSQL is not installed on this computer. Install Postgres.app from postgresapp.com, open it once, then try again. If it is installed in an unusual place, set PG_BIN to the folder that holds postgres, initdb and pg_ctl.',
-    )
-  }
-  return (found = list)
-}
-
-/** The programs that fit our data. The data of one major version cannot be opened by another. */
-async function bin() {
-  const list = await programs()
-  const file = path.join(cluster, 'PG_VERSION')
-  const major = fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : list[0]?.major
-  const fit = list.find(p => p.major === major)
-  if (!fit) throw new Plain(`The data in ${cluster} was made by PostgreSQL ${major}, and only ${list.map(p => p.major).join(', ')} is installed. Install PostgreSQL ${major}, or set PG_BIN to its folder.`)
-  return fit
-}
-
-/** Our settings only. PGDATA, PGHOST and the like could point the programs at another server. */
-function env() {
-  // Without a locale, PostgreSQL on a Mac refuses to start ("postmaster became multithreaded").
-  /** @type {NodeJS.ProcessEnv} */
-  const e = { ...process.env, LC_ALL: 'C' }
-  for (const k of Object.keys(e)) if (k.startsWith('PG')) delete e[k]
-  return e
+  throw new Plain(
+    asked
+      ? `MONGOD is ${asked}, but MongoDB 7 or newer is not there. It must be the program mongod itself.`
+      : 'MongoDB is not installed on this computer. Install it with: brew tap mongodb/brew && brew install mongodb-community. If it is installed in an unusual place, set MONGOD to the program mongod. Or put the address of a database that runs elsewhere into MONGODB_URI.',
+  )
 }
 
 // ---- The server
@@ -149,44 +98,93 @@ function alive(/** @type {string} */ file) {
   }
 }
 
-/** Makes the data folder beside its final place and moves it there when it is complete, so it is never half made. */
-async function make() {
-  const { dir, major } = await bin()
-  const half = path.join(data, `new-${process.pid}`)
-  const once = path.join(data, `once-${process.pid}`)
-  const password = randomBytes(24).toString('base64url')
+/** Starts the server and leaves it running when this script ends. Ctrl+C in a terminal goes to every program there, but this one must not hear it, so it runs detached. */
+function launch(/** @type {string} */ program, /** @type {string} */ dir) {
+  const args = [
+    ...['--dbpath', dir, '--port', String(PORT), '--bind_ip', '127.0.0.1', '--logpath', log, '--logappend', '--replSet', SET, '--keyFile', keyFile, '--nounixsocket', '--quiet'],
+    // This is a small database on a computer that has other work too.
+    ...['--wiredTigerCacheSizeGB', '1', '--oplogSize', '512', '--setParameter', 'diagnosticDataCollectionEnabled=false', '--setParameter', 'transactionLifetimeLimitSeconds=30'],
+  ]
+  const p = spawn(program, args, { detached: true, stdio: 'ignore' })
+  p.on('error', () => {})
+  p.unref()
+  return p
+}
+const direct = (/** @type {string} */ signIn = '') => `mongodb://${signIn}127.0.0.1:${PORT}/admin?directConnection=true`
+const mineUrl = () => direct(`${USER}:${fs.readFileSync(secret, 'utf8').trim()}@`)
+/** @template T @param {string} uri @param {(c: MongoClient) => Promise<T>} fn @returns {Promise<T>} */
+async function ask(uri, fn) {
+  const c = new MongoClient(uri, { appName: 'guest-ai script', serverSelectionTimeoutMS: 2000, connectTimeoutMS: 2000, maxPoolSize: 1 })
   try {
-    // The site is not the owner of the server: it signs in as guest_ai, which can only make and use its own databases. The owner's password is forgotten at once, because nothing here needs it.
-    fs.writeFileSync(once, randomBytes(24).toString('base64url'), { mode: 0o600 })
-    // This locale is part of PostgreSQL itself, so a macOS update cannot change how text is sorted under an existing index.
-    const locale = major >= 17 ? ['--locale-provider=builtin', '--builtin-locale=C.UTF-8'] : []
-    const { code, said } = await tool(dir, 'initdb', ['-D', half, '-U', 'postgres', `--pwfile=${once}`, '--auth=scram-sha-256', '--encoding=UTF8', '--locale=C', ...locale, '--no-instructions'])
-    if (code !== 0) throw new Error(`The data folder of PostgreSQL could not be made.\n${said}`)
-    fs.appendFileSync(path.join(half, 'postgresql.conf'), "\n# Written again at every start by scripts/db.mjs\ninclude 'guest-ai.conf'\n")
-    settings(half)
-    await single(dir, half, [`create role ${USER} login createdb password '${password}'`, `create database guest_ai owner ${USER}`])
-    fs.writeFileSync(secret, password, { mode: 0o600 })
-    fs.renameSync(half, cluster)
+    return await fn(c)
   } finally {
+    await c.close().catch(() => {})
+  }
+}
+const codeOf = (/** @type {unknown} */ e) => /** @type {{ code?: number }} */ (e).code
+
+/** The first start. The server lets somebody in without a password until there is one, and only from this computer. */
+async function make(/** @type {string} */ program) {
+  const half = path.join(data, `new-mongo-${process.pid}`)
+  fs.rmSync(half, { recursive: true, force: true })
+  fs.mkdirSync(half, { recursive: true, mode: 0o700 })
+  // The password is written down first, so that it is never lost after the server has taken it.
+  const password = randomBytes(24).toString('base64url')
+  fs.writeFileSync(secret, password, { mode: 0o600 })
+  if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, randomBytes(96).toString('base64'), { mode: 0o400 })
+  const p = launch(program, half)
+  try {
+    await until(p, async () => {
+      await ask(direct(), c => c.db('admin').command({ replSetInitiate: { _id: SET, members: [{ _id: 0, host: `127.0.0.1:${PORT}` }] } })).catch(e => {
+        // It has begun already.
+        if (codeOf(e) !== 23) throw e
+      })
+      return true
+    })
+    await until(p, () => ask(direct(), async c => (await c.db('admin').command({ hello: 1 }))['isWritablePrimary'] === true))
+    await ask(direct(), c => c.db('admin').command({ createUser: USER, pwd: password, roles: ['readWriteAnyDatabase', 'dbAdminAnyDatabase', 'clusterAdmin'] }))
+    await ask(mineUrl(), c => c.db('admin').command({ shutdown: 1 })).catch(() => {})
+    await ended(p.pid)
+    // The folder comes to its place when it is complete, so it is never half made.
+    fs.renameSync(half, folder)
+  } catch (e) {
+    p.kill()
+    await ended(p.pid)
     fs.rmSync(half, { recursive: true, force: true })
-    fs.rmSync(once, { force: true })
+    throw e
   }
 }
 
-function settings(/** @type {string} */ dir) {
-  fs.writeFileSync(path.join(dir, 'guest-ai.conf'), `port = ${PORT}\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\ntimezone = 'UTC'\n`)
+/** Asks again and again until it says yes. It ends at once when the server has given up. */
+async function until(/** @type {import('node:child_process').ChildProcess} */ p, /** @type {() => Promise<boolean>} */ yes) {
+  const from = fs.existsSync(log) ? fs.statSync(log).size : 0
+  for (let tries = 0; ; tries++) {
+    /** @type {unknown} */
+    let why
+    if (await yes().catch(e => void (why = e))) return
+    if (p.exitCode !== null || p.signalCode || tries > 300) {
+      const said = fs.existsSync(log) ? fs.readFileSync(log).subarray(Math.max(0, from - 4000)).toString() : ''
+      if (/Address already in use|SocketException/.test(said)) throw new Plain(`Port ${PORT} is used by another program, so the database cannot start. Close it, or choose another port with DB_PORT.`)
+      throw new Plain(`The database did not start.${why ? ` ${/** @type {Error} */ (why).message}` : ''} The end of ${log} says why.`)
+    }
+    await wait(100)
+  }
+}
+async function ended(/** @type {number | undefined} */ pid) {
+  for (let tries = 0; pid && tries < 450; tries++) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return
+    }
+    await wait(100)
+  }
 }
 
-/** Runs statements without a server: PostgreSQL opens the folder itself. */
-async function single(/** @type {string} */ dir, /** @type {string} */ folder, /** @type {string[]} */ statements) {
-  const { code, said } = await tool(dir, 'postgres', ['--single', '-j', '-D', folder, 'postgres'], { input: statements.map(s => `${s};\n\n`).join('') })
-  if (code !== 0 || /\b(ERROR|FATAL|PANIC):/.test(said)) throw new Error(`PostgreSQL could not be prepared.\n${said}`)
-}
-
+/** Ours, and not another program at the same port: only ours knows the password. */
 async function running() {
-  if (!fs.existsSync(path.join(cluster, 'postmaster.pid'))) return false
-  const { dir } = await bin()
-  return (await tool(dir, 'pg_ctl', ['status', '-D', cluster])).code === 0
+  if (!fs.existsSync(folder) || !fs.existsSync(secret)) return false
+  return ask(mineUrl(), async c => !!(await c.db('admin').command({ hello: 1 }))['isWritablePrimary']).catch(() => false)
 }
 
 // A program that needs the database leaves its number in this folder until it ends, so that nobody else stops the database under it.
@@ -199,12 +197,13 @@ const stays = (/** @type {boolean} */ yes) => (yes ? fs.rmSync(passing, { force:
 /**
  * Starts the database if it is not running yet, and notes that this program needs it until leave() or its end. The answer tells whether this call started it.
  * byHand: somebody asked for it on the command line, so it runs until somebody asks to stop it.
- * If DATABASE_URL is set, that database is used and nothing is started.
+ * If MONGODB_URI is set, that database is used and nothing is started.
  */
 export async function start({ byHand = false } = {}) {
-  if (process.env.DATABASE_URL) return false
-  const started = await alone(async () => {
-    if (!fs.existsSync(cluster)) await make()
+  if (process.env.MONGODB_URI) return false
+  return alone(async () => {
+    const program = await mongod()
+    if (!fs.existsSync(folder)) await make(program)
     fs.mkdirSync(using, { recursive: true })
     fs.writeFileSync(mine, String(process.pid))
     process.once('exit', () => fs.rmSync(mine, { force: true }))
@@ -212,39 +211,28 @@ export async function start({ byHand = false } = {}) {
       if (byHand) stays(true)
       return false
     }
-    settings(cluster)
     if (fs.existsSync(log) && fs.statSync(log).size > 5_000_000) fs.renameSync(log, `${log}.old`)
-    const from = fs.existsSync(log) ? fs.statSync(log).size : 0
-    const { dir } = await bin()
-    // deaf: the server would hold on to our output, and this script could never end.
-    const { code } = await tool(dir, 'pg_ctl', ['start', '-w', '-t', '45', '-D', cluster, '-l', log], { deaf: true })
-    if (code !== 0) {
-      const said = fs.existsSync(log) ? fs.readFileSync(log).subarray(from).toString() : ''
-      throw new Plain(/Address already in use|could not bind/.test(said) ? `Port ${PORT} is used by another program, so the database cannot start. Close it, or choose another port with DB_PORT.` : `The database did not start.${quote(said)}`)
-    }
+    const p = launch(program, folder)
+    let moved = false
+    await until(p, () => ask(mineUrl(), async c => {
+      const admin = c.db('admin')
+      if ((await admin.command({ hello: 1 }))['isWritablePrimary']) return true
+      // The set remembers its port. After another DB_PORT it does not know itself any more.
+      const { config } = await admin.command({ replSetGetConfig: 1 }).catch(() => ({ config: null }))
+      if (!moved && config && config.members[0].host !== `127.0.0.1:${PORT}`) {
+        moved = true
+        await admin.command({ replSetReconfig: { ...config, version: config.version + 1, members: [{ ...config.members[0], host: `127.0.0.1:${PORT}` }] }, force: true })
+      }
+      return false
+    }))
     stays(byHand)
     return true
   })
-  await ready()
-  return started
-}
-
-/** It can still be opening its files, for example after a power cut. */
-async function ready() {
-  for (let tries = 0; ; tries++) {
-    try {
-      return await admin(() => undefined)
-    } catch (e) {
-      const code = /** @type {{ code?: string }} */ (e).code
-      if (tries > 150 || !['ECONNREFUSED', 'ECONNRESET', '57P03'].includes(code ?? '')) throw e
-      await wait(200)
-    }
-  }
 }
 
 /** This program does not need it any more. The last one that says so also stops it, unless it was started by hand. */
 export async function leave() {
-  if (process.env.DATABASE_URL) return
+  if (process.env.MONGODB_URI) return
   await alone(async () => {
     fs.rmSync(mine, { force: true })
     if (fs.existsSync(passing) && !(await used())) await halt()
@@ -253,20 +241,21 @@ export async function leave() {
 
 /** Stops it if no other program needs it, or anyway. The answer tells whether it did. */
 export async function stop({ anyway = false } = {}) {
-  if (process.env.DATABASE_URL) return false
+  if (process.env.MONGODB_URI) return false
   return alone(async () => {
     fs.rmSync(mine, { force: true })
     return (anyway || !(await used())) && halt()
   })
 }
 
-const quote = (/** @type {string} */ said) => said.trim() && ` This is what it said:\n${said.trim().split('\n').slice(-12).join('\n')}`
-
 async function halt() {
   if (!(await running())) return false
-  const { dir } = await bin()
-  const { code, said } = await tool(dir, 'pg_ctl', ['stop', '-w', '-t', '45', '-m', 'fast', '-D', cluster])
-  if (code !== 0) throw new Plain(`The database did not stop.${quote(said)}`)
+  // Its number stands in its folder.
+  const pid = Number(fs.readFileSync(path.join(folder, 'mongod.lock'), 'utf8'))
+  // It hangs up before it can say yes.
+  await ask(mineUrl(), c => c.db('admin').command({ shutdown: 1, timeoutSecs: 10 })).catch(() => {})
+  await ended(pid)
+  if (await running()) throw new Plain('The database did not stop.')
   fs.rmSync(passing, { force: true })
   return true
 }
@@ -281,8 +270,11 @@ async function used() {
   }
 }
 
-/** None if it cannot be asked, unless that is because so many use it. */
-const connections = () => admin(async c => (await c.query("select count(*)::int as n from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()")).rows[0].n).catch(e => (e.code === '53300' ? 100 : 0))
+/** None if it cannot be asked. The programs of MongoDB itself, and this script, do not count. */
+const connections = () =>
+  ask(mineUrl(), async c =>
+    (await c.db('admin').aggregate([{ $currentOp: { allUsers: true, idleConnections: true } }, { $match: { client: { $exists: true }, appName: { $exists: true, $ne: 'guest-ai script' } } }, { $count: 'n' }]).toArray())[0]?.['n'] ?? 0,
+  ).catch(() => 0)
 
 // ---- Databases
 
@@ -291,72 +283,33 @@ const connections = () => admin(async c => (await c.query("select count(*)::int 
  * @param {string} [name]
  */
 export function url(name) {
-  const given = process.env.DATABASE_URL
-  if (given) {
-    if (!name) return given
-    const u = new URL(given)
-    u.pathname = `/${name}`
-    return u.href
-  }
+  const given = process.env.MONGODB_URI
+  if (given) return name ? given.replace(/^([^/]+\/\/[^/?]+)(?:\/[^?]*)?/, `$1/${name}`) : given
   if (!fs.existsSync(secret)) throw new Plain('There is no database yet. Start it first: pnpm db start')
-  return `postgres://${USER}:${fs.readFileSync(secret, 'utf8').trim()}@127.0.0.1:${PORT}/${name ?? main}`
+  return `mongodb://${USER}:${fs.readFileSync(secret, 'utf8').trim()}@127.0.0.1:${PORT}/${name ?? main}?authSource=admin&directConnection=true`
 }
-
-const nameOf = (/** @type {string} */ given) => decodeURIComponent(new URL(given).pathname.slice(1))
-
-/**
- * Work on the server itself, not on one of our databases.
- * @template T
- * @param {(c: pg.Client) => T | Promise<T>} fn
- */
-async function admin(fn) {
-  const c = new pg.Client({ connectionString: url('postgres'), connectionTimeoutMillis: 5000 })
-  c.on('error', () => {})
-  try {
-    await c.connect()
-    return await fn(c)
-  } finally {
-    await c.end().catch(() => {})
-  }
-}
+/** The name of the database in an address, as in src/server/db.ts. */
+const nameOf = (/** @type {string} */ given) => decodeURIComponent(/^[^/]+\/\/[^/]+\/([^?]+)/.exec(given)?.[1] ?? 'guest_ai')
 
 function safe(/** @type {string} */ name) {
-  if (!/^[a-z][a-z0-9_]{0,62}$/.test(name)) throw new Plain('A database name has small letters, digits and _ only, and starts with a letter.')
-  return `"${name}"`
+  if (!/^[a-z][a-z0-9_]{0,37}$/.test(name)) throw new Plain('A database name has small letters, digits and _ only, starts with a letter, and has at most 38 of them.')
+  return name
 }
 
-/** Returns the address of the new, empty database. */
-export async function create(/** @type {string} */ name) {
-  const q = safe(name)
-  await admin(c => c.query(`create database ${q}`))
-  return url(name)
-}
+/** The names of all databases of this project. */
+export const names = () => ask(url('admin'), async c => (await c.db('admin').admin().listDatabases({ nameOnly: true })).databases.map(d => d.name))
 
 export async function drop(/** @type {string} */ name) {
-  const q = safe(name)
-  if (process.env.DATABASE_URL && name === nameOf(process.env.DATABASE_URL)) throw new Plain('That is the database in DATABASE_URL. It is not deleted from here.')
-  await admin(c => c.query(`drop database if exists ${q} with (force)`))
-}
-
-/** Makes the database of this site if there is none. The first one is made together with the server. */
-export async function ensure() {
-  if (process.env.DATABASE_URL) return
-  const q = safe(main)
-  await admin(async c => {
-    const there = await c.query('select 1 from pg_database where datname = $1', [main])
-    if (there.rowCount) return
-    // Two sites can start at the same moment. Then one of them finds that the other was first.
-    await c.query(`create database ${q}`).catch(e => {
-      if (!['42P04', '23505'].includes(e.code)) throw e
-    })
-  })
+  safe(name)
+  if (process.env.MONGODB_URI && name === nameOf(process.env.MONGODB_URI)) throw new Plain('That is the database in MONGODB_URI. It is not deleted from here.')
+  await ask(url(name), c => c.db(name).dropDatabase())
 }
 
 // ---- From the command line
 
 async function command() {
   const [what, name] = process.argv.slice(2)
-  const elsewhere = process.env.DATABASE_URL ? 'DATABASE_URL is set, so that database is used and none is started here.' : ''
+  const elsewhere = process.env.MONGODB_URI ? 'MONGODB_URI is set, so that database is used and none is started here.' : ''
   switch (what) {
     case 'start':
       if (elsewhere) return elsewhere
@@ -370,24 +323,21 @@ async function command() {
       return elsewhere || ((await running()) ? `Running on port ${PORT}. Programs that use it: ${others().length}. Open connections: ${await connections()}.` : 'Stopped.')
     case 'url':
       return url(name)
-    case 'create':
-      return create(name ?? '')
     case 'drop':
       await drop(name ?? '')
       return `${name} is gone.`
     case 'reset':
-      if (elsewhere) throw new Plain('DATABASE_URL is set. A database that is not ours is not emptied from here.')
+      if (elsewhere) throw new Plain('MONGODB_URI is set. A database that is not ours is not emptied from here.')
       if (name !== '--yes') throw new Plain(`This deletes every hotel in the database ${main}. To do it: pnpm db reset --yes`)
       await drop(main)
-      await ensure()
       return `${main} is empty.`
     case 'migrate': {
       const { migrate } = await import('../src/server/migrate.ts')
-      const done = await migrate(url(), path.join(root, 'db'))
-      return done.length ? `Applied ${done.join(', ')}.` : 'Nothing to do. The database is up to date.'
+      const done = await migrate(url())
+      return done.length ? `Set up ${done.join(', ')}.` : 'Nothing to do. The database is up to date.'
     }
     default:
-      throw new Plain('pnpm db start | stop [--yes] | status | url [name] | create <name> | drop <name> | reset --yes | migrate')
+      throw new Plain('pnpm db start | stop [--yes] | status | url [name] | drop <name> | reset --yes | migrate')
   }
 }
 
@@ -395,9 +345,8 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   try {
     console.log(await command())
   } catch (e) {
-    const { code, message, severity } = /** @type {{ code?: string, message: string, severity?: string }} */ (e)
-    if (e instanceof Plain || severity) console.error(message)
-    else if (code === 'ECONNREFUSED') console.error('The database is not running. Start it with: pnpm db start')
+    if (e instanceof Plain) console.error(e.message)
+    else if (/** @type {Error} */ (e).name === 'MongoServerSelectionError') console.error('The database is not running. Start it with: pnpm db start')
     else console.error(e)
     process.exitCode = 1
   }

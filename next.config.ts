@@ -20,8 +20,6 @@ const config: NextConfig = {
   typedRoutes: true,
   turbopack: { root: import.meta.dirname },
   headers: async () => [{ source: '/:path*', headers }],
-  // On Vercel each page takes along only the files that it needs. The server reads these when it starts, see src/server/migrate.ts.
-  outputFileTracingIncludes: { '/**': ['./db/*.sql'] },
   // While developing, Next answers only to pages it knows. The last ones are for a phone on the same network (NETWORK=1).
   allowedDevOrigins: ['127.0.0.1', ...(process.env.NETWORK ? ['*.local', '10.*.*.*', '172.*.*.*', '192.168.*.*'] : [])],
   ...(copy && { distDir: `.next-${copy}`, typescript: { tsconfigPath: 'tsconfig.copy.json', ignoreBuildErrors: true } }),

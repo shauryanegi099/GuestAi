@@ -1,6 +1,6 @@
 import { jobsIn } from '@/core/entries'
 import { entriesFor } from '@/core/view'
-import { query } from '@/server/db'
+import { db } from '@/server/db'
 import { readLog } from '@/server/hotel'
 import { getAs } from '@/server/web'
 
@@ -16,5 +16,5 @@ export const GET = getAs(async (me, q) => {
   const version = whole('before', 2 ** 31)
   const after = version ? { version, id: (q.get('id') ?? '').slice(0, 80) } : undefined
   const ai = who === 'ai'
-  return { entries: entriesFor(me.role, await readLog({ query }, me.hotelId, { most: 60, role: me.role, after, about: booking ?? room, only: ai ? 'ai' : undefined, by: ai ? undefined : who, jobs: what ? jobsIn(what) : undefined, until: whole('until', 2 ** 53) })) }
+  return { entries: entriesFor(me.role, await readLog(db, me.hotelId, { most: 60, role: me.role, after, about: booking ?? room, only: ai ? 'ai' : undefined, by: ai ? undefined : who, jobs: what ? jobsIn(what) : undefined, until: whole('until', 2 ** 53) })) }
 })

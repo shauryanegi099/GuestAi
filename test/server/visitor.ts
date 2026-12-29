@@ -15,9 +15,10 @@ import type { Setup } from '@/core/setup'
 import { HotelState } from '@/core/state'
 import { addressIn, type Answer } from '@/hotel/store'
 import { startSession } from '@/server/accounts'
-import { query } from '@/server/db'
+import { db } from '@/server/db'
 import type { Start } from '@/server/read'
-import { until, whoHas } from './database'
+import { kept, until, whoHas } from './database'
+
 
 export type Door = (r: Request) => Promise<Response>
 export const HOME = 'http://localhost:3700'
@@ -129,7 +130,7 @@ export async function demoTeam() {
   const as = async (id: string) => {
     const v = new Visitor()
     v.inDemo = true
-    v.keep('demo', await startSession({ query }, hotelId, id))
+    v.keep('demo', await startSession(db, hotelId, id))
     return v
   }
   return { id: hotelId, lena, marco: await as('marco'), amira: await as('amira') }
@@ -145,6 +146,6 @@ export async function listen(v: Visitor) {
 }
 /** Everything a hotel has written down, in one text. */
 export async function everything(id: string) {
-  const all = await Promise.all(['hotels', 'staff', 'rooms', 'types', 'guests', 'bookings', 'stays', 'lines', 'notes', 'notices', 'threads', 'messages', 'log'].map(t => query<{ x: string }>(`select x::text as x from ${t} x where ${t === 'hotels' ? 'id' : 'hotel_id'} = $1`, [id])))
-  return all.flatMap(r => r.rows.map(x => x.x)).join('\n')
+  const all = await Promise.all((['hotels', 'staff', 'rooms', 'types', 'guests', 'bookings', 'stays', 'lines', 'notes', 'notices', 'threads', 'messages', 'log'] as const).map(name => kept(name, id)))
+  return all.flat().map(x => JSON.stringify(x)).join('\n')
 }

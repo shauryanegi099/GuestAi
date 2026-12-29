@@ -126,15 +126,16 @@ Sources: react-aria-components/dist/types/src/*.d.ts, https://react-aria.adobe.c
 - Calls of mocks are cleared before each test (`clearMocks` is on); what they return stays. vitest/dist/chunks/defaults, M
 - An `expect(...).resolves` or `.rejects` without `await` fails the test, even if it is true. `vi.mock` anywhere but at the top of a file stops the whole file. `.sequential` is gone. https://vitest.dev/guide/migration.html, M
 - fast-check has no default export: `import * as fc from 'fast-check'`. **`fc.assert` and `fc.sample` return promises, also for plain properties. Without `await` a false property passes.** fast-check/lib/fast-check.d.ts, M
-- Database tests: `const db = ownDatabase()` (test/server/database.ts) makes a database and drops it. Wait with `until(() => ...)` from the same file: `vi.waitUntil` gives up after one second, which is too soon on a busy computer. Browser tests in test/browser need Google Chrome.
+- Database tests: `ownDatabase()` (test/server/database.ts) makes a database and drops it. Wait with `until(() => ...)` from the same file: `vi.waitUntil` gives up after one second, which is too soon on a busy computer. Browser tests in test/browser need Google Chrome.
 
-## pg 8.23.1 (src/server/db.ts hides most of it)
+## mongodb 8.0.0 (src/server/db.ts hides most of it)
 
-- `date` comes as `'2026-12-25'`, `timestamptz` as milliseconds, `bigint` as number (throws if it is not safe). `sum()` of a bigint is `numeric` and comes as text: write `sum(x)::bigint`. M
-- A JavaScript array as a parameter becomes a PostgreSQL array. For a `jsonb` column pass `JSON.stringify(list)`. pg/lib/utils.js
-- `tx(fn)` runs `fn` again after a conflict: nothing in it may send mail, call the AI or write to memory outside. Only use the `sql` it gives you, one query after the other. src/server/db.ts
+- Use `db.of(name)` and `tx`, never the driver itself. `raw(name)` goes past every guard and is for tests and for setting up. src/server/db.ts
+- `tx(fn)` runs `fn` again after a conflict: nothing in it may send mail, call the AI or write to memory outside. Only use the `db` it gives you, one call after the other. src/server/db.ts
+- Inside a transaction an error ends it for good, also one that was caught. `tx` says so instead of looking like success. M
+- A transaction lives for a minute at most, and MongoDB holds everything it writes in memory until then. Many demo hotels at once took all of it, so they are made one after the other. src/server/demo.ts, M
+- `undefined` is left out (`ignoreUndefined`), `null` is kept.
 - The database starts by itself with `pnpm dev`, `pnpm start` and the tests, and stops with the last program that uses it. `pnpm db start` keeps it running until `pnpm db stop`. scripts/db.mjs, M
-- NOTIFY carries less than 8000 bytes; `announce()` in src/server/live.ts cuts and puts together again. https://www.postgresql.org/docs/18/sql-notify.html
 
 ## Browser
 

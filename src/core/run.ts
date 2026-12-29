@@ -122,7 +122,7 @@ function lastBed(was: Look, is: Look, mine: ReadonlySet<Id>, loser: Booking): st
   return `${is.person(loser)} ${comes} and ${out ? `${is.person(out.inside, true)} is still in ${out.room.number}` : 'has no room yet'}. ${large(size) ? 'This is the last free room' : 'No other room is free'}${some(size)}.`
 }
 
-/** The rules that may never be broken, checked after every single step. PostgreSQL checks some of them again. */
+/** The rules that may never be broken, checked after every single step. The server checks some of them again when it saves, see rows.ts. */
 function broken(was: Look, is: Look, changes: readonly Change[]): string {
   const rooms = new Set<Id>()
   const bookings = new Set<Id>()

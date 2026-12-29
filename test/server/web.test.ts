@@ -26,7 +26,7 @@ import type { Setup } from '@/core/setup'
 import { HotelState } from '@/core/state'
 import type { Entry } from '@/core/types'
 import { belongs, pathOf } from '@/hotel/screens/record/view'
-import { query, snapshot } from '@/server/db'
+import { raw, snapshot } from '@/server/db'
 import { act as actAs, readHotel, type Answer } from '@/server/hotel'
 import type { Start } from '@/server/read'
 import { loadPeriod } from '@/server/rows'
@@ -130,15 +130,15 @@ describe('the demo', () => {
   it('starts again, also when it was left alone for a night', async () => {
     const as = await open()
     const { hotelId } = (await whoHas(as))!
-    const made = async () => (await query<{ version: number; madeAt: number }>('select version, made_at as "madeAt" from hotels where id = $1', [hotelId])).rows[0]!
+    const made = async () => (await raw('hotels').findOne({ _id: hotelId }, { projection: { _id: 0, version: 1, madeAt: 1 } }))!
     const first = await made()
     await post(demo, {}, { as })
     expect(await made()).toEqual(first)
     // Somebody saved something half an hour ago, so it is not taken away from them.
-    await query('update hotels set made_at = made_at - 11 * 3600000, saved_at = saved_at - 1800000 where id = $1', [hotelId])
+    await raw('hotels').updateOne({ _id: hotelId }, { $inc: { madeAt: -11 * 3_600_000, savedAt: -1_800_000 } })
     await post(demo, {}, { as })
     expect((await made()).version).toBe(first.version)
-    await query('update hotels set saved_at = saved_at - 1800000 where id = $1', [hotelId])
+    await raw('hotels').updateOne({ _id: hotelId }, { $inc: { savedAt: -1_800_000 } })
     await post(demo, {}, { as })
     expect((await made()).version).toBe(first.version + 1)
     expect((await post(again, {}, { as })).status).toBe(200)
@@ -258,7 +258,7 @@ describe('numbers from long ago', () => {
     const L = Look.at(after, Date.now())
     const MS = 86_400_000
     for (const [from, to] of [[l.today - 28, l.today], [l.today - 7, l.today + 7], [l.today, l.today + 1], [l.today - 1, l.today], [l.today + 2, l.today + 30]] as const) {
-      const then = (await snapshot(sql => loadPeriod(sql, hotelId, from, to, [(from - 2) * MS - after.hotel.clockShift, (to + 2) * MS - after.hotel.clockShift])))!
+      const then = (await snapshot(db => loadPeriod(db, hotelId, from, to, [(from - 2) * MS - after.hotel.clockShift, (to + 2) * MS - after.hotel.clockShift])))!
       expect(report(Look.at(then, L.now), from, to)).toEqual(report(L, from, to))
       const r = await body<Report>(await get(reports, { as, path: `/api/report?from=${from}&to=${to}` }))
       expect(r).toEqual(JSON.parse(JSON.stringify(report(L, from, to))))

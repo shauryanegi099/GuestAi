@@ -11,7 +11,7 @@ import type { HotelState } from '@/core/state'
 import type { Change, Id } from '@/core/types'
 import { count, list } from '@/core/words'
 import type { Me } from './accounts'
-import { query, type Sql } from './db'
+import { db, within, type Db } from './db'
 import { save } from './hotel'
 import { inTurn, type Purses } from './pace'
 
@@ -62,17 +62,17 @@ function differs(l: Look, from: string, m: Moved): Differs | null {
 
 /** The numbers of those that are here already, and which type each of them has here. */
 export async function knownOf(me: Me, from: string, ids: readonly string[]): Promise<{ known: string[]; types: Id[] }> {
-  const { rows } = await query<{ outside: string; type_id: Id }>('select outside, type_id from bookings where hotel_id = $1 and outside = any($2)', [me.hotelId, ids.map(id => outsideOf(from, id))])
-  return { known: rows.map(r => r.outside.slice(outsideOf(from, '').length)), types: rows.map(r => r.type_id) }
+  const rows = await db.of('bookings').find({ hotel: me.hotelId, outside: { $in: ids.map(id => outsideOf(from, id)) } }, { fields: { outside: 1, typeId: 1 } })
+  return { known: rows.map(r => r.outside!.slice(outsideOf(from, '').length)), types: rows.map(r => r.typeId) }
 }
 export async function take(me: Me, a: Order, purses: Purses): Promise<Taken> {
   const out: Counts = { brought: 0, known: 0, left: [], differs: [] }
   const outside = a.bookings.map(m => outsideOf(a.from, m.id))
   /** Bookings that are here from before, and everybody whose address is in the list, however long ago they came. */
-  const needs = async (sql: Sql) => {
-    const known = (await sql.query<{ id: Id }>('select id from bookings where hotel_id = $1 and outside = any($2)', [me.hotelId, outside])).rows
+  const needs = async (db: Db) => {
+    const known = await db.of('bookings').find({ hotel: me.hotelId, outside: { $in: outside } }, { fields: { id: 1 } })
     const mails = a.bookings.flatMap(m => (e => (e.ok && e.value ? [e.value.toLowerCase()] : []))(readEmail(m.email)))
-    const guests = mails.length ? (await sql.query<{ id: Id }>('select id from guests where hotel_id = $1 and lower(email) = any($2) and not forgotten', [me.hotelId, mails])).rows : []
+    const guests = mails.length ? await db.of('guests').find({ _id: within(me.hotelId), forgotten: false, mail: { $in: mails } }, { fields: { id: 1 } }) : []
     return { ids: [...known, ...guests].map(r => r.id) }
   }
   /** Some of them in one piece. */

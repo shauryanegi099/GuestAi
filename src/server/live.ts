@@ -1,6 +1,6 @@
 // Tells every open browser what changed, the moment it is saved.
 //
-//   the change is saved with announce() ──NOTIFY──► every server process ──server-sent events──► every browser that shows the hotel
+//   the change is saved with announce() ──news──► every server process ──server-sent events──► every browser that shows the hotel
 //
 // What a browser receives:
 //   change  { hotel, version, body }  the next change
@@ -9,7 +9,7 @@
 //   bye     { why }                   signed-out: nobody is signed in. restart: come back in a moment. busy: too many lines, so come back later.
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { listen, query, type Sql } from './db'
+import { db, key, listen, type Db, type Kept } from './db'
 import { sleeps } from './where'
 
 export interface LiveEvent {
@@ -33,9 +33,6 @@ export interface Guest {
 /** Decides who may listen: null if nobody is signed in. It is asked again every few seconds, so a person who loses access also stops receiving. */
 export type Gate = (request: Request) => Promise<Guest | null>
 
-const CHANNEL = 'live'
-/** PostgreSQL carries less than 8000 bytes at a time, so a longer event travels in pieces. */
-const PIECE = 7900
 /** Above this, the browsers are only told the version, and load a fresh copy. */
 const LARGEST = 500_000
 const EVERY = 20_000
@@ -46,42 +43,29 @@ const LONGEST = 12 * 3_600_000
 /** The tabs of a browser share one line, so nobody needs many. When there are more, the oldest one leaves. */
 const MOST = { session: 8, hotel: 400, all: 20_000 }
 
-/**
- * Call it in the transaction that saves the change. PostgreSQL sends it when the transaction is saved, in the order in which transactions are saved, and never if it is not.
- */
-export async function announce(sql: Sql, { hotel, version, body }: LiveEvent) {
-  if (sleeps()) return note(sql, { hotel, version, body })
-  let text = plain({ hotel, version, body })
-  if (text.length > LARGEST) text = plain({ hotel, version })
-  const id = randomUUID().slice(0, 8)
-  const count = Math.ceil(text.length / PIECE)
-  const pieces = Array.from({ length: count }, (_, i) => `${id} ${i} ${count} ${text.slice(i * PIECE, (i + 1) * PIECE)}`)
-  await sql.query(`select pg_notify('${CHANNEL}', piece) from (select piece from unnest($1::text[]) with ordinality as p(piece, n) order by n) as pieces`, [pieces])
-}
-
-/** Call it in the transaction that ends somebody's session or changes what they may see. Their lines ask who they are before they hear anything else. */
-export const askAgain = async (sql: Sql, hotel: string, person: string) => void (sleeps() || (await sql.query(`select pg_notify('${CHANNEL}', $1)`, [`${randomUUID().slice(0, 8)} 0 1 ${plain({ hotel, person })}`])))
-
-/** JSON in which every character is one byte. */
-const plain = (value: unknown) => JSON.stringify(value).replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
-
-// ---- Where the browsers ask
-//
-// A server that sleeps between two requests cannot call anybody. There the change is written down, and every browser asks every few seconds what is new.
-
-/** Whoever was away for longer than this loads the whole hotel. */
+/** What was said is kept this long. Whoever was away for longer loads the whole hotel. */
 const FRESH = 10 * 60_000
 /** And whoever has missed more than this. */
 const FEW = 40
 
-async function note(sql: Sql, { hotel, version, body }: LiveEvent) {
+/**
+ * Call it in the transaction that saves the change. It is written into "news", and every server hears of it when the transaction is saved, in the order in which transactions are saved, and never if it is not.
+ */
+export async function announce(db: Db, { hotel, version, body }: LiveEvent) {
   const now = Date.now()
-  // Only of this hotel. Its row is locked right now, so nobody else is at the same ones.
-  await sql.query('delete from news where hotel_id = $1 and at < $2', [hotel, now - FRESH])
+  // Only of this hotel. This transaction holds it, so nobody else is at the same ones.
+  await db.of('news').remove({ hotel, at: { $lt: now - FRESH } })
   const text = body === undefined ? '' : JSON.stringify(body)
-  // Without it the browser sees that it has missed something, and loads the hotel.
-  if (text && text.length <= LARGEST) await sql.query('insert into news (hotel_id, version, at, body) values ($1, $2, $3, $4) on conflict (hotel_id, version) do update set at = excluded.at, body = excluded.body', [hotel, version, now, text])
+  // Without a body the browser sees that it has missed something, and loads the hotel.
+  await db.of('news').put({ _id: key(hotel, String(version)), hotel, at: now, version, ...(text && text.length <= LARGEST && { body: text }) })
 }
+
+/** Call it in the transaction that ends somebody's session or changes what they may see. Their lines ask who they are before they hear anything else. Where the browsers ask, they are asked that anyway. */
+export const askAgain = async (db: Db, hotel: string, person: string) => void (sleeps() || (await db.of('news').add([{ _id: key(hotel, `who ${randomUUID()}`), hotel, at: Date.now(), person }])))
+
+// ---- Where the browsers ask
+//
+// A server that sleeps between two requests cannot call anybody. There every browser asks every few seconds what is new.
 
 /** What a browser hears when it asks. */
 export interface News {
@@ -95,10 +79,10 @@ export async function news(request: Request, gate: Gate): Promise<Response> {
   if (!guest) return say({ bye: 'signed-out' })
   const from = Number(new URL(request.url).searchParams.get('from'))
   const behind = guest.version - from
-  const rows = from > 0 && behind > 0 && behind <= FEW ? (await query<{ version: number; body: string }>('select version, body from news where hotel_id = $1 and version > $2 and version <= $3 order by version', [guest.hotel, from, guest.version])).rows : []
+  const rows = from > 0 && behind > 0 && behind <= FEW ? await db.of('news').find({ hotel: guest.hotel, version: { $gt: from, $lte: guest.version }, body: { $exists: true } }, { sort: { version: 1 } }) : []
   return say({
     at: { hotel: guest.hotel, who: `${guest.person} ${guest.kind}`, version: guest.version, every: EVERY, now: Date.now() },
-    changes: rows.map(r => ({ hotel: guest.hotel, version: r.version, body: guest.view(JSON.parse(r.body)) })),
+    changes: rows.map(r => ({ hotel: guest.hotel, version: r.version!, body: guest.view(JSON.parse(r.body!)) })),
   })
 }
 
@@ -117,12 +101,10 @@ interface Seat {
 
 class Hall {
   private seats = new Map<string, Set<Seat>>()
-  private pieces = new Map<string, string[]>()
 
   constructor() {
     listen(
-      CHANNEL,
-      text => this.hear(text),
+      news => this.hear(news),
       // Something may have been announced while we were away.
       again => again && this.all().forEach(s => void s.check()),
     )
@@ -152,26 +134,15 @@ class Hall {
     if (set?.delete(seat) && !set.size) this.seats.delete(seat.hotel)
   }
 
-  private hear(text: string) {
-    const [, id, i, count, piece] = /^(\S+) (\d+) (\d+) (.*)$/s.exec(text) ?? []
-    if (!id || piece === undefined) return
-    let whole = piece
-    if (count !== '1') {
-      // The pieces of one transaction arrive together. Half of one is left only if the connection broke in between, and then every browser checks its version.
-      if (i === '0') this.pieces.clear()
-      const have = this.pieces.get(id) ?? []
-      have[Number(i)] = piece
-      this.pieces.set(id, have)
-      if (Object.keys(have).length < Number(count)) return
-      this.pieces.delete(id)
-      whole = have.join('')
-    }
-    const event = JSON.parse(whole) as LiveEvent & { person?: string }
+  private hear({ hotel, version = 0, body, person }: Kept['news']) {
+    const seats = this.seats.get(hotel)
+    if (!seats) return
+    const event: LiveEvent = { hotel, version, body: body === undefined ? undefined : JSON.parse(body) }
     const made = new Map<string, Uint8Array>()
-    for (const seat of this.seats.get(event.hotel) ?? []) {
+    for (const seat of seats) {
       try {
-        if (event.person === undefined) seat.hear(event, made)
-        else if (event.person === seat.person) void seat.check(true)
+        if (person === undefined) seat.hear(event, made)
+        else if (person === seat.person) void seat.check(true)
       } catch (e) {
         // The others still hear it. This one notices with the next sign of life that it missed something.
         console.error('A change could not be passed on:', e)

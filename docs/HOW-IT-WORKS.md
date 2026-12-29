@@ -14,7 +14,7 @@ For everyone who builds or tests it. The look is in [LOOK.md](LOOK.md).
           │                                             │
    in the browser: shown at once             on the server: the same jobs run again
                                              on the true hotel, then the changes are
-                                             written to PostgreSQL in one transaction
+                                             written to MongoDB in one transaction
                                                           │
                                              every open screen receives the changes
 ```
@@ -27,12 +27,12 @@ One list of row changes does four things: it writes the database, updates every 
 |---|---|---|
 | `src/core` | The hotel's rules: types, jobs, dates, money, words, building shapes, demo hotel. Plain TypeScript, runs in the browser and on the server | nothing but itself and `zod` |
 | `src/ai` | Sentence → steps. `reader` works without any AI service. `claude` is server only | core |
-| `src/server` | PostgreSQL, sign-in, `act`, live updates | core, ai |
+| `src/server` | MongoDB, sign-in, `act`, live updates | core, ai |
 | `src/stage` | The 3D hotel. A plain class, plus one React wrapper | core (types only), three |
 | `src/ui` | Buttons, fields, panels, date picker, toasts: the design system | react, react-aria-components, motion |
 | `src/hotel` | The client side of the hotel: the store and the pages' shared parts (booking panel, room panel, Guest AI) | core, ai/reader, ui, stage |
 | `src/app` | Next.js routes. Thin: they load data and place components | everything |
-| `scripts`, `db` | Local database, migrations in plain SQL | |
+| `scripts` | Local database, start of the site | |
 
 ## Words used in the code
 
@@ -42,7 +42,7 @@ One list of row changes does four things: it writes the database, updates every 
 | `Cents` | Money in whole smallest units. Never a fraction |
 | `Minutes` | Minutes after midnight, hotel time |
 | booking | A guest's reservation: dates, people, room type, price of every night |
-| stay | A row that holds one room for some nights, for a booking or for a closure. PostgreSQL refuses two stays that overlap in one room |
+| stay | A row that holds one room for some nights, for a booking or for a closure. No two of them overlap in one room |
 | line | One entry on a bill. Never changed or removed, only taken back by a second line |
 | fee | A line that belongs to a cancellation or a no-show. It disappears from the bill when the booking comes back |
 | notice | Something somebody saw in a room, for the front desk: broken, somebody inside, looks empty, other |
@@ -72,7 +72,7 @@ The demo hotel starts at 11:20 am on the day it is opened, then runs in real tim
 
 Trying something out costs almost nothing, because a copy of the hotel keeps only what is different (`src/core/shelf.ts`). That is why the page can show the result, the reason or other ways while somebody still types.
 
-All or nothing: if one step of several fails, none happen. After every single step, `broken()` in `src/core/run.ts` checks the rules that may never be broken: no room twice, no more bookings than rooms, everybody who waits for a room can still get one for all their nights, no bill below zero, no money back that was never paid. PostgreSQL checks some of them once more.
+All or nothing: if one step of several fails, none happen. After every single step, `broken()` in `src/core/run.ts` checks the rules that may never be broken: no room twice, no more bookings than rooms, everybody who waits for a room can still get one for all their nights, no bill below zero, no money back that was never paid. `fits()` in `src/server/rows.ts` checks the ones between rows once more, against what is really in the database.
 
 How many bookings still fit is worked out in `src/core/place.ts`. One room has to be free for all nights, not only one each night, and whoever waits for a room and can have one keeps it. Somebody who finds none whatever happens is no reason to refuse everybody else. `src/core/shuffle.ts` finds who could change rooms so that one becomes free for all nights.
 
@@ -84,7 +84,7 @@ Every record entry keeps each row before and after. Undo puts the old rows back,
 
 ## What is in memory
 
-A browser, and the server while a hotel is in use, hold everything that is still open (bookings, conversations, reports from rooms, bills that are not settled) and everything of the last 62 days. Older things stay in PostgreSQL. `find` and `bring` fetch them when somebody asks, and any job works on them. Pages that show nights from longer ago use `usePast(from, to)` in `src/hotel/parts/past.ts`: it fetches whole months from `/api/nights`, keeps them for a few minutes, and gives a `Look` that knows those nights as well. What the hotel knows by itself always wins.
+A browser, and the server while a hotel is in use, hold everything that is still open (bookings, conversations, reports from rooms, bills that are not settled) and everything of the last 62 days. Older things stay in the database. `find` and `bring` fetch them when somebody asks, and any job works on them. Pages that show nights from longer ago use `usePast(from, to)` in `src/hotel/parts/past.ts`: it fetches whole months from `/api/nights`, keeps them for a few minutes, and gives a `Look` that knows those nights as well. What the hotel knows by itself always wins.
 
 ## Personal details
 
@@ -145,17 +145,27 @@ The reader in the browser answers at once and works without any service. Only wh
 
 Every row carries `hotel_id`, and every query is limited to the hotel of the signed-in person. Each demo visitor gets a private copy of the demo hotel, so two testers never disturb each other. It can have 150 rooms at most. Orders of one person wait for each other, a long one is given up after three seconds (one in a demo), and the time they take is counted for the person and for the hotel (`src/server/pace.ts`), so nobody slows down the others.
 
+## The database
+
+MongoDB, one collection for each kind of thing (`SHAPES` in `src/server/migrate.ts`). The `_id` is `hotel/id`, so everything of one hotel lies together. All of it goes through `src/server/db.ts`: `db.of('rooms')` for one collection, `tx()` for a transaction, `snapshot()` to read without seeing half of a change.
+
+MongoDB looks at one document at a time. What concerns several of them is kept like this:
+
+- **One order after the other.** `db.lock(hotel)` changes the document of the hotel first. Two transactions cannot both do that, so the second one runs again on what the first has saved. `saveChanges` refuses to work without it.
+- **One guest a night, one room for each number, nothing that points at something missing.** `fits()` in `src/server/rows.ts` looks at the database after writing, inside the same transaction. If something does not fit, nothing of it is saved.
+- **Bills, messages and the record only grow.** `db.of('lines')` has no way to change or remove one, except for removing a guest's details. A person who opens the database with another program is not held back by that.
+
 ## Servers that sleep
 
 On Vercel no server stays awake between two answers, so nobody can hold a line open and nothing can go on after the answer by itself. `src/server/where.ts` knows whether that is so: `sleeps()`. `LIVE=asks` in the settings turns the same on everywhere, for a test at home.
 
 | | A server that stays awake | Servers that sleep |
 |---|---|---|
-| News for open screens | `/api/live` stays open, PostgreSQL calls (`LISTEN`) | every change also goes into the table `news`; each screen asks `/api/live` every 4 seconds while somebody works, every 20 seconds or every minute later, and at once when somebody comes back |
+| News for open screens | every change also goes into the collection `news`; `/api/live` stays open, and the server watches `news` (a change stream) | each screen asks `/api/live` every 4 seconds while somebody works, every 20 seconds or every minute later, and at once when somebody comes back |
 | Work after the answer | goes on by itself | `later(work)` keeps the server awake until it is done |
-| Database | one pool | the shared address for questions, the direct one (`DATABASE_URL_UNPOOLED`) for `LISTEN` and for new tables; time limits are set inside each transaction, because the shared address forgets them |
+| Database | one client for the whole server | one client for each server |
 
-Without a database every page says what is missing (`src/server/unready.ts`). The files in `db/` are taken at the first start, by one server, while the others wait.
+Without a database every page says what is missing (`src/server/unready.ts`). It is set up at the first start, by one server, while the others wait.
 
 ## Registered hotels
 
@@ -185,6 +195,6 @@ When something does not come over, the log of the server says which question it 
 - `test/core/found.test.ts` and `test/server/intruder.test.ts` hold a story for every fault that testers found. New ones go there.
 - `test/browser/site.test.ts` uses the finished site like people do: every page for every role, a morning at the front desk, two people at once, a while without a connection, a new hotel, the keyboard alone, less motion, somebody who comes from Cloudbeds. It runs on a computer and on a phone, in Chrome and in the engines of Safari and Firefox. How to start it stands at the top of the file.
 - `COPY=<name> PORT=<number>` gives a second site its own build folder and its own database, for `pnpm dev`, `pnpm start` and `node scripts/db.mjs`. Build and test there: a build in the main folder takes the running site away from whoever uses it.
-- **The tables change only through a new file in `db/`.** Files that are there already were applied to real hotels, and their contents are remembered.
-- PostgreSQL runs from `.data/` inside this folder, on port 5544, and only for this project.
+- **What a document looks like stands in `SHAPES` in `src/server/migrate.ts`.** Every start brings the rules and indexes of the database to that. Documents that are there already are not changed by it: a new field needs a value that fits when it is missing, or a step that fills it in.
+- MongoDB runs from `.data/` inside this folder, on port 5545, and only for this project.
 - Ports: site 3700, copies from 3210 on.

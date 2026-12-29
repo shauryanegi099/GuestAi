@@ -13,7 +13,7 @@ const src = path.join(import.meta.dirname, 'src')
 const BORDERS = {
   core: { own: ['core'], only: ['zod'], why: 'src/core runs in the browser and on the server, so it imports only itself and zod.' },
   stage: { own: ['stage', 'core'], never: ['react', 'react-dom', 'next'], why: 'src/stage is a plain class that any page can use, so it imports no React and nothing of ours but src/core.' },
-  ui: { own: ['ui', 'core'], never: ['next', 'three', 'zustand', 'pg'], why: 'src/ui has the parts that every page is made of. They know the words and numbers of a hotel (src/core), but no page, no server and no 3D.' },
+  ui: { own: ['ui', 'core'], never: ['next', 'three', 'zustand', 'mongodb'], why: 'src/ui has the parts that every page is made of. They know the words and numbers of a hotel (src/core), but no page, no server and no 3D.' },
 }
 
 /** @type {import('eslint').Rule.RuleModule} */

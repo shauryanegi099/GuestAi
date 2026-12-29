@@ -36,7 +36,7 @@ export interface Sought {
   said: string
   /** How searchText() begins for somebody with exactly this name. */
   name: string
-  /** Each of them has to be there, in one of its spellings, or as words that were typed in one piece, and then from the beginning of the first: "vanderberg" finds van der Berg. PostgreSQL reads this pattern too. */
+  /** Each of them has to be there, in one of its spellings, or as words that were typed in one piece, and then from the beginning of the first: "vanderberg" finds van der Berg. MongoDB reads this pattern too. */
   words: { ways: string[]; joined: RegExp | null }[]
   /** Or one of these: the end of a telephone number, with or without the code of the country in front of it. */
   phone: string[]

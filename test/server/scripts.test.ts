@@ -7,8 +7,8 @@ import path from 'node:path'
 import { afterAll, beforeAll, expect, test as each } from 'vitest'
 import { root } from '../../scripts/db.mjs'
 
-// With DATABASE_URL the scripts start nothing, and PostgreSQL may not even be on this computer.
-const test = each.skipIf(!!process.env.DATABASE_URL)
+// With MONGODB_URI the scripts start nothing, and MongoDB may not even be on this computer.
+const test = each.skipIf(!!process.env.MONGODB_URI)
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'guest ai '))
 const data = path.join(home, '.data')
 const env = { ...process.env }
@@ -16,6 +16,8 @@ const env = { ...process.env }
 beforeAll(async () => {
   fs.mkdirSync(path.join(home, 'scripts'))
   fs.copyFileSync(path.join(root, 'scripts/db.mjs'), path.join(home, 'scripts/db.mjs'))
+  fs.mkdirSync(path.join(home, 'src/server'), { recursive: true })
+  fs.copyFileSync(path.join(root, 'src/server/migrate.ts'), path.join(home, 'src/server/migrate.ts'))
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(home, 'node_modules'))
   // It needs the database until its input ends, and so it also ends together with this test.
   fs.writeFileSync(path.join(home, 'scripts/program.mjs'), "import { leave, start } from './db.mjs'\nawait start()\nconsole.log('has it')\nfor await (const _ of process.stdin);\nawait leave()\n")
@@ -24,7 +26,7 @@ beforeAll(async () => {
   env.DB_PORT = String((probe.address() as AddressInfo).port)
   await new Promise(r => probe.close(r))
   delete env.COPY
-  delete env.PG_BIN
+  delete env.MONGOD
 })
 
 afterAll(async () => {
@@ -95,7 +97,7 @@ test('programs that were cut off are not waited for', async () => {
   expect(await db('status')).toBe(running(0))
   // As after a power cut: the numbers in these files belong to other programs by now. This one runs, for example.
   const before = Date.now() / 1000 - os.uptime() - 3600
-  for (const f of ['lock', 'using/1234']) {
+  for (const f of ['lock', 'mongo-used-by/1234']) {
     fs.writeFileSync(path.join(data, f), String(process.pid))
     fs.utimesSync(path.join(data, f), before, before)
   }
@@ -103,30 +105,41 @@ test('programs that were cut off are not waited for', async () => {
   expect(await db('status')).toBe('Stopped.')
 })
 
-test('a program of PostgreSQL that is cut off is never taken for one that did its work', async () => {
-  const real = path.dirname(fs.readFileSync(path.join(data, 'pg/postmaster.opts'), 'utf8').split(' "')[0] ?? '')
-  /** PostgreSQL, but one of its programs is stopped by a signal when it gets this word first. */
-  const cutOff = (name: string, word: string) => {
-    const dir = path.join(home, `cut off at ${word}`)
-    fs.mkdirSync(dir)
-    for (const f of ['postgres', 'initdb', 'pg_ctl']) fs.writeFileSync(path.join(dir, f), `#!/bin/sh\n${f === name ? `[ "$1" = "${word}" ] && kill -INT $$\n` : ''}exec "${real}/${f}" "$@"\n`, { mode: 0o755 })
-    return { PG_BIN: dir }
-  }
+test('a start that is cut off leaves nothing half made, and the next one works', async () => {
+  /** MongoDB, but it is stopped by a signal right after its start. */
+  const cutOff = path.join(home, 'mongod that is cut off')
+  fs.writeFileSync(cutOff, '#!/bin/sh\n[ "$1" = "--version" ] && echo "db version v8.0.0" && exit 0\nkill -INT $$\n', { mode: 0o755 })
   await db('stop', '--yes')
   fs.rmSync(data, { recursive: true })
 
-  const making = run('program.mjs', [], cutOff('postgres', '--single'))
-  expect(await making.ended).toBe(1)
-  expect(making.said).toMatch('PostgreSQL could not be prepared.')
-  expect(fs.readdirSync(data)).toEqual([])
-
   const from = Date.now()
-  const starting = run('program.mjs', [], cutOff('pg_ctl', 'start'))
-  expect(await starting.ended).toBe(1)
-  expect(starting.said).toMatch('The database did not start.')
-  // It once waited half a minute for a server that nobody had started.
+  const making = run('program.mjs', [], { MONGOD: cutOff })
+  expect(await making.ended).toBe(1)
+  expect(making.said).toMatch('The database did not start.')
+  expect(fs.readdirSync(data).filter(f => /^(mongo|new-)/.test(f) && !/key|password/.test(f))).toEqual([])
+  // Nobody waits half a minute for a server that has already given up.
   expect(Date.now() - from).toBeLessThan(25_000)
 
   expect(await (await program()).end()).toBe(0)
+  const starting = run('program.mjs', [], { MONGOD: cutOff })
+  expect(await starting.ended).toBe(1)
+  expect(await (await program()).end()).toBe(0)
   expect(await db('status')).toBe('Stopped.')
+})
+
+test('it also runs at another port than before, and says when the port or the program is not there', async () => {
+  const before = env.DB_PORT
+  const taken = net.createServer(s => s.resume()).listen(0, '127.0.0.1')
+  await new Promise(r => taken.once('listening', r))
+  env.DB_PORT = String((taken.address() as AddressInfo).port)
+  expect(await db('start')).toMatch(`Port ${env.DB_PORT} is used by another program`)
+  await new Promise(r => taken.close(r))
+  expect(await db('start')).toMatch('The database runs on port')
+  expect(await db('migrate')).toMatch('Set up accounts')
+  expect(await db('stop')).toBe('The database is stopped.')
+  env.DB_PORT = before
+  expect(await (await program()).end()).toBe(0)
+  const none = run('db.mjs', ['start'], { MONGOD: '/nowhere/mongod' })
+  expect(await none.ended).toBe(1)
+  expect(none.said).toMatch('MONGOD is /nowhere/mongod, but MongoDB 7 or newer is not there.')
 })

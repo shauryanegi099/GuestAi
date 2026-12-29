@@ -87,7 +87,7 @@ async function textOf(r: Request, most: number): Promise<string | null> {
   }
   return new TextDecoder().decode(Buffer.concat(parts))
 }
-/** PostgreSQL can keep every letter but this one, and no half ones. They simply go, as they do when the browser reads what was typed. Then both understand the same. */
+/** MongoDB keeps no half letters, and this one ends a text in many programs. They simply go, as they do when the browser reads what was typed. Then both understand the same. */
 const whole = (t: string) => t.replace(/[\0\p{Surrogate}]/gu, '')
 const wholeIn = (v: unknown): unknown => (typeof v === 'string' ? whole(v) : Array.isArray(v) ? v.map(wholeIn) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [whole(k), wholeIn(x)])) : v)
 

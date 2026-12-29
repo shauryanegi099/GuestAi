@@ -9,7 +9,7 @@ import {
   accountOf, asLong, attempt, canSignIn, emailTaken, freeAddress, hashPassword, invited, knownBrowser, makeInvite, newCode, OLD_LINK, Refused, secret, setAccount, signIn, stillSo, takeInvite, TAKEN, TOO_OFTEN, withCode, withPassword,
   type Account, type Keys, type Me,
 } from './accounts'
-import { query, tx } from './db'
+import { Clash, db, tx } from './db'
 import { noted, ownSeed, save } from './hotel'
 import { onTime, pursesAt } from './pace'
 import { insertHotel } from './rows'
@@ -61,13 +61,13 @@ export async function register(setup: Setup, password: string, from: string, bro
   // Mistakes do not count. An address that is taken does, or somebody could try out a whole list.
   if (!(await attempt([`new ${from}`, 20, 60]))) return not('That was tried too often from here. Please try again in an hour.')
   const hash = await hashPassword(pass.value)
-  return tx(async (sql): Promise<Entered> => {
-    if (await emailTaken(sql, email, { free: true })) return not(TAKEN, 'email')
-    await insertHotel(sql, data, now)
-    return { ok: true, keys: await setAccount(sql, { hotelId: id, staffId: manager, email }, hash, browser), code: await newCode(sql, id, manager) }
-  }).catch((e: { code?: string; constraint?: string }) => {
+  return tx(async (db): Promise<Entered> => {
+    if (await emailTaken(db, email, { free: true })) return not(TAKEN, 'email')
+    await insertHotel(db, data, now)
+    return { ok: true, keys: await setAccount(db, { hotelId: id, staffId: manager, email }, hash, browser), code: await newCode(db, id, manager) }
+  }).catch((e: unknown) => {
     // Two people took the same address in the same moment.
-    if (e.code === '23505' && e.constraint?.startsWith('accounts')) return not(TAKEN, 'email')
+    if (e instanceof Clash && e.rule === 'accounts_email') return not(TAKEN, 'email')
     throw e
   })
 }
@@ -98,15 +98,15 @@ export async function invite(me: Me, staffId: Id, password?: string): Promise<{ 
   let field: Field | undefined
   const a = await save({
     hotelId: me.hotelId, seed, by: me,
-    async work(h, _, sql, who) {
+    async work(h, _, db, who) {
       const p = h.get('staff', staffId)
       if (!p?.active) return not('I cannot find that person.')
-      const again = await canSignIn(sql, me.hotelId, staffId)
+      const again = await canSignIn(db, me.hotelId, staffId)
       if (password === undefined && (again || p.role === 'manager')) {
         field = 'password'
         return not(`${p.name} ${again ? 'can sign in already' : 'is a manager'}. Enter your own password to make this link.`)
       }
-      token = await makeInvite(sql, me.hotelId, staffId, who.id)
+      token = await makeInvite(db, me.hotelId, staffId, who.id)
       return noted(h, seed, `Made a link with which ${p.name} can ${again ? 'choose a new password' : 'sign in'}`)
     },
   })
@@ -128,13 +128,13 @@ export async function join(token: string, address: string, password: string, bro
   const a = await save({
     // They may write down their own address, whatever they may do otherwise.
     hotelId, seed, by: { id: staffId, name: who.name, role: 'manager' },
-    async work(h, now, sql, by) {
-      if (!(await takeInvite(sql, token))) return not(OLD_LINK)
-      await freeAddress(sql, email.value, hotelId, staffId)
-      const line = `${who.name} chose a ${(await canSignIn(sql, hotelId, staffId)) ? 'new password' : 'password and can sign in'}`
+    async work(h, now, db, by) {
+      if (!(await takeInvite(db, token))) return not(OLD_LINK)
+      await freeAddress(db, email.value, hotelId, staffId)
+      const line = `${who.name} chose a ${(await canSignIn(db, hotelId, staffId)) ? 'new password' : 'password and can sign in'}`
       const o = email.value === h.get('staff', staffId)?.email ? null : run(h, [step('setStaff', { staff: staffId, email: email.value })], { now, by, seed })
       if (o && !o.ok) throw new Refused(o.error)
-      made = { keys: await setAccount(sql, { hotelId, staffId, email: email.value }, hash, browser), ...(h.get('staff', staffId)?.role === 'manager' && { code: await newCode(sql, hotelId, staffId) }) }
+      made = { keys: await setAccount(db, { hotelId, staffId, email: email.value }, hash, browser), ...(h.get('staff', staffId)?.role === 'manager' && { code: await newCode(db, hotelId, staffId) }) }
       return o ? { ok: true, state: o.state, changes: o.changes, entries: [{ id: seed, lines: [...o.done.map(d => d.past), line], jobs: ['signIn'], undo: 'final', undoes: null, changes: o.changes }] } : noted(h, seed, line)
     },
   })
@@ -152,9 +152,9 @@ export async function changePassword(me: Me, old: string, next: string, browser?
   let keys: Keys | undefined
   const done = await save({
     hotelId: me.hotelId, seed, by: me,
-    async work(h, _, sql) {
-      if (!(await stillSo(sql, a))) return not('Your password was changed a moment ago.')
-      keys = await setAccount(sql, a, hash, browser)
+    async work(h, _, db) {
+      if (!(await stillSo(db, a))) return not('Your password was changed a moment ago.')
+      keys = await setAccount(db, a, hash, browser)
       return noted(h, seed, `${a.name} chose a new password`)
     },
   })
@@ -165,7 +165,7 @@ export async function changePassword(me: Me, old: string, next: string, browser?
 export async function recover(address: string, code: string, password: string, browser?: string): Promise<Entered> {
   const email = readEmail(address, { needed: true })
   if (!email.ok) return not(email.error, 'email')
-  const a = await withCode({ query }, email.value, code)
+  const a = await withCode(db, email.value, code)
   if (!a) return not('That email address and code do not belong together.', 'code')
   const pass = readPassword(password, [a.hotel, a.name, a.email])
   if (!pass.ok) return not(pass.error, 'password')
@@ -174,9 +174,9 @@ export async function recover(address: string, code: string, password: string, b
   let made: { keys: Keys; code: string } | undefined
   const done = await save({
     hotelId: a.hotelId, seed, by: { id: a.staffId, name: a.name, role: a.role },
-    async work(h, _, sql) {
-      if (!(await withCode(sql, a.email, code)) || !(await stillSo(sql, a))) return not('That code was used a moment ago.')
-      made = { keys: await setAccount(sql, a, hash, browser), code: await newCode(sql, a.hotelId, a.staffId) }
+    async work(h, _, db) {
+      if (!(await withCode(db, a.email, code)) || !(await stillSo(db, a))) return not('That code was used a moment ago.')
+      made = { keys: await setAccount(db, a, hash, browser), code: await newCode(db, a.hotelId, a.staffId) }
       return noted(h, seed, `${a.name} used the recovery code and chose a new password`)
     },
   })
@@ -191,8 +191,8 @@ export async function replaceCode(me: Me, password: string): Promise<{ ok: true;
   let code = ''
   const done = await save({
     hotelId: me.hotelId, seed, by: me,
-    async work(h, _, sql, who) {
-      code = await newCode(sql, me.hotelId, me.id)
+    async work(h, _, db, who) {
+      code = await newCode(db, me.hotelId, me.id)
       return noted(h, seed, `${who.name} made a new recovery code`)
     },
   })

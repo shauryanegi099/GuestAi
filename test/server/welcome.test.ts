@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { POST as speak } from '@/app/api/voice/route'
 import { POST as ask } from '@/app/api/welcome/route'
 import { factFor } from '@/guide/facts'
-import { query } from '@/server/db'
+import { raw } from '@/server/db'
 import { voiceIsOn } from '@/server/voice'
 import { ownDatabase } from './database'
 
@@ -15,7 +15,7 @@ let place = 0
 /** Everybody comes from somewhere else, unless the test says who it is. */
 const send = (door: (r: Request) => Promise<Response>, body: unknown, from = `10.1.0.${++place}`) => door(new Request(`${HOME}/api/x`, { method: 'POST', headers: { 'content-type': 'application/json', host: 'localhost:3700', 'x-forwarded-for': from }, body: JSON.stringify(body) }))
 const question = (text: string, more: object = {}) => ({ text, asks: 'hotel', met: { name: 'Maya' }, before: [], ...more })
-const countOf = async (who: string) => (await query<{ asked: number }>('select asked from questions where who = $1', [who])).rows[0]?.asked ?? 0
+const countOf = async (who: string) => (await raw('questions').findOne({ who }))?.asked ?? 0
 
 // ---- a small Claude
 let asked: { headers: IncomingMessage['headers']; body: Record<string, unknown> & { messages: { role: string; content: string }[]; system: { text: string }[] } }[] = []
@@ -106,7 +106,7 @@ describe('a question on the welcome page', () => {
     answer = { text: '{"say":"Yes.","answer":""}' }
     const says = await Promise.all(Array.from({ length: 14 }, async () => ((await (await send(ask, question('Who are you?'), '10.9.9.9')).json()) as { say: string }).say))
     expect(says.filter(x => x === 'Yes.')).toHaveLength(10)
-    await query(`update questions set asked = 400 where who = 'welcome'`)
+    await raw('questions').updateMany({ who: 'welcome' }, { $set: { asked: 400 } })
     asked = []
     expect(await (await send(ask, question('Who are you?'))).json()).toEqual({ ok: true, say: factFor('Who are you?'), answer: '' })
     expect(asked).toEqual([])
@@ -165,7 +165,8 @@ describe('the voice', () => {
   it('does not speak endlessly', async () => {
     process.env.GOOGLE_TTS_KEY = 'only-a-test-key'
     const calls = google(sound)
-    await query(`insert into questions (who, day, asked) values ('voice', $1, 3000) on conflict (who, day) do update set asked = 3000`, [Math.floor(Date.now() / 86_400_000)])
+    const day = Math.floor(Date.now() / 86_400_000)
+    await raw('questions').updateOne({ _id: `voice ${day}` }, { $set: { who: 'voice', day, asked: 3000 } }, { upsert: true })
     expect((await send(speak, { text: 'One more.' })).status).toBe(404)
     expect((await send(speak, { text: 'x'.repeat(401) })).status).toBe(400)
     expect(calls).toEqual([])

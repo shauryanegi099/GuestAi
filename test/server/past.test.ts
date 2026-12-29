@@ -10,7 +10,7 @@ import type { HotelState } from '@/core/state'
 import type { Actor, Room, RoomType } from '@/core/types'
 import { joined } from '@/hotel/parts/past'
 import { makeInvite, signIn, whoCanSignIn } from '@/server/accounts'
-import { query, snapshot, tx } from '@/server/db'
+import { db, raw, snapshot, tx } from '@/server/db'
 import { openDemo } from '@/server/demo'
 import { act, readHotel, readLog, undoEntry, type Answer } from '@/server/hotel'
 import { join as joinWith } from '@/server/register'
@@ -18,8 +18,8 @@ import { nightsFor } from '@/server/read'
 import { findOlder, loadHotel, loadOlder } from '@/server/rows'
 import { differ, inspect } from '../core/kit'
 import { dice } from '../core/play'
-import { ownDatabase, whoHas } from './database'
-import { Visitor } from './visitor'
+import { kept, moveBack, ownDatabase, whoHas } from './database'
+import { everything, Visitor } from './visitor'
 
 ownDatabase()
 const LENA: Actor = { id: 'lena', name: 'Lena Ortiz', role: 'manager' }
@@ -30,7 +30,7 @@ const hotel = async (id: string) => (await readHotel(id))!
 /** Does it as a browser that knows everything. */
 async function send(id: string, steps: Step[], ids: string[] = []): Promise<Answer> {
   const h = await hotel(id)
-  const more = ids.length ? (await snapshot(sql => loadOlder(sql, id, ids))).filter(c => !h.get(c.t, c.id)) : []
+  const more = ids.length ? (await snapshot(db => loadOlder(db, id, ids))).filter(c => !h.get(c.t, c.id)) : []
   const s = seed()
   const o = run(h.with(more), steps, { now: Date.now(), by: LENA, seed: s })
   if (!o.ok) throw new Error(`Refused here: ${o.error}`)
@@ -41,16 +41,8 @@ const good = (a: Answer) => {
   return a.saved.at(-1)!
 }
 /** Moves a booking and its bill into the past, as if the time had gone by. */
-async function longAgo(id: string, booking: string, days: number) {
-  await tx(async sql => {
-    await sql.query(`set local guest_ai.cleaning = 'on'`)
-    await sql.query('update lines set at = at - $3::bigint * 86400000 where hotel_id = $1 and booking_id = $2', [id, booking, days])
-  })
-  await query('update stays set from_day = from_day - $3, to_day = to_day - $3 where hotel_id = $1 and booking_id = $2', [id, booking, days])
-  await query('update bookings set from_day = from_day - $3, to_day = to_day - $3 where hotel_id = $1 and id = $2', [id, booking, days])
-  await query('update hotels set version = version + 1 where id = $1', [id])
-}
-const truth = async (id: string) => snapshot(async sql => (await loadHotel(sql, id, Look.at(await hotel(id), Date.now()).today))!)
+const longAgo = (id: string, booking: string, days: number) => moveBack(id, [booking], days)
+const truth = async (id: string) => snapshot(async db => (await loadHotel(db, id, Look.at(await hotel(id), Date.now()).today))!)
 const leftBooking = (h: HotelState) => h.all('bookings').find(b => b.status === 'out' && Look.at(h, Date.now()).bill(b).due === 0 && Look.at(h, Date.now()).bill(b).paid > 9000)!
 
 describe('an old debt', () => {
@@ -64,18 +56,18 @@ describe('an old debt', () => {
     good(await send(id, [step('pay', { booking: old.id, cents: 4500, how: 'bank' })]))
     expect(Look.at(await hotel(id), Date.now()).unsettled().some(u => u.booking.id === old.id)).toBe(false)
     // Read from nothing, it is no longer among what is still open. It is at hand all the same, because its money came today.
-    expect((await query('select owes from bookings where hotel_id = $1 and id = $2', [id, old.id])).rows).toEqual([{ owes: false }])
+    expect((await raw('bookings').findOne({ hotel: id, id: old.id }))!.owes).toBe(false)
     expect(Look.at(await truth(id), Date.now()).unsettled().some(u => u.booking.id === old.id)).toBe(false)
     expect((await truth(id)).by('lines', 'booking', old.id).some(x => x.kind === 'payment' && x.cents === -4500)).toBe(true)
     // Taking the payment back brings it back too.
-    const paid = (await readLog({ query }, id))[0]!
+    const paid = (await readLog(db, id))[0]!
     good(await undoEntry(id, LENA, seed(), paid.id))
     expect(Look.at(await truth(id), Date.now()).unsettled().find(u => u.booking.id === old.id)?.due).toBe(4500)
   })
   it('of the demo hotel is known from the start', async () => {
     const id = await demo()
     const l = Look.at(await hotel(id), Date.now())
-    const owing = (await query<{ id: string }>('select id from bookings where hotel_id = $1 and owes order by id', [id])).rows.map(r => r.id)
+    const owing = (await kept('bookings', id)).filter(b => b.owes).map(b => b.id).sort()
     expect(owing).toEqual(l.unsettled().map(u => u.booking.id).sort())
   })
 })
@@ -92,7 +84,7 @@ describe('something from long ago', () => {
     expect(saved.more!.some(c => c.t === 'bookings' && c.id === old.id)).toBe(true)
     // A browser that did not know the stay ends up with exactly what the server has.
     expect(differ(before.with([...saved.more!, ...saved.changes], saved.version), await hotel(id))).toEqual([])
-    expect((await query('select 1 from notes where hotel_id = $1 and booking_id = $2 and text like $3', [id, old.id, '%umbrella%'])).rows).toEqual([])
+    expect((await kept('notes', id)).filter(n => n.bookingId === old.id && n.text.includes('umbrella'))).toEqual([])
   })
 
   it('is found by the same rule as what is recent', async () => {
@@ -111,7 +103,7 @@ describe('something from long ago', () => {
     let hits = 0
     for (const text of all) {
       if (text.trim().length < 2) continue
-      const found = new Set(await snapshot(sql => findOlder(sql, id, text, 5000)))
+      const found = new Set(await snapshot(db => findOlder(db, id, text, 5000)))
       const here = l.find(text, 5000)
       hits += found.size
       // Here a slip of the finger is forgiven when nobody has it as a word of their name. There it is not. After a slip a word is missing.
@@ -147,24 +139,25 @@ describe('personal details that have to go', () => {
     await longAgo(id, one, 300)
     const other = (await hotel(id)).all('bookings').find(b => b.status === 'in')!
     good(await send(id, [step('note', { booking: other.id, text: 'Asked for a taxi' })]))
-    const texts = async () => (await Promise.all(['guests', 'bookings', 'notes', 'threads', 'messages', 'lines', 'notices', 'log'].map(async t => (await query<{ row: string }>(`select t::text as row from ${t} t where hotel_id = $1`, [id])).rows.map(x => x.row).join('\n')))).join('\n')
+    const texts = () => everything(id)
     const secret = /quentin|zebra|906 555 7788|9065557788|afraid of heights|likes tea/i
     expect(await texts()).toMatch(secret)
-    const lines = (await query('select count(*) as n from lines where hotel_id = $1', [id])).rows[0]!
-    const entries = (await readLog({ query }, id, { most: 500 })).length
+    const lines = (await kept('lines', id)).length
+    const entries = (await readLog(db, id, { most: 500 })).length
 
     const gone = good(await send(id, [step('forget', { guest })], [guest]))
     expect(JSON.stringify(gone)).not.toMatch(secret)
     expect(await texts()).not.toMatch(secret)
     // The money, the nights and the record are still there, only without a name.
-    expect((await query('select count(*) as n from lines where hotel_id = $1', [id])).rows[0]).toEqual(lines)
-    const record = await readLog({ query }, id, { most: 500 })
+    expect(await kept('lines', id)).toHaveLength(lines)
+    const record = await readLog(db, id, { most: 500 })
     expect(record).toHaveLength(entries + 1)
     const said = record.flatMap(e => e.lines)
-    const slept = (await query<{ room: string }>('select room_id as room from stays where hotel_id = $1 and booking_id = $2', [id, one])).rows[0]!.room
+    const slept = (await kept('stays', id)).find(s => s.bookingId === one)!.roomId
     expect(said).toContain(`Checked in Former guest to ${(await hotel(id)).get('rooms', slept)!.number}`)
     expect(said).toContain(`Added a note to ${Look.at(await hotel(id), Date.now()).name(other)}`)
-    expect(await query('select text from messages m join threads t on t.hotel_id = m.hotel_id and t.id = m.thread_id where m.hotel_id = $1 and t.guest_id = $2', [id, guest]).then(x => x.rows)).toEqual([{ text: 'Removed' }])
+    const theirs = (await kept('threads', id)).filter(t => t.guestId === guest).map(t => t.id)
+    expect((await kept('messages', id)).filter(m => theirs.includes(m.threadId)).map(m => m.text)).toEqual(['Removed'])
     expect(inspect(await hotel(id), Date.now())).toBe('')
     const fresh = await truth(id)
     for (const g of fresh.all('guests')) expect(g.name).not.toMatch(secret)
@@ -173,16 +166,11 @@ describe('personal details that have to go', () => {
     expect(await texts()).not.toMatch(secret)
     expect(inspect(await hotel(id), Date.now())).toBe('')
   })
-  it('cannot be changed in any other way', async () => {
-    const id = await demo()
-    good(await send(id, [step('message', { booking: (await hotel(id)).all('bookings').find(b => b.status === 'in')!.id, text: 'Hello' })]))
-    for (const q of [`update messages set text = 'x' where hotel_id = $1`, 'delete from messages where hotel_id = $1', 'update lines set cents = 1 where hotel_id = $1', 'delete from lines where hotel_id = $1', `update log set asked = 'x' where hotel_id = $1`, 'delete from log where hotel_id = $1']) await expect(query(q, [id]), q).rejects.toThrow('can never be changed or removed')
-  })
 })
 
 describe('a colleague who leaves', () => {
   const join = async (id: string, staff: string, email: string) => {
-    const x = await joinWith(await tx(sql => makeInvite(sql, id, staff, 'lena')), email, 'mop and bucket 9')
+    const x = await joinWith(await tx(db => makeInvite(db, id, staff, 'lena')), email, 'mop and bucket 9')
     if (!x.ok) throw new Error(x.error)
     return x.keys.token
   }

@@ -3,16 +3,17 @@ import { step, type Step } from '@/core/jobs'
 import { Look } from '@/core/look'
 import { run, sentences } from '@/core/run'
 import { HotelState } from '@/core/state'
-import type { Actor } from '@/core/types'
+import type { Actor, Change, Stay } from '@/core/types'
 import { attempt, endSession, hashPassword, invited, makeInvite, setAccount, signIn, startSession } from '@/server/accounts'
-import { query, snapshot, tx } from '@/server/db'
+import { Clash, db, key, raw, snapshot, tx } from '@/server/db'
 import { openDemo, sweepDemos } from '@/server/demo'
 import { act, readHotel, readLog, savedSince, undoEntry, type Answer } from '@/server/hotel'
 import { answerFor } from '@/server/read'
 import { join } from '@/server/register'
-import { loadHotel, loadOlder } from '@/server/rows'
+import { loadHotel, loadOlder, saveChanges } from '@/server/rows'
 import { differ, inspect } from '../core/kit'
-import { ownDatabase, whoHas } from './database'
+import { moveBack, ownDatabase, setHotel, whoHas } from './database'
+import { everything } from './visitor'
 
 ownDatabase()
 
@@ -36,7 +37,7 @@ const good = (a: Answer) => {
   return a.saved
 }
 /** The database read from nothing, to compare with what the server keeps in memory. */
-const truth = async (id: string) => snapshot(async sql => (await loadHotel(sql, id, Look.at((await readHotel(id))!, Date.now()).today))!)
+const truth = async (id: string) => snapshot(async db => (await loadHotel(db, id, Look.at((await readHotel(id))!, Date.now()).today))!)
 const find = (h: HotelState, name: string) => h.all('bookings').find(b => h.get('guests', b.guestId)!.name === name && b.status !== 'out')!.id
 
 describe('a hotel in the database', () => {
@@ -60,9 +61,9 @@ describe('a hotel in the database', () => {
     expect(after.version).toBe(2)
     expect(differ(h.with(saved!.changes, 2), after)).toEqual([])
     expect(differ(await truth(id), after)).toEqual([])
-    expect(await savedSince({ query }, id, 1)).toEqual([saved])
+    expect(await savedSince(db, id, 1)).toEqual([saved])
     // Below it stands what was done in the demo before it opened.
-    expect((await readLog({ query }, id)).filter(e => e.version > 1)).toEqual(saved!.entries)
+    expect((await readLog(db, id)).filter(e => e.version > 1)).toEqual(saved!.entries)
     expect(saved!.entries[0]).toMatchObject({ byId: 'lena', about: expect.arrayContaining([find(h, 'Priya Nair')]) })
   })
 
@@ -105,21 +106,37 @@ describe('a hotel in the database', () => {
     }
   })
 
-  it('PostgreSQL itself refuses two guests in one room', async () => {
+  it('nothing is saved that does not fit with what is in the database, whatever the program believes', async () => {
     const { id } = await demo()
     const h = (await readHotel(id))!
     const s = h.all('stays').find(s => s.bookingId && s.to - s.from > 1)!
-    await expect(query('insert into stays (hotel_id, id, room_id, booking_id, from_day, to_day) values ($1, $2, $3, null, $4, $5)', [id, 'x', s.roomId, s.from, s.from + 1])).rejects.toMatchObject({ code: '23P01' })
-    // The night they leave is free for the next guest.
-    await query('insert into stays (hotel_id, id, room_id, booking_id, from_day, to_day) values ($1, $2, $3, null, $4, $4)', [id, 'y', s.roomId, s.from])
-  })
+    /** Saves it as a program would that does not know what is in the way. */
+    const save = (...changes: Change[]) => tx(async db => {
+      await db.lock(id)
+      await saveChanges(db, id, changes, h.with(changes))
+    }).then(() => 'saved', (e: unknown) => (e instanceof Clash ? e.rule : e))
+    const stay = (more: Partial<Stay>): Change => ({ t: 'stays', id: more.id ?? 'x', was: null, now: { id: 'x', roomId: s.roomId, bookingId: null, from: s.from, to: s.from + 1, reason: 'New carpet', ...more } })
+    expect(await save(stay({}))).toBe('one_guest_a_night')
+    expect(await save(stay({ from: s.from - 400, to: s.to + 400 }))).toBe('one_guest_a_night')
+    expect(await save(stay({ from: s.to + 900, to: s.to + 903 }), stay({ id: 'y', from: s.to + 902, to: s.to + 904 }))).toBe('one_guest_a_night')
+    // A stay without a night takes no room, and the day they leave is free for the next guest.
+    expect(await save(stay({ to: s.from }))).toBe('saved')
+    expect(await save(stay({ id: 'y', from: s.to + 900, to: s.to + 903 }), stay({ id: 'z', from: s.to + 903, to: s.to + 904 }))).toBe('saved')
 
-  it('the record, bills and messages can never be changed', async () => {
-    const { id } = await demo()
-    const h = (await readHotel(id))!
-    good(await send(id, [step('note', { booking: find(h, 'Elena Ruiz'), text: 'x' })]))
-    for (const q of [`update lines set cents = 1 where hotel_id = '${id}'`, `delete from lines where hotel_id = '${id}'`, `update messages set text = 'x' where hotel_id = '${id}'`, `delete from log where hotel_id = '${id}'`, `update log set lines = '{x}' where hotel_id = '${id}'`, `update log set undo = 'undone', by = 'x' where hotel_id = '${id}'`, `delete from hotels where id = '${id}'`])
-      await expect(query(q), q).rejects.toThrow(/can never be changed or removed/)
+    const room = h.get('rooms', s.roomId)!
+    const other = h.all('rooms').find(r => r.id !== room.id && !r.retired)!
+    const type = h.all('types')[0]!
+    expect(await save({ t: 'rooms', id: other.id, was: other, now: { ...other, number: room.number } })).toBe('rooms_number')
+    expect(await save({ t: 'rooms', id: other.id, was: other, now: { ...other, wing: room.wing, floor: room.floor, side: room.side, slot: room.slot } })).toBe('rooms_place')
+    expect(await save({ t: 'types', id: 'new', was: null, now: { ...type, id: 'new', name: type.name.toUpperCase() } })).toBe('types_name')
+    // Everything that is named must be there, and nothing goes that is still named somewhere.
+    expect(await save(stay({ id: 'w', roomId: 'nowhere', from: 0, to: 1 }))).toBe('rooms_missing')
+    expect(await save({ t: 'notes', id: 'n', was: null, now: { id: 'n', bookingId: 'nobody', text: 'x', at: 1, by: 'x' } })).toBe('bookings_missing')
+    expect(await save({ t: 'rooms', id: room.id, was: room, now: null })).toMatch(/_(roomId|cleanerId)$/)
+    // Without holding the hotel nothing at all.
+    await expect(tx(db => saveChanges(db, id, [stay({ from: 0, to: 1 })], h))).rejects.toThrow('must hold it')
+    // Somebody else has removed it already.
+    expect(await save({ t: 'notes', id: 'gone', was: { id: 'gone', bookingId: s.bookingId!, text: 'x', at: 1, by: 'x' }, now: null })).toMatchObject({ message: 'Removed 0 of 1 rows in notes' })
   })
 
   it('takes things back', async () => {
@@ -136,7 +153,7 @@ describe('a hotel in the database', () => {
     expect(differ(await truth(id), back)).toEqual([])
     expect(await undoEntry(id, LENA, seed(), a!.entries[0]!.id)).toEqual({ ok: false, error: 'That is already undone.' })
     expect(await undoEntry(id, LENA, seed(), u!.entries[0]!.id)).toMatchObject({ ok: false })
-    expect((await readLog({ query }, id)).filter(e => e.version > 1).map(e => e.undo)).toEqual(['undo', 'undone'])
+    expect((await readLog(db, id)).filter(e => e.version > 1).map(e => e.undo)).toEqual(['undo', 'undone'])
   })
 
   it('says exactly what has to be taken back first, and when nobody can take it back any more', async () => {
@@ -201,10 +218,10 @@ describe('a hotel in the database', () => {
     const { id } = await demo()
     const h = (await readHotel(id))!
     // The clock of the demo jumps to 5 am tomorrow.
-    await query('update hotels set clock_shift = clock_shift + $2, version = version + 1 where id = $1', [id, 18 * 3_600_000])
+    await setHotel(id, { add: { clockShift: 18 * 3_600_000 } })
     const all = await Promise.all(Array.from({ length: 5 }, () => readHotel(id)))
     for (const x of all) expect(x!.hotel.openDay).toBe(h.hotel.openDay + 1)
-    const log = (await readLog({ query }, id)).filter(e => e.version > 1)
+    const log = (await readLog(db, id)).filter(e => e.version > 1)
     expect(log).toHaveLength(1)
     expect(log[0]).toMatchObject({ via: 'clock', undo: 'final', jobs: ['newDay'] })
     expect(differ(await truth(id), all[0]!)).toEqual([])
@@ -214,17 +231,11 @@ describe('a hotel in the database', () => {
     const { id } = await demo()
     const h = (await readHotel(id))!
     const old = h.all('bookings').find(b => b.status === 'out' && Look.at(h, Date.now()).bill(b).paid > 5000)!
-    await query('update stays set from_day = from_day - 200, to_day = to_day - 200 where hotel_id = $1 and booking_id = $2', [id, old.id])
-    await query('update bookings set from_day = from_day - 200, to_day = to_day - 200 where hotel_id = $1 and id = $2', [id, old.id])
-    await tx(async sql => {
-      await sql.query(`set local guest_ai.cleaning = 'on'`)
-      await sql.query('update lines set at = at - 200 * 86400000::bigint where hotel_id = $1 and booking_id = $2', [id, old.id])
-    })
-    await query('update hotels set version = version + 1 where id = $1', [id])
+    await moveBack(id, [old.id], 200)
     const now = (await readHotel(id))!
     expect(now.get('bookings', old.id)).toBeUndefined()
     // The browser has looked it up, so it knows the same.
-    const here = now.with(await snapshot(sql => loadOlder(sql, id, [old.id])))
+    const here = now.with(await snapshot(db => loadOlder(db, id, [old.id])))
     const [saved] = good(await send(id, [step('refund', { booking: old.id, cents: 5000, why: 'a late complaint' })], { from: here }))
     expect(saved!.more!.length).toBeGreaterThan(2)
     expect(differ(now.with([...saved!.more!, ...saved!.changes], saved!.version), (await readHotel(id))!)).toEqual([])
@@ -262,7 +273,7 @@ describe('a hotel in the database', () => {
 describe('signing in', () => {
   it('works with the right password only', async () => {
     const { id } = await demo()
-    await tx(async sql => setAccount(sql, { hotelId: id, staffId: 'marco', email: 'Marco@Example.com' }, await hashPassword('a long secret')))
+    await tx(async db => setAccount(db, { hotelId: id, staffId: 'marco', email: 'Marco@Example.com' }, await hashPassword('a long secret')))
     const { token } = (await signIn('marco@example.COM', 'a long secret'))!
     expect(await whoHas(token)).toMatchObject({ name: 'Marco Diaz', role: 'desk', hotelId: id })
     expect(await signIn('marco@example.com', 'a long secreT')).toBeNull()
@@ -273,7 +284,7 @@ describe('signing in', () => {
   })
   it('invites a colleague once, and signs out whoever leaves', async () => {
     const { id } = await demo()
-    const link = await tx(sql => makeInvite(sql, id, 'amira', 'lena'))
+    const link = await tx(db => makeInvite(db, id, 'amira', 'lena'))
     expect(await invited(link)).toMatchObject({ name: 'Amira', hotel: 'Presque Isle Hotel' })
     const a = await join(link, 'amira@example.org', 'broom and bucket')
     expect(a.ok).toBe(true)
@@ -287,11 +298,11 @@ describe('signing in', () => {
   it('keeps the address of a colleague the same everywhere', async () => {
     const { id } = await demo()
     const other = await demo()
-    await tx(async sql => {
-      for (const [hotelId, email] of [[id, 'joel@example.net'], [other.id, 'other@example.net']] as const) await setAccount(sql, { hotelId, staffId: 'joel', email }, await hashPassword('mop and bucket'))
+    await tx(async db => {
+      for (const [hotelId, email] of [[id, 'joel@example.net'], [other.id, 'other@example.net']] as const) await setAccount(db, { hotelId, staffId: 'joel', email }, await hashPassword('mop and bucket'))
     })
-    await query(`update staff set email = 'joel@example.net' where hotel_id = $1 and id = 'joel'`, [id])
-    await query('update hotels set version = version + 1 where id = $1', [id])
+    await raw('staff').updateOne({ _id: key(id, 'joel') }, { $set: { email: 'joel@example.net' } })
+    await setHotel(id)
     expect(await send(id, [step('setStaff', { staff: 'joel', email: 'other@example.net' })])).toEqual({ ok: false, error: 'Somebody already signs in with that email address.' })
     expect(await send(id, [step('setStaff', { staff: 'joel', email: '' })])).toMatchObject({ ok: false })
     good(await send(id, [step('setStaff', { staff: 'joel', email: 'new@example.net' })]))
@@ -316,14 +327,13 @@ it('old demo hotels disappear completely, real ones never', async () => {
   const { id } = await demo()
   const fresh = await demo()
   good(await send(id, [step('message', { booking: find((await readHotel(id))!, 'Elena Ruiz'), text: 'Hello' })]))
-  await query('update hotels set used_at = 0 where id = $1', [id])
+  await setHotel(id, { set: { usedAt: 0 } })
   expect(await sweepDemos()).toBeGreaterThanOrEqual(1)
   expect(await readHotel(id)).toBeNull()
-  expect((await query('select count(*) as n from lines where hotel_id = $1', [id])).rows[0]).toEqual({ n: 0 })
+  expect((await everything(id))).toBe('')
   expect(await readHotel(fresh.id)).not.toBeNull()
-  await query('update hotels set used_at = 0, demo = false where id = $1', [fresh.id])
-  await query('update hotels set version = version + 1 where id = $1', [fresh.id])
+  await setHotel(fresh.id, { set: { usedAt: 0, demo: false } })
   await sweepDemos()
   expect(await readHotel(fresh.id)).not.toBeNull()
-  expect(await startSession({ query }, fresh.id, 'lena')).toBeTruthy()
+  expect(await startSession(db, fresh.id, 'lena')).toBeTruthy()
 })

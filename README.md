@@ -17,8 +17,8 @@ Then open http://localhost:3700. The first start builds the site, which takes ab
 ## Put it on Vercel
 
 1. On [vercel.com/new](https://vercel.com/new), import this repository and press **Deploy**. Nothing has to be filled in. The page that opens says that a database is missing.
-2. In the project, open **Storage**, choose **Neon**, create a database in the region "Washington, D.C. (East)", and connect it to the project. Vercel then knows its address by itself.
-3. Open **Deployments** and choose **Redeploy** for the newest one. Guest AI sets up its tables at the first visit.
+2. In the project, open **Storage**, choose **MongoDB Atlas**, create a database in the region "Virginia (us-east-1)", and connect it to the project. Vercel then knows its address by itself, as `MONGODB_URI`. The free size is enough to try it. For a hotel that works with it, choose one with backups. If the log of the site ever says that the database user may not change rules, give that user the role "Atlas admin" in MongoDB Atlas under **Database Access**, and redeploy.
+3. Open **Deployments** and choose **Redeploy** for the newest one. Guest AI sets up its database at the first visit.
 
 What can be added under **Settings, Environment Variables** (then redeploy):
 
@@ -49,7 +49,9 @@ Sign in once with `ant auth login`, or put `ANTHROPIC_API_KEY=` into the same fi
 
 ## Your data
 
-It is in `.data/pg` on this computer. To keep a copy, stop the site and copy the folder `.data`. On Vercel it is in the Neon database instead, which makes its own copies. There is no email service yet, so keep your recovery code: it is the only way back in when a password is lost.
+It is in `.data/mongo` on this computer. To keep a copy, stop the site and copy the folder `.data`. On Vercel it is in your MongoDB Atlas account instead. Whether copies are made there depends on the size you choose: the free one has none.
+
+The site on your own computer needs MongoDB 7 or newer (`brew install mongodb/brew/mongodb-community`). Up to December 2026 it kept its data in PostgreSQL. If `.data/pg` is still there, the first start brings everything over and leaves that folder as it was. There is no email service yet, so keep your recovery code: it is the only way back in when a password is lost.
 
 ## Go on building
 

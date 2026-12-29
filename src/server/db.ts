@@ -1,234 +1,381 @@
-// The only door to PostgreSQL.
+// The only door to MongoDB. Nothing else in src may import the package "mongodb".
 //
-//   query(text, values)   one statement on its own
-//   tx(fn)                several statements that all happen, or none
-//   snapshot(fn)          several reads that must fit together
-//   listen(channel, fn)   what other processes announce with NOTIFY
+//   db.of('rooms')   one collection, each call on its own
+//   tx(fn)           several reads and writes that all happen, or none
+//   snapshot(fn)     several reads that must fit together
+//   listen(fn)       what is written into "news", the moment it is saved
+//
+// What the collections look like, and which rules MongoDB keeps by itself, stands in migrate.ts.
 import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { setTimeout as wait } from 'node:timers/promises'
 import { attachDatabasePool } from '@vercel/functions'
-import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg'
+import { MongoClient, MongoError, type Binary, type ChangeStreamDocument, type ClientSession, type Collection, type Document, type Filter, type UpdateFilter } from 'mongodb'
+import type { Change, Entry, Hotel, Id, Table, Tables } from '@/core/types'
 import { sleeps } from './where'
 
-export interface Sql {
-  query<R extends QueryResultRow = QueryResultRow>(text: string, values?: readonly unknown[]): Promise<QueryResult<R>>
+// ---- What is kept
+
+/** Something that belongs to a hotel. Its _id begins with the hotel, so everything of one hotel stands together. */
+interface Of {
+  _id: string
+  hotel: Id
+}
+/** The same person has the same key everywhere. */
+interface OfSomebody extends Of {
+  staffId: Id
+  /** key(hotel, staffId) */
+  staff: string
+}
+type Row<T extends Table> = Of & Tables[T]
+export interface LogDoc extends Of, Omit<Entry, 'byId' | 'about' | 'changes'> {
+  byId: Id | null
+  about: Id[]
+  changes: Change[]
+  /** Instead of `changes` when there are very many: one document can hold 16 MB. */
+  packed: Binary | null
+}
+export interface Kept {
+  hotels: { _id: Id; version: number; madeAt: number; savedAt: number; usedAt: number; turn: number } & Hotel
+  types: Row<'types'>
+  rooms: Row<'rooms'>
+  staff: Row<'staff'>
+  guests: Row<'guests'> & { search: string; mail: string }
+  bookings: Row<'bookings'> & { owes: boolean; refText: string; outsideNumber: string }
+  stays: Row<'stays'>
+  lines: Row<'lines'>
+  notes: Row<'notes'>
+  notices: Row<'notices'>
+  threads: Row<'threads'> & { search: string }
+  messages: Row<'messages'>
+  rates: Row<'rates'>
+  log: LogDoc
+  removals: Of & { at: number; who: unknown; part: number; last: string }
+  accounts: OfSomebody & { email: string; password: string; recovery: string; turn: number }
+  sessions: OfSomebody & { madeAt: number; usedAt: number; endsAt: number; cookieAt: number }
+  browsers: OfSomebody & { browser: string; usedAt: number }
+  invites: OfSomebody & { madeBy: Id; endsAt: number }
+  tries: { _id: string; last: number; all: { id: string; at: number }[] }
+  questions: { _id: string; who: string; day: number; asked: number }
+  news: Of & { at: number; version?: number; body?: string; person?: Id }
+}
+export type Name = keyof Kept
+
+export const key = (hotel: Id, id: Id) => `${hotel}/${id}`
+/** Everything of one hotel, found by the beginning of its _id, or of another field with a key in it. No hotel has a / in its id, and "0" is the letter after it. */
+export const within = (hotel: Id) => ({ $gte: `${hotel}/`, $lt: `${hotel}0` })
+
+// ---- What can be done with it
+
+export interface Reading {
+  /** 1: only these fields. 0: all but these. */
+  fields?: Document
+  sort?: Record<string, 1 | -1>
+  limit?: number
+}
+export interface Rows<D extends { _id: string }> {
+  find<R = D>(where: Filter<D>, how?: Reading): Promise<R[]>
+  one<R = D>(where: Filter<D>, how?: Reading): Promise<R | null>
+  /** Stops counting at `most`. */
+  count(where: Filter<D>, most?: number): Promise<number>
+  different(field: keyof D & string, where: Filter<D>): Promise<unknown[]>
+  aggregate<R extends Document>(stages: Document[]): Promise<R[]>
+  add(rows: readonly D[]): Promise<number>
+  /** Changes everything that fits, and says how many that were. */
+  change(where: Filter<D>, how: UpdateFilter<D> | Document[]): Promise<number>
+  /** Changes each of these, by its _id, and says how many were there. */
+  changeEach(rows: readonly { _id: string; set: Partial<D> }[]): Promise<number>
+  /** Changes one and returns it as it is then. put: makes it if nothing fits. */
+  changeOne(where: Filter<D>, how: UpdateFilter<D> | Document[], options?: Reading & { put?: boolean }): Promise<D | null>
+  /** Writes the whole document, whether it is there or not. */
+  put(row: D): Promise<void>
+  remove(where: Filter<D>): Promise<number>
+  /** Removes one and returns what it was. */
+  take(where: Filter<D>): Promise<D | null>
+}
+export interface Db {
+  of<N extends Name>(name: N): Rows<Kept[N]>
+  /**
+   * Until the transaction ends, nobody else can change this hotel, and everything that is read from now on is as true as this moment. Every order takes it first.
+   * MongoDB does not wait for somebody else: it stops this transaction, and tx() begins it again a moment later. Null: there is no such hotel.
+   */
+  lock(hotel: Id): Promise<Kept['hotels'] | null>
+  holds(hotel: Id): boolean
+  /** What stands on a bill, in a message and in the record can never be changed or removed, except in here: when a person has to go from them, and when a whole demo hotel goes. */
+  cleaning<T>(work: () => Promise<T>): Promise<T>
 }
 
-// ---- Values
-// date        '2026-12-24', as text
-// timestamptz milliseconds since 1970. To write one: new Date(ms)
-// bigint      a number, also for count(*)
-// numeric     text, also for sum() of a bigint. Write sum(x)::bigint
-// json        parsed. To write an array or a text into json: JSON.stringify(it), because an array would become a PostgreSQL array
-// Nothing becomes a Date, which would quietly use the time zone of the server.
-
-type Parse = (text: string) => unknown
-const usual = pg.types.getTypeParser as (oid: number, format?: string) => Parse
-const text: Parse = t => t
-const whole: Parse = t => {
-  const n = Number(t)
-  if (!Number.isSafeInteger(n)) throw new Error(`${t} is too large for a number in JavaScript`)
-  return n
+/** The database would not take it, or the check right after writing found that it does not fit. Nothing is saved. rule: the name of the index or of the rule, or the collection. */
+export class Clash extends Error {
+  constructor(readonly rule: string, options?: ErrorOptions) {
+    super(`This does not fit with "${rule}".`, options)
+  }
 }
-const instant: Parse = t => {
-  const at = usual(1184)(t) as Date | number | null
-  if (at === null) throw new Error(`${t} is not a moment that can be read`)
-  return Number(at)
+/** 11000: something with the same key is there. 121: a document is not as migrate.ts wants it. */
+function clear(e: unknown, name: Name): unknown {
+  const { code, message } = e as { code?: unknown; message: string }
+  if (code === 11000) return new Clash(/ index: (\S+)/.exec(message)?.[1] ?? name, { cause: e })
+  return code === 121 ? new Clash(name, { cause: e }) : e
 }
-const listOf = (item: Parse): Parse => {
-  const each = (v: unknown): unknown => (Array.isArray(v) ? v.map(each) : v === null ? null : item(v as string))
-  return t => each(usual(1009)(t))
-}
-const parsers = new Map<number, Parse>([
-  [20, whole], //            bigint
-  [1016, listOf(whole)],
-  [1082, text], //           date
-  [1182, listOf(text)],
-  [1114, text], //           timestamp without time zone
-  [1115, listOf(text)],
-  [1184, instant], //        timestamptz
-  [1185, listOf(instant)],
-])
-const types: pg.CustomTypesConfig = { getTypeParser: (oid, format) => (format !== 'binary' && parsers.get(oid)) || usual(oid, format) }
 
 // ---- Connections
 
-/** DATABASE_URL may lead to a pooler, which lends one connection to many. Whoever needs one for themselves takes the direct way, if there is another one. */
-export const directUrl = () => process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL
-
-function settings(connectionString = process.env.DATABASE_URL): pg.ClientConfig {
-  if (!connectionString) throw new Error('DATABASE_URL is not set. Start the site with "pnpm dev" or "pnpm start", which also start the database.')
-  return { connectionString, types, connectionTimeoutMillis: 5000, keepAlive: true, application_name: 'guest-ai' }
+export function address(): string {
+  const uri = process.env.MONGODB_URI
+  if (!uri) throw new Error('MONGODB_URI is not set. Start the site with "pnpm dev" or "pnpm start", which also start the database.')
+  return uri
 }
+/** The name of the database in an address. Without one it is guest_ai. */
+export const nameIn = (uri: string) => decodeURIComponent(/^[^/]+\/\/[^/]+\/([^?]+)/.exec(uri)?.[1] ?? 'guest_ai')
 
 // Next loads this file again after every change to the code. The connections stay where they are, on globalThis.
-const kept = globalThis as typeof globalThis & { guestAiPool?: pg.Pool }
+const kept = globalThis as typeof globalThis & { guestAiMongo?: MongoClient; guestAiLines?: Map<string, Promise<unknown>> }
 
-function pool(): pg.Pool {
-  if (!kept.guestAiPool) {
-    // connectionTimeoutMillis is also how long a request waits when all ten are taken. A computer that is very busy can need that long, and a late answer is better than an error.
-    // A server that sleeps gives its connections back first. As long as it holds one it is awake, and that costs money.
+function client(): MongoClient {
+  if (!kept.guestAiMongo) {
+    // A server that sleeps gives its connections back first.
     const short = sleeps()
-    kept.guestAiPool = new pg.Pool({ ...settings(), max: 10, connectionTimeoutMillis: 20_000, idleTimeoutMillis: short ? 1000 : 30_000, allowExitOnIdle: true, query_timeout: 30_000 })
-    if (short) attachDatabasePool(kept.guestAiPool)
-    // A connection that breaks while nobody uses it. The pool replaces it by itself. Without a listener this would end the process.
-    kept.guestAiPool.on('error', e => console.warn('A database connection was lost:', e.message))
+    kept.guestAiMongo = new MongoClient(address(), {
+      appName: 'guest-ai',
+      maxPoolSize: 10,
+      minPoolSize: 0,
+      maxIdleTimeMS: short ? 5000 : 60_000,
+      // How long a request waits when all ten are taken. A computer that is very busy can need that long, and a late answer is better than an error.
+      waitQueueTimeoutMS: 20_000,
+      connectTimeoutMS: 10_000,
+      serverSelectionTimeoutMS: 10_000,
+      socketTimeoutMS: 45_000,
+      ignoreUndefined: true,
+      // Saved means: most of the servers have it on their disk.
+      writeConcern: { w: 'majority' },
+      readPreference: 'primary',
+    })
+    if (short) attachDatabasePool(kept.guestAiMongo)
   }
-  return kept.guestAiPool
+  return kept.guestAiMongo
 }
-
-/** The connection was gone, so nothing was done. A server or a database that slept leaves such connections behind. */
-const LOST = new Set(['57P01', '57P02', '57P03', '08000', '08003', '08006', 'ECONNRESET', 'EPIPE'])
-const isLost = (e: unknown) => LOST.has((e as { code?: string }).code ?? '') || /connection terminated|is not queryable|connection error/i.test((e as Error).message)
-
-export const query: Sql['query'] = async <R extends QueryResultRow>(text: string, values?: readonly unknown[]) => {
-  try {
-    return await pool().query<R>(text, values as unknown[])
-  } catch (e) {
-    // Whoever only looks can look again. Something that was written may have arrived.
-    if (!isLost(e) || !/^\s*select\b/i.test(text)) throw e
-    return pool().query<R>(text, values as unknown[])
-  }
-}
+/** The collection itself, without any of the rules below. For this file, and for tests that want to break something. */
+export const raw = <N extends Name>(name: N) => client().db(nameIn(address())).collection(name) as unknown as Collection<Kept[N]>
 
 /** Closes every connection. For scripts and tests. */
 export async function closeDb() {
-  const p = kept.guestAiPool
-  delete kept.guestAiPool
-  await p?.end()
+  const c = kept.guestAiMongo
+  delete kept.guestAiMongo
+  await c?.close()
 }
+
+/** A transaction, a snapshot, or neither. */
+interface Frame {
+  session?: ClientSession
+  held: Set<Id>
+  cleaning: boolean
+  over: boolean
+  /** The first thing that went wrong. After that MongoDB has given the whole transaction up. */
+  failed?: { e: unknown }
+}
+
+/** Here a row is only ever added. */
+const GROWS: ReadonlySet<Name> = new Set<Name>(['lines', 'messages', 'log'])
+/** The one thing that may change in the record: that something was taken back. */
+const onlyUndone = (name: Name, how: object) => name === 'log' && JSON.stringify(how) === '{"$set":{"undo":"undone"}}'
+
+function door(frame: Frame): Db {
+  const of = <N extends Name>(name: N): Rows<Kept[N]> => {
+    type D = Kept[N]
+    const c = () => raw(name) as unknown as Collection<Document & { _id: string }>
+    const { session } = frame
+    const ask = async <T>(work: () => Promise<T>): Promise<T> => {
+      if (frame.over) throw new Error('This transaction is already over. An await is missing somewhere.')
+      try {
+        return await work()
+      } catch (e) {
+        const why = clear(e, name)
+        frame.failed ??= { e: why }
+        throw why
+      }
+    }
+    /** The collection for somebody who wants to change what is there. */
+    const free = (how?: object) => {
+      if (GROWS.has(name) && !frame.cleaning && !(how && onlyUndone(name, how))) throw new Error(`Rows in "${name}" can never be changed or removed.`)
+      return c()
+    }
+    const reading = ({ fields, sort, limit }: Reading = {}) => ({ session, ...(fields && { projection: fields }), ...(sort && { sort }), ...(limit && { limit }) })
+    const w = (where: Filter<D>) => where as Filter<Document & { _id: string }>
+    return {
+      find: <R>(where: Filter<D>, how?: Reading) => ask(async () => (await c().find(w(where), reading(how)).toArray()) as unknown as R[]),
+      one: <R>(where: Filter<D>, how?: Reading) => ask(async () => (await c().findOne(w(where), reading(how))) as unknown as R | null),
+      count: (where, most) => ask(() => c().countDocuments(w(where), { session, ...(most && { limit: most }) })),
+      different: (field, where) => ask(() => c().distinct(field, w(where), { session })),
+      aggregate: <R extends Document>(stages: Document[]) => ask(() => c().aggregate<R>(stages, { session }).toArray()),
+      add: rows => ask(async () => (rows.length ? (await c().insertMany(rows as unknown as (Document & { _id: string })[], { session })).insertedCount : 0)),
+      change: (where, how) => ask(async () => (await free(how).updateMany(w(where), how as Document, { session })).matchedCount),
+      changeEach: rows => ask(async () => (rows.length ? (await free().bulkWrite(rows.map(r => ({ updateOne: { filter: { _id: r._id }, update: { $set: r.set as Document } } })), { session })).matchedCount : 0)),
+      changeOne: (where, how, { put = false, ...more } = {}) => ask(async () => (await free(how).findOneAndUpdate(w(where), how as Document, { ...reading(more), upsert: put, returnDocument: 'after' })) as unknown as D | null),
+      put: row => ask(async () => void (await free().replaceOne({ _id: row._id }, row as unknown as Document, { session, upsert: true }))),
+      remove: where => ask(async () => (await free().deleteMany(w(where), { session })).deletedCount),
+      take: where => ask(async () => (await free().findOneAndDelete(w(where), { session })) as unknown as D | null),
+    }
+  }
+  return {
+    of,
+    async lock(hotel) {
+      if (!frame.session?.inTransaction()) throw new Error('A hotel can only be held in a transaction.')
+      const h = await of('hotels').changeOne({ _id: hotel }, { $inc: { turn: 1 } })
+      if (h) frame.held.add(hotel)
+      return h
+    },
+    holds: hotel => frame.held.has(hotel),
+    async cleaning(work) {
+      if (!frame.session?.inTransaction()) throw new Error('Cleaning is only possible in a transaction.')
+      frame.cleaning = true
+      try {
+        return await work()
+      } finally {
+        frame.cleaning = false
+      }
+    },
+  }
+}
+
+export const db: Db = door({ held: new Set(), cleaning: false, over: false })
 
 // ---- Transactions
 
-export interface TxOptions {
-  /**
-   * 'read committed' is right for "lock the hotel, then look": every statement sees what is true at that moment.
-   * With the two others everything is seen as it was at the first statement, so after waiting for a lock they always have to start again.
-   */
-  level?: 'read committed' | 'repeatable read' | 'serializable'
-  readOnly?: boolean
-  /** How often to try in all, when PostgreSQL asks us to try again. */
-  tries?: number
+/** What this process is doing for one hotel right now, so that nobody waits for a turn that they have themselves. */
+const inside = new AsyncLocalStorage<string>()
+const lines = (kept.guestAiLines ??= new Map())
+/** One after the other, in the order in which they came. It only spares the database: between several servers MongoDB itself makes sure. */
+function inLine<T>(name: string, work: () => Promise<T>): Promise<T> {
+  if (inside.getStore() === name) throw new Error(`Something for ${name} waits for itself.`)
+  const mine = (lines.get(name) ?? Promise.resolve()).then(() => inside.run(name, work))
+  const free = mine.then(() => {}, () => {})
+  lines.set(name, free)
+  void free.then(() => lines.get(name) === free && lines.delete(name))
+  return mine
 }
 
-/** The time limits are for accidents: a request that hangs must not keep a hotel locked. They end with the transaction, because a pooler gives the connection to somebody else after it. */
-const LIMITS = `set local statement_timeout = '20s'; set local lock_timeout = '10s'; set local idle_in_transaction_session_timeout = '20s'`
-/** The transaction had not begun. */
-class NotBegun extends Error {}
+/** Somebody else was at the same document first, or the connection was lost before anything was saved. MongoDB kept nothing, and asks to try again. */
+const again = (e: unknown) => e instanceof MongoError && e.hasErrorLabel('TransientTransactionError')
+/** Nobody knows whether it was saved. Asking a second time does no harm. */
+const unsure = (e: unknown) => e instanceof MongoError && e.hasErrorLabel('UnknownTransactionCommitResult')
 
-/** 40001: another transaction came first. 40P01: two waited for each other. PostgreSQL kept nothing, and asks to try again. */
-const AGAIN = new Set(['40001', '40P01'])
-
+export interface TxOptions {
+  /** A hotel that this will change, or another name for what only one may do at a time. They wait for each other here and not in the database. */
+  hotel?: Id
+  /** How long it is tried again while others are at the same documents, in milliseconds. */
+  patience?: number
+}
 /**
  * Everything `fn` does happens, or nothing does. If `fn` throws, nothing is kept.
  *
  * - `fn` can run more than once, so it must do nothing but talk to the database.
- * - Inside it, use only the `sql` it is given, one statement after the other (no Promise.all).
+ * - Inside it, use only the `db` it is given, one call after the other (no Promise.all).
+ * - It sees everything as it was at its first call. Whoever wants to change a hotel calls db.lock() first.
  */
-export async function tx<T>(fn: (sql: Sql) => Promise<T>, { level = 'read committed', readOnly = false, tries = 6 }: TxOptions = {}): Promise<T> {
-  for (let n = 1; ; n++) {
-    try {
-      return await once(fn, `begin isolation level ${level}${readOnly ? ' read only' : ''}; ${LIMITS}`)
-    } catch (e) {
-      if (e instanceof NotBegun) {
-        if (n < 3) continue
-        throw e.cause
+export function tx<T>(fn: (db: Db) => Promise<T>, { hotel, patience = 15_000 }: TxOptions = {}): Promise<T> {
+  const work = async () => {
+    const until = performance.now() + patience
+    for (let n = 1; ; n++) {
+      try {
+        return await once(fn, until)
+      } catch (e) {
+        const { cause } = e as Error
+        if (!(again(e) || again(cause)) || performance.now() > until) throw e
+        // A little longer each time, and never the same for two who collided.
+        await wait(Math.random() * Math.min(200, 3 * 2 ** n))
       }
-      if (n >= tries || !AGAIN.has((e as { code?: string }).code ?? '')) throw e
-      // A little longer each time, and never the same for two who collided.
-      await wait(Math.random() * 15 * 2 ** n)
+    }
+  }
+  return hotel ? inLine(hotel, work) : work()
+}
+
+async function once<T>(fn: (db: Db) => Promise<T>, until: number): Promise<T> {
+  const session = client().startSession()
+  const frame: Frame = { session, held: new Set(), cleaning: false, over: false }
+  try {
+    session.startTransaction({ readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, readPreference: 'primary', maxCommitTimeMS: 20_000 })
+    const result = await fn(door(frame))
+    frame.over = true
+    if (frame.failed) throw again(frame.failed.e) ? frame.failed.e : new Error('Something in this transaction failed and its error was swallowed, so nothing was saved.', { cause: frame.failed.e })
+    for (;;) {
+      try {
+        await session.commitTransaction()
+        return result
+      } catch (e) {
+        if (!unsure(e) || performance.now() > until) throw e
+        await wait(20)
+      }
+    }
+  } catch (e) {
+    frame.over = true
+    if (session.inTransaction()) await session.abortTransaction().catch(() => {})
+    throw e
+  } finally {
+    await session.endSession().catch(() => {})
+  }
+}
+
+/** A new collection or index a moment ago: MongoDB cannot look back past it. */
+const TOO_NEW = new Set<unknown>([246, 239])
+/** Reads that belong together, all as they were at one moment, even while others write. */
+export async function snapshot<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  for (let n = 1; ; n++) {
+    const session = client().startSession({ snapshot: true })
+    const frame: Frame = { session, held: new Set(), cleaning: false, over: false }
+    try {
+      return await fn(door(frame))
+    } catch (e) {
+      if (n > 8 || !TOO_NEW.has((e as { code?: unknown }).code)) throw e
+      await wait(20 * n)
+    } finally {
+      frame.over = true
+      await session.endSession().catch(() => {})
     }
   }
 }
 
-/** Reads that belong together, all as they were at one moment, even while others write. */
-export const snapshot = <T>(fn: (sql: Sql) => Promise<T>) => tx(fn, { level: 'repeatable read', readOnly: true })
-
-async function once<T>(fn: (sql: Sql) => Promise<T>, begin: string): Promise<T> {
-  const client = await pool().connect()
-  let broken: Error | undefined
-  // The pool does not watch a connection while it is lent out. If it breaks between two statements and nobody listens, the process ends.
-  const onError = (e: Error) => void (broken = e)
-  client.on('error', onError)
-  let over = false
-  const sql: Sql = {
-    query: (text, values) => (over ? Promise.reject(new Error('This transaction is already over. An await is missing somewhere.')) : client.query(text, values as unknown[])),
-  }
-  try {
-    await client.query(begin).catch((e: unknown) => {
-      if (!isLost(e)) throw e
-      broken ??= e as Error
-      throw new NotBegun('The connection was gone.', { cause: e })
-    })
-    const result = await fn(sql)
-    over = true
-    // After a failed statement PostgreSQL answers "commit" with a rollback, and no error.
-    const { command } = await client.query('commit')
-    if (command !== 'COMMIT') throw new Error('A statement in this transaction failed and its error was swallowed, so nothing was saved.')
-    return result
-  } catch (e) {
-    over = true
-    await undo(client).catch((failed: Error) => void (broken ??= failed))
-    throw e
-  } finally {
-    client.off('error', onError)
-    client.release(broken)
-  }
-}
-
-async function undo(client: PoolClient) {
-  if (client.getTransactionStatus() !== 'I') await client.query('rollback')
-}
-
-// ---- Announcements
+// ---- What others have written
 
 /**
- * Calls `heard` for every NOTIFY on the channel, over a connection of its own that comes back after a failure.
- * What is announced while it is away is lost, so `connected(true)` tells when it is back: look then at what you may have missed.
+ * Calls `heard` for everything that is put into "news", by any server, in the order in which it was saved. It never hears of something that was not saved.
+ * After a short break it goes on where it was. After a long one something can be lost, so `connected(true)` tells when it is back: look then at what you may have missed.
  * Returns a function that stops it.
  */
-export function listen(channel: string, heard: (payload: string) => void, connected: (again: boolean) => void = () => {}): () => Promise<void> {
+export function listen(heard: (news: Kept['news']) => void, connected: (again: boolean) => void = () => {}): () => Promise<void> {
   const stop = new AbortController()
   const tell = (fn: () => void) => {
     try {
       fn()
     } catch (e) {
-      console.error(`Listening on "${channel}":`, e)
+      console.error('Listening for news:', e)
     }
   }
-  const session = async (again: boolean, up: () => void) => {
-    const client = new pg.Client({ ...settings(directUrl()), application_name: 'guest-ai listen', query_timeout: 10_000 })
-    const lost = new Promise<void>(resolve => {
-      client.on('error', () => resolve())
-      client.on('end', () => resolve())
-      stop.signal.addEventListener('abort', () => resolve(), { once: true })
-    })
+  const session = async (before: boolean, up: () => void) => {
+    const stream = raw('news').watch<Kept['news']>([{ $match: { operationType: { $in: ['insert', 'replace'] } } }])
+    const close = () => void stream.close().catch(() => {})
+    stop.signal.addEventListener('abort', close, { once: true })
+    const hear = (c: ChangeStreamDocument<Kept['news']> | null) => c && 'fullDocument' in c && c.fullDocument && tell(() => heard(c.fullDocument!))
     try {
-      await client.connect()
-      client.on('notification', n => tell(() => heard(n.payload ?? '')))
-      await client.query(`listen ${client.escapeIdentifier(channel)}`)
+      // The first look also opens it.
+      const first = await stream.tryNext()
       up()
-      tell(() => connected(again))
-      // A network can go silent without closing the connection, so ask now and then.
-      for (;;) {
-        const gone = await Promise.race([lost.then(() => true), wait(30_000, false, { signal: stop.signal, ref: false }).catch(() => true)])
-        if (gone) return
-        await client.query('select 1')
-      }
+      tell(() => connected(before))
+      hear(first)
+      while (!stop.signal.aborted) hear(await stream.next())
     } finally {
-      // Not awaited: a dead network would never answer.
-      void client.end().catch(() => {})
+      stop.signal.removeEventListener('abort', close)
+      close()
     }
   }
   const work = (async () => {
-    let again = false
+    let before = false
     let fails = 0
     while (!stop.signal.aborted) {
-      await session(again, () => {
-        again = true
+      await session(before, () => {
+        before = true
         fails = 0
       }).catch((e: Error) => {
-        if (fails === 0) console.warn(`Listening on "${channel}" was interrupted: ${e.message}`)
+        if (fails === 0 && !stop.signal.aborted) console.warn(`Listening for news was interrupted: ${e.message}`)
       })
       if (stop.signal.aborted) break
       await wait(Math.min(5000, 100 * 2 ** fails++) * (0.5 + Math.random() / 2), undefined, { signal: stop.signal }).catch(() => {})

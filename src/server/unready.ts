@@ -1,5 +1,5 @@
 // What everybody sees as long as this site has no database. It stands on its own, because nothing else works yet.
-export const hasDatabase = () => !!(process.env.DATABASE_URL || process.env.POSTGRES_URL)
+export const hasDatabase = () => !!process.env.MONGODB_URI
 
 export const UNREADY = `<!doctype html>
 <html lang="en">
@@ -23,10 +23,10 @@ export const UNREADY = `<!doctype html>
 <p>Guest AI is online, but it has no place yet to keep a hotel.</p>
 <ol>
 <li>Open this project on Vercel and choose <b>Storage</b>.</li>
-<li>Choose <b>Neon</b>, create a database, and connect it to this project.</li>
+<li>Choose <b>MongoDB Atlas</b>, create a database, and connect it to this project.</li>
 <li>Open <b>Deployments</b> and choose <b>Redeploy</b> for the newest one.</li>
 </ol>
-<p>After that this page is gone, and Guest AI sets up its tables by itself.</p>
+<p>After that this page is gone, and Guest AI sets up its database by itself.</p>
 </main>
 </body>
 </html>

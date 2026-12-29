@@ -9,7 +9,7 @@ import { iso } from '@/core/days'
 import { Look } from '@/core/look'
 import { askClaude, type Heard, type Progress } from '@/hotel/ask'
 import { type Me } from '@/server/accounts'
-import { query } from '@/server/db'
+import { raw } from '@/server/db'
 import { mayAsk, streamAnswer } from '@/server/ask'
 import { readHotel } from '@/server/hotel'
 import { startFor } from '@/server/read'
@@ -285,7 +285,7 @@ describe('who may ask, and how often', () => {
       for (let i = 0; i < times; i++) all.push(await mayAsk(me, now).catch((e: Error) => e.constructor.name))
       return all
     }
-    await query('delete from questions')
+    await raw('questions').deleteMany({})
     expect(await often(a, 14)).toEqual([...Array(12).fill(true), 'Busy', 'Busy'])
     process.env.CLAUDE_PER_DAY = '20'
     // 12 of the 20 that all demo hotels have today are used. The ones that were refused do not count.

@@ -9,7 +9,7 @@ import type { Asked, Heard } from '@/hotel/ask'
 import { completed, Conversation, LONGEST, pick, type Read } from '@/hotel/conversation'
 import { connectLive, type LiveOptions } from '@/hotel/live-client'
 import { Away, browser, Failed, HotelStore, type Io, type Start } from '@/hotel/store'
-import { query } from '@/server/db'
+import { db } from '@/server/db'
 import { openDemo } from '@/server/demo'
 import { readHotel, savedSince } from '@/server/hotel'
 import { differ } from '../core/kit'
@@ -316,7 +316,7 @@ describe('what was said a while ago', () => {
     net.ask = async (path, body) => {
       const a = await good(path, body)
       if (path !== '/api/act' || lost++) return a
-      const [news] = await savedSince({ query }, id, start.version)
+      const [news] = await savedSince(db, id, start.version)
       net.line!.change({ hotel: id, version: news!.version, body: savedFor('manager', news!) })
       throw new Away()
     }

@@ -1,5 +1,6 @@
 // What the second base check found around the doors, the record, personal details and Claude. One small test for each fault, named as somebody would say it.
 import type { Beta } from '@anthropic-ai/sdk/resources/beta/beta'
+import { setTimeout as wait } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
 import { masked } from '@/ai/claude/mask'
 import { instructions } from '@/ai/claude/prompt'
@@ -22,7 +23,6 @@ import { POST as signOut } from '@/app/api/sign-out/route'
 import { GET as team } from '@/app/api/team/route'
 import { POST as undo } from '@/app/api/undo/route'
 import { buildingFrom, placesOf } from '@/core/building'
-import { searchText } from '@/core/find'
 import type { Step } from '@/core/jobs'
 import { Look } from '@/core/look'
 import { report, totals } from '@/core/report'
@@ -30,17 +30,17 @@ import { TABLES, type Booking, type Entry, type Id } from '@/core/types'
 import type { Answer } from '@/hotel/store'
 import type { Me } from '@/server/accounts'
 import { mayAsk, streamAnswer } from '@/server/ask'
-import { query, tx, type Sql } from '@/server/db'
+import { raw, tx, type Db, type LogDoc } from '@/server/db'
 import { goOn } from '@/server/forget'
 import { act as doIt, readHotel } from '@/server/hotel'
 import { inPace, inTurn, onTime, pursesOf, type Purse, type Purses } from '@/server/pace'
 import { reportFor } from '@/server/read'
-import { loadHotel, loadOlder, loadPeriod } from '@/server/rows'
+import { insertRows, loadHotel, loadOlder, loadPeriod } from '@/server/rows'
 import { addressOf } from '@/server/web'
 import { call, deskOf, talkWith, text } from '../claude/kit'
 import { AMIRA, demo as sample, doOne, inspect, LENA, MARCO, must, NOW } from '../core/kit'
 import { longAgo } from './browsers'
-import { ownDatabase, rowsRead, until } from './database'
+import { crowd, kept, moveBack, ownDatabase, rowsRead, setHotel, until } from './database'
 import { colleague, demoTeam, everything, HOME, link, listen, mail, ok, PASS, seed, setup, staffOf, step, Visitor, type Link } from './visitor'
 
 ownDatabase()
@@ -177,7 +177,7 @@ describe('signing in', () => {
     expect(all.filter(a => a.ok)).toHaveLength(20)
   }, 60_000)
   it('no stranger can close the door for new hotels', async () => {
-    await query(`insert into tries (key, at) select 'new', $1 from generate_series(1, 400)`, [Date.now()])
+    await raw('tries').updateOne({ _id: 'new' }, { $set: { last: Date.now(), all: Array.from({ length: 400 }, (_, i) => ({ id: `x${i}`, at: Date.now() })) } }, { upsert: true })
     ok(await new Visitor().post(fresh, { setup: setup(), password: PASS }))
   })
 })
@@ -235,14 +235,17 @@ async function cancelled(v: Visitor, name: string, { email = '', phone = '', thr
 }
 /** Somebody writes to the hotel. guest: who that is, if they have booked. old: long ago, and no page has that at hand any more. */
 const writes = (id: string, thread: string, name: string, message: string, { guest = null, old = false }: { guest?: string | null; old?: boolean } = {}) =>
-  tx(async sql => {
+  tx(async db => {
     const at = old ? 1000 : Date.now()
-    await sql.query(`insert into threads (hotel_id, id, guest_id, name, via, open, at, forgotten, search) values ($1, $2, $3, $4, 'email', $5, $6, false, $7)`, [id, thread, guest, name, !old, at, searchText({ name })])
-    await sql.query(`insert into messages (hotel_id, id, thread_id, sender, text, at, by) values ($1, $2, $2, 'guest', $3, $4, $5)`, [id, thread, message, at, name])
+    await insertRows(db, id, 'threads', [{ id: thread, guestId: guest, name, via: 'email', open: !old, enquiry: null, at, forgotten: false }])
+    await insertRows(db, id, 'messages', [{ id: thread, threadId: thread, from: 'guest', text: message, at, by: name }])
     // So the program reads it again.
-    await sql.query('update hotels set version = version + 1 where id = $1', [id])
+    await db.of('hotels').change({ _id: id }, { $inc: { version: 1 } })
   })
-const linesAbout = async (id: string, booking: string) => (await query<{ lines: string[] }>('select lines from log where hotel_id = $1 and about @> array[$2] order by version, id', [id, booking])).rows.flatMap(r => r.lines)
+/** Something that stands in the record. */
+const entry = (hotel: string, id: string, version: number, more: Partial<LogDoc>): LogDoc => ({ _id: `${hotel}/${id}`, hotel, id, version, at: 1000, byId: null, by: 'Lena Ortiz', via: 'hand', asked: '', lines: [], jobs: [], changes: [], packed: null, undo: 'final', undoes: null, about: [], ...more })
+const nothingLeft = async () => !(await raw('removals').countDocuments())
+const linesAbout = async (id: string, booking: string) => (await kept('log', id)).filter(e => e.about.includes(booking)).flatMap(e => e.lines)
 
 describe('somebody whose personal details were removed', () => {
   // The number with what comes before it: a time in milliseconds can look like the end of it.
@@ -347,27 +350,29 @@ describe('somebody whose personal details were removed', () => {
     const he = await cancelled(lena, 'Quilian Zorrow')
     const she = await cancelled(lena, 'Theodora Sommer', { first: booking => [step('note', { booking, text: 'Shares a taxi with Quilian Zorrow' })] })
     // Since then the desk has done a lot.
-    await query(
-      `insert into log (hotel_id, id, version, at, by, via, asked, lines, jobs, changes, undo) select id, 'later' || n, version + n, 1000, 'Lena Ortiz', 'hand', '', array['Opened a new day'], array['newDay'], '[]', 'final' from hotels, generate_series(1, 400) n where id = $1`, [id])
-    await query('update hotels set version = version + 400 where id = $1', [id])
-    const nothingLeft = async () => !(await query('select 1 from removals')).rows.length
+    const { version } = (await kept('hotels', id))[0]!
+    await raw('log').insertMany(Array.from({ length: 400 }, (_, n) => entry(id, `later${n}`, version + n + 1, { lines: ['Opened a new day'], jobs: ['newDay'] })))
+    await setHotel(id, { add: { version: 400 } })
     await until(nothingLeft)
     // Nobody cleans the older part of the record yet.
     const server = globalThis as { guestAiCleaning?: unknown }
     server.guestAiCleaning = { due: false, work: new Promise(() => {}) }
     ok(await lena.does(step('forget', { guest: he.guest })))
     // The second removal has read the record and is held up while it writes. Meanwhile the first one goes on with its cleaning.
-    const waiting = async () => (await query(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).rows.length
     let release = () => {}
-    const held = tx(async sql => {
-      await sql.query(`select 1 from log where hotel_id = $1 and about @> array[$2] and jobs = array['newBooking'] for update`, [id, she.booking])
+    let has = false
+    const held = tx(async db => {
+      // A mark that means nothing. But whoever wants to write there now has to begin again.
+      await db.cleaning(() => db.of('log').change({ hotel: id, about: she.booking, jobs: 'newBooking' }, { $set: { held: true } as never }))
+      has = true
       await new Promise<void>(r => (release = r))
     })
+    await until(() => has)
     const second = lena.does(step('forget', { guest: she.guest }))
-    await until(async () => (await waiting()) > 0)
+    await wait(150)
     delete server.guestAiCleaning
     void goOn()
-    await until(async () => (await waiting()) > 1 || (await query('select 1 from removals where part > 0')).rows.length)
+    await wait(150)
     release()
     await held
     ok(await second)
@@ -421,7 +426,8 @@ describe('somebody whose personal details were removed', () => {
     expect(ask[0]).toContain(goes)
     expect(ask[0]).toMatch(stays)
     ok(await lena.sends({ steps, expect: ask }))
-    expect((await query('select t.name, t.forgotten, m.text, m.by from threads t join messages m on m.hotel_id = t.hotel_id and m.thread_id = t.id where t.hotel_id = $1 and t.id = $2', [id, 'old'])).rows).toEqual([{ name: 'Former guest', forgotten: true, text: 'Removed', by: 'Former guest' }])
+    expect((await kept('threads', id)).find(t => t.id === 'old')).toMatchObject({ name: 'Former guest', forgotten: true })
+    expect((await kept('messages', id)).filter(m => m.threadId === 'old')).toMatchObject([{ text: 'Removed', by: 'Former guest' }])
     const dana = (await lena.look()).h.all('threads').find(t => t.name === 'Dana Wirth')!
     ok(await lena.does(step('forget', { thread: dana.id })))
     expect((await everything(id)).split('\n').filter(x => /dana|wirth|Q\. Z\.|171.{0,3}444.?33.?22/i.test(x))).toEqual([])
@@ -432,22 +438,14 @@ describe('somebody whose personal details were removed', () => {
     const other = (await lena.look()).staying()[0]!
     const old = (await lena.look()).h.all('bookings').find(b => b.status === 'out')!
     // Years at a busy desk. Some of it is about somebody who travelled with them.
-    await query('update hotels set version = version + 30000 where id = $1', [id])
-    await query(
-      `insert into log (hotel_id, id, version, at, by, via, asked, lines, jobs, changes, undo, about)
-       select $1, 'old' || n, 10 + n, 1000, 'Lena Ortiz', 'ai', case when n % 1000 = 1 then 'note that he calls quilian zorrow' else 'note it' end, array['Added a note to Somebody'], array['note'],
-         jsonb_build_array(jsonb_build_object('t', 'notes', 'id', 'n' || n, 'was', null, 'now', jsonb_build_object('id', 'n' || n, 'bookingId', 'x', 'text', case when n % 50 = 0 then 'Shares a taxi with Quilian Zorrow' else 'Likes tea' end, 'at', 0, 'by', 'Lena Ortiz'))), 'final', array['x']
-       from generate_series(1, 20000) n`, [id],
-    )
-    await query(`insert into notes (hotel_id, id, booking_id, text, at, by) values ($1, 'long-ago', $2, 'Shares a taxi with Quilian Zorrow', 1000, 'Lena Ortiz')`, [id, old.id])
-    await query('update bookings set from_day = from_day - 500, to_day = to_day - 500 where hotel_id = $1 and id = $2', [id, old.id])
-    await query('update stays set from_day = from_day - 500, to_day = to_day - 500 where hotel_id = $1 and booking_id = $2', [id, old.id])
-    await tx(async sql => {
-      await sql.query(`set local guest_ai.cleaning = 'on'`)
-      await sql.query('update lines set at = 1000 where hotel_id = $1 and booking_id = $2', [id, old.id])
-    })
+    await setHotel(id, { add: { version: 30_000 } })
+    const note = (n: number) => ({ id: `n${n}`, bookingId: 'x', text: n % 50 === 0 ? 'Shares a taxi with Quilian Zorrow' : 'Likes tea', at: 0, by: 'Lena Ortiz' })
+    const years = Array.from({ length: 20_000 }, (_, i) => entry(id, `old${i + 1}`, 11 + i, { via: 'ai', asked: i % 1000 === 0 ? 'note that he calls quilian zorrow' : 'note it', lines: ['Added a note to Somebody'], jobs: ['note'], changes: [{ t: 'notes', id: `n${i + 1}`, was: null, now: note(i + 1) }], about: ['x'] }))
+    await raw('log').insertMany(years)
+    await tx(db => insertRows(db, id, 'notes', [{ id: 'long-ago', bookingId: old.id, text: 'Shares a taxi with Quilian Zorrow', at: 1000, by: 'Lena Ortiz' }]))
+    await moveBack(id, [old.id], 500, { bills: false })
+    await raw('lines').updateMany({ hotel: id, bookingId: old.id }, { $set: { at: 1000 } })
     // The power goes right after the removal: nobody is there to clean the rest.
-    const nothingLeft = async () => !(await query('select 1 from removals')).rows.length
     await until(nothingLeft)
     const server = globalThis as { guestAiCleaning?: unknown }
     server.guestAiCleaning = { due: false, work: new Promise(() => {}) }
@@ -461,8 +459,8 @@ describe('somebody whose personal details were removed', () => {
     for (let i = 0; i < 5; i++) ok(await lena.does(step('note', { booking: other.id, text: `Note ${i}` })))
     await until(nothingLeft)
     expect(await left()).toBe(0)
-    expect((await query('select text from notes where hotel_id = $1 and id = $2', [id, 'long-ago'])).rows).toEqual([{ text: 'Shares a taxi with Former guest' }])
-    expect((await query<{ n: number }>('select count(*) as n from log where hotel_id = $1', [id])).rows[0]!.n).toBeGreaterThan(20_000)
+    expect((await raw('notes').findOne({ hotel: id, id: 'long-ago' }))!.text).toBe('Shares a taxi with Former guest')
+    expect(await raw('log').countDocuments({ hotel: id })).toBeGreaterThan(20_000)
     expect(inspect((await readHotel(id))!, Date.now())).toBe('')
   }, 60_000)
 })
@@ -629,11 +627,12 @@ describe('the numbers', () => {
     const { id, lena } = await demoTeam()
     const l = await lena.look()
     const b = l.staying()[0]!
-    for (const t of ['stays', 'bookings']) await query(`update ${t} set from_day = $3::integer, to_day = $3::integer + 2 where hotel_id = $1 and ${t === 'stays' ? 'booking_id' : 'id'} = $2`, [id, b.id, l.today - 200])
-    await query('update bookings set prices = array[10000, 10000] where hotel_id = $1 and id = $2', [id, b.id])
+    const then = { from: l.today - 200, to: l.today - 198 }
+    await raw('stays').updateMany({ hotel: id, bookingId: b.id }, { $set: then })
+    await raw('bookings').updateOne({ hotel: id, id: b.id }, { $set: { ...then, prices: [10000, 10000] } })
     // The rooms were there already.
-    await query('update rooms set since = $2::integer where hotel_id = $1', [id, l.today - 300])
-    await query('update hotels set version = version + 1 where id = $1', [id])
+    await raw('rooms').updateMany({ hotel: id }, { $set: { since: l.today - 300 } })
+    await setHotel(id)
     const me = (await lena.me())!
     const now = report(await lena.look(), l.today - 150, l.today - 148).days.map(d => d.sold)
     expect((await reportFor(me, l.today - 150, l.today - 148))!.days.map(d => d.sold)).toEqual(now)
@@ -678,9 +677,8 @@ describe('the computer that all hotels share', () => {
     expect(await lena.does(grown(151))).toMatchObject({ ok: false, error: 'A demo hotel has at most 150 rooms. Your own hotel can have more.' })
     ok(await lena.does(grown(150)))
     // Rooms that were removed count as well one day, because they stay in the record.
-    const rest = (await query<{ c: string }>(`select column_name as c from information_schema.columns where table_name = 'rooms' and column_name not in ('id', 'retired', 'until')`)).rows.map(r => r.c).join(', ')
-    await query(`insert into rooms (id, retired, until, ${rest}) select id || '-' || n, true, 0, ${rest} from rooms, generate_series(1, 3) n where hotel_id = $1`, [id])
-    await query('update hotels set version = version + 1 where id = $1', [id])
+    await raw('rooms').insertMany((await kept('rooms', id)).flatMap(r => [1, 2, 3].map(n => ({ ...r, _id: `${r._id}-${n}`, id: `${r.id}-${n}`, retired: true, until: 0 }))))
+    await setHotel(id)
     ok(await lena.does(step('dropRoom', { room: (await lena.look()).roomNumbered('X149')!.id })))
     expect(await lena.does(grown(150))).toMatchObject({ ok: false, error: 'This demo hotel was rebuilt many times. Start the demo again, and then change the building.' })
   })
@@ -757,25 +755,23 @@ describe('the computer that all hotels share', () => {
     // At most the one that is being worked out already comes first.
     expect(done.indexOf('page')).toBeLessThanOrEqual(1)
   })
-  it('reads a hotel that is so new that PostgreSQL has not counted it, without comparing every line with every booking', async () => {
+  it('reads a hotel without comparing every line with every booking', async () => {
     await demoTeam()
-    await query('analyze')
     const { id, lena } = await demoTeam()
     const { h, today } = await lena.look()
     const all = TABLES.reduce((n, t) => n + h.all(t).length, 0)
     const booking = h.all('bookings')[0]!.id
-    expect(await rowsRead(sql => loadHotel(sql, id, today))).toBeGreaterThan(all)
-    for (const job of [(sql: Sql) => loadHotel(sql, id, today), (sql: Sql) => loadOlder(sql, id, [booking]), (sql: Sql) => loadPeriod(sql, id, today - 40, today - 10, [0, Date.now()])]) expect(await rowsRead(job)).toBeLessThan(10 * all)
+    expect(await rowsRead(db => loadHotel(db, id, today))).toBeGreaterThan(all / 2)
+    for (const job of [(db: Db) => loadHotel(db, id, today), (db: Db) => loadOlder(db, id, [booking]), (db: Db) => loadPeriod(db, id, today - 40, today - 10, [0, Date.now()])]) expect(await rowsRead(job)).toBeLessThan(10 * all)
   })
   it('has room for a new demo when two thousand old ones are in the way', async () => {
     const id = (await (await Visitor.toDemo()).me())!.hotelId
-    const names = (await query<{ c: string }>(`select column_name as c from information_schema.columns where table_name = 'hotels' and column_name not in ('id', 'used_at')`)).rows.map(r => r.c).join(', ')
-    await query(`insert into hotels (id, used_at, ${names}) select 'demo-old-' || g, $2, ${names} from hotels, generate_series(1, 2010) g where id = $1`, [id, Date.now() - 48 * 3_600_000])
+    await crowd(id, 'demo-old-', 2010, Date.now() - 48 * 3_600_000)
     try {
       await Visitor.toDemo()
-      expect((await query<{ n: number }>('select count(*) as n from hotels where demo')).rows[0]!.n).toBeLessThanOrEqual(2000)
+      expect(await raw('hotels').countDocuments({ demo: true })).toBeLessThanOrEqual(2000)
     } finally {
-      await query(`delete from hotels where id like 'demo-old-%'`)
+      await raw('hotels').deleteMany({ _id: /^demo-old-/ })
     }
   })
 })

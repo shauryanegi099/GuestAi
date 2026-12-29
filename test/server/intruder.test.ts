@@ -22,12 +22,12 @@ import { POST as undo } from '@/app/api/undo/route'
 import type { Look } from '@/core/look'
 import type { Booking, Entry } from '@/core/types'
 import type { Answer } from '@/hotel/store'
-import { query, tx } from '@/server/db'
+import { db, raw, tx } from '@/server/db'
 import { sweepDemos } from '@/server/demo'
 import { readHotel } from '@/server/hotel'
 import { listeners } from '@/server/live'
 import { inspect } from '../core/kit'
-import { ownDatabase, until } from './database'
+import { crowd, kept, ownDatabase, until } from './database'
 import { colleague, demoTeam, everything, listen, mail, ok, PASS, seed, setup, staffOf, step, Visitor, type Door } from './visitor'
 
 ownDatabase()
@@ -98,12 +98,12 @@ describe('who may do what', () => {
       v.inDemo = true
       const { startSession } = await import('@/server/accounts')
       ok(await lena.does(step('setStaff', { staff: 'marco', role: 'manager' })))
-      v.keep('demo', await startSession({ query }, id, 'marco'))
+      v.keep('demo', await startSession(db, id, 'marco'))
       return v
     })()]
     let open = () => {}
-    const held = tx(async sql => {
-      await sql.query('select 1 from hotels where id = $1 for update', [id])
+    const held = tx(async db => {
+      await db.lock(id)
       await new Promise<void>(done => (open = done))
     })
     await pause(30)
@@ -126,7 +126,7 @@ describe('who may do what', () => {
     const steps = [step('refund', { booking: paid.id, cents: 1000, why: 'sorry' })]
     const [refund, gone] = await Promise.all([marco.does(steps, l), lena.does(step('setStaff', { staff: 'marco', active: false }), l)])
     ok(gone)
-    const rows = (await query<{ version: number; jobs: string[] }>('select version, jobs from log where hotel_id = $1 order by version', [id])).rows
+    const rows = await kept('log', id)
     if (refund.ok) expect(rows.findIndex(r => r.jobs.includes('refund'))).toBeLessThan(rows.findIndex(r => r.jobs.includes('setStaff')))
     else expect(refund.status).toBe(401)
     expect((await marco.sends({ steps })).status).toBe(401)
@@ -243,7 +243,7 @@ describe('signing in', () => {
     const known = odile.cookie('known')
     ok(await odile.post(password, { old: PASS, next: `${PASS} bea` }))
     expect(odile.cookie('known')).toBe(known)
-    expect((await query<{ n: number }>('select count(*) as n from browsers where hotel_id = $1', [(await odile.me())!.hotelId])).rows[0]).toEqual({ n: 2 })
+    expect(await kept('browsers', (await odile.me())!.hotelId)).toHaveLength(2)
   })
   it('with the old password does not survive a new one', async () => {
     const odile = await Visitor.withHotel()
@@ -475,7 +475,7 @@ describe('personal details that were removed', () => {
     await leaves(lena, b)
     expect(await everything(id)).toMatch(secret)
 
-    const before = (await query<{ n: number }>('select count(*) as n from log where hotel_id = $1', [id])).rows[0]!.n
+    const before = (await kept('log', id)).length
     const line = await listen(marco)
     const now = await lena.look()
     ok(await lena.does([step('charge', { booking: b.id, text: 'Quentin Zebra, laundry', cents: 700 }), step('pay', { booking: b.id, cents: 700, how: 'cash' }), step('forget', { guest: b.guestId, thread: null })], now))
@@ -485,12 +485,12 @@ describe('personal details that were removed', () => {
     expect(line.text).not.toMatch(secret)
     line.leave()
     // Nothing else is missing, and the hotel is still right.
-    expect((await query<{ n: number }>('select count(*) as n from log where hotel_id = $1', [id])).rows[0]!.n).toBeGreaterThan(before)
+    expect((await kept('log', id)).length).toBeGreaterThan(before)
     const h = (await readHotel(id))!
     expect(inspect(h, Date.now())).toBe('')
     ;(globalThis as { guestAiHotels?: Map<string, unknown> }).guestAiHotels!.delete(id)
     expect(inspect((await readHotel(id))!, Date.now())).toBe('')
-    expect((await query('select 1 from guests where hotel_id = $1 and forgotten', [id])).rows).toHaveLength(1)
+    expect((await kept('guests', id)).filter(g => g.forgotten)).toHaveLength(1)
     // Nobody can write to them or about them again.
     for (const s of [step('message', { booking: b.id, text: 'Hello?' }), step('note', { booking: b.id, text: 'Theo called, +49 171 5558899' })]) expect(await marco.sends({ steps: [s] })).toMatchObject({ ok: false, error: 'The personal details of this guest were removed.' })
   }, 30_000)
@@ -521,7 +521,7 @@ describe('personal details that were removed', () => {
     ok(await lena.does(step('note', { booking: b.id, text: 'Travels with Ann Lee, red suitcase, called twice' })))
     await leaves(lena, a)
     ok(await lena.does(step('forget', { guest: a.guestId, thread: null })))
-    const lines = (await query<{ lines: string[] }>('select lines from log where hotel_id = $1 order by version', [id])).rows.flatMap(r => r.lines)
+    const lines = (await kept('log', id)).flatMap(r => r.lines)
     expect(lines).toContain(`Swapped Former guest to ${l.roomOf(a)!.number} and Ann Leeman to ${l.roomOf(b)!.number}`)
     expect((await lena.look()).h.by('notes', 'booking', b.id).map(n => n.text)).toContain('Travels with Former guest, red suitcase, called twice')
     expect(lines.join('\n')).not.toMatch(/Ann Lee\b|guestman/)
@@ -546,7 +546,7 @@ describe('the record', () => {
     }
     const all = await walk(lena)
     const { id } = { id: (await lena.me())!.hotelId }
-    const n = (await query<{ n: number }>('select count(*) as n from log where hotel_id = $1', [id])).rows[0]!.n
+    const n = (await kept('log', id)).length
     expect(n).toBeGreaterThan(63)
     expect([all.length, new Set(all.map(e => e.id)).size]).toEqual([n, n])
     // What housekeeping did is on their first page, however much the desk wrote after that.
@@ -575,7 +575,7 @@ describe('time and money', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(noon)
     odile.keep('guest', odile.cookie('guest') ?? '', 400)
-    await query('update sessions set ends_at = $1', [noon + 900 * 24 * HOUR])
+    await raw('sessions').updateMany({}, { $set: { endsAt: noon + 900 * 24 * HOUR } })
     const l = await odile.look()
     const [a, b] = l.rooms
     for (const [name, room, nights] of [['Ann Lee', a!, 3], ['Bo Ek', b!, 1]] as const) {
@@ -633,10 +633,9 @@ describe('time and money', () => {
     const b = guestIn(l)
     ok(await lena.does(step('note', { booking: b.id, text: 'After the backup' })))
     // The backup comes back, and then somebody else writes as many changes as were lost.
-    await tx(async sql => {
-      await sql.query(`set local guest_ai.cleaning = 'on'`)
-      await sql.query('delete from notes where hotel_id = $1 and booking_id = $2', [id, b.id])
-      await sql.query('update hotels set saved_at = saved_at - 5000 where id = $1', [id])
+    await tx(async db => {
+      await db.of('notes').remove({ hotel: id, bookingId: b.id })
+      await db.of('hotels').change({ _id: id }, { $inc: { savedAt: -5000 } })
     })
     expect((await lena.look()).h.by('notes', 'booking', b.id)).toEqual([])
   })
@@ -646,25 +645,24 @@ describe('the demo', () => {
   it('stays as long as somebody looks at it', async () => {
     const lena = await Visitor.toDemo()
     const id = (await lena.me())!.hotelId
-    const used = async () => (await query<{ at: number }>('select used_at as at from hotels where id = $1', [id])).rows[0]?.at ?? 0
-    await query('update hotels set used_at = used_at - 11 * 60000 where id = $1', [id])
+    const used = async () => (await raw('hotels').findOne({ _id: id }))?.usedAt ?? 0
+    await raw('hotels').updateOne({ _id: id }, { $inc: { usedAt: -11 * 60_000 } })
     const before = await used()
     await lena.ask(hotel, '/api/hotel')
     expect(await used()).toBeGreaterThan(before + 600_000)
 
     // Four hundred others came after this one.
-    const names = (await query<{ c: string }>(`select column_name as c from information_schema.columns where table_name = 'hotels' and column_name not in ('id', 'used_at')`)).rows.map(r => r.c).join(', ')
-    await query(`insert into hotels (id, used_at, ${names}) select 'demo-crowd-' || g, $2, ${names} from hotels, generate_series(1, 400) g where id = $1`, [id, Date.now()])
-    await query('update hotels set used_at = $2 where id = $1', [id, Date.now() - 50 * 60_000])
+    await crowd(id, 'demo-crowd-', 400, Date.now())
+    await raw('hotels').updateOne({ _id: id }, { $set: { usedAt: Date.now() - 50 * 60_000 } })
     await sweepDemos()
     expect(await lena.me()).not.toBeNull()
-    await query('update hotels set used_at = $2 where id = $1', [id, Date.now() - 70 * 60_000])
+    await raw('hotels').updateOne({ _id: id }, { $set: { usedAt: Date.now() - 70 * 60_000 } })
     for (let i = 0; i < 5; i++) await sweepDemos()
     expect(await lena.me()).toBeNull()
 
     // And there is an end to it.
-    await query(`insert into hotels (id, used_at, ${names}) select 'demo-more-' || g, $1, ${names} from hotels, generate_series(1, 1600) g where id = 'demo-crowd-1'`, [Date.now()])
+    await crowd('demo-crowd-1', 'demo-more-', 1600, Date.now())
     expect(await new Visitor().post(demo, {}, '/api/demo')).toMatchObject({ ok: false, error: 'Many people are looking at the demo right now. Please try again in a few minutes.' })
-    await query(`delete from hotels where id like 'demo-crowd-%' or id like 'demo-more-%'`)
+    await raw('hotels').deleteMany({ _id: /^demo-(crowd|more)-/ })
   }, 30_000)
 })

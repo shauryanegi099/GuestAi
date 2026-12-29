@@ -4,8 +4,8 @@ import { FACTS, factFor } from '@/guide/facts'
 import type { Met } from '@/guide/met'
 import type { Asks } from '@/guide/script'
 import { client } from './ask'
-import { query } from './db'
 import { inPace } from './pace'
+import { oneMore } from './questions'
 import { claudeIsOn } from './read'
 
 export interface Welcomed {
@@ -53,7 +53,7 @@ const SHAPE = {
 }
 
 async function mayAsk(now: number): Promise<boolean> {
-  return (await query(`insert into questions (who, day, asked) values ('welcome', $1, 1) on conflict (who, day) do update set asked = questions.asked + 1 where questions.asked < $2 returning asked`, [Math.floor(now / 86_400_000), PER_DAY])).rows.length > 0
+  return oneMore('welcome', Math.floor(now / 86_400_000), PER_DAY)
 }
 
 export interface Asked {

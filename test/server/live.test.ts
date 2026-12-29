@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { query, tx } from '@/server/db'
+import { tx } from '@/server/db'
 import { announce, askAgain, listeners, live, type Gate, type Guest } from '@/server/live'
 import { ownDatabase, until } from './database'
 
-const db = ownDatabase({ empty: true })
+const own = ownDatabase({ cuts: true })
 
 /** One browser: opens the stream and collects what arrives. */
 async function browser(gate: Gate) {
@@ -42,7 +42,7 @@ const at =
   async () => guest(hotel, version)
 /** What a browser is told about the newest version. */
 const newest = (version: number, who = 'lena manager') => ['at', { hotel: rose, who, version, every: 20_000 }]
-const say = (hotel: string, version: number, body: unknown) => tx(sql => announce(sql, { hotel, version, body }))
+const say = (hotel: string, version: number, body: unknown) => tx(db => announce(db, { hotel, version, body }))
 const open: { leave: () => void }[] = []
 const visit = async (gate: Gate) => {
   const b = await browser(gate)
@@ -58,7 +58,7 @@ afterEach(async () => {
 
 test('a change reaches every browser of that hotel, in order, and no other', async () => {
   const [a, b, c] = await Promise.all([visit(at(rose, 4)), visit(at(rose, 4)), visit(at('lily', 9))])
-  await wait(100) // the first listener also opens the connection to PostgreSQL
+  await wait(100) // the first listener also opens the connection to the database
   await say(rose, 5, { text: 'Zoë moved to 215' })
   await say(rose, 6, [1, null])
   await until(() => a.got.length === 3 && b.got.length === 3)
@@ -111,8 +111,8 @@ test('everybody receives only what they may see, and one who cannot be served do
 
 test('what was not saved is not announced', async () => {
   const a = await visit(at(rose))
-  await tx(async sql => {
-    await announce(sql, { hotel: rose, version: 2, body: 'never' })
+  await tx(async db => {
+    await announce(db, { hotel: rose, version: 2, body: 'never' })
     throw new Error('no')
   }).catch(() => {})
   await say(rose, 2, 'saved')
@@ -239,9 +239,9 @@ test('whoever loses a right hears nothing more from that moment on', async () =>
   await until(() => a.got.length === 2)
   slow = true
   is = null
-  await tx(async sql => {
-    await askAgain(sql, rose, 'lena')
-    await announce(sql, { hotel: rose, version: 3, body: 'lena was removed' })
+  await tx(async db => {
+    await askAgain(db, rose, 'lena')
+    await announce(db, { hotel: rose, version: 3, body: 'lena was removed' })
   })
   await say(rose, 4, 'secret')
   await until(() => b.got.length === 4)
@@ -257,9 +257,9 @@ test('whoever gets another role learns at once how far the hotel is', async () =
   let is = guest(rose)
   const a = await visit(async () => is)
   is = { ...is, version: 2, kind: 'cleaner', view: () => 'less' }
-  await tx(async sql => {
-    await askAgain(sql, rose, 'lena')
-    await announce(sql, { hotel: rose, version: 2, body: 'lena is a cleaner now' })
+  await tx(async db => {
+    await askAgain(db, rose, 'lena')
+    await announce(db, { hotel: rose, version: 2, body: 'lena is a cleaner now' })
   })
   await until(() => a.got.length > 1)
   await say(rose, 3, 'names')
@@ -269,12 +269,12 @@ test('whoever gets another role learns at once how far the hotel is', async () =
   expect(a.got.at(-1)).toEqual(['change', { hotel: rose, version: 3, body: 'less' }])
 })
 
-test('when the connection to PostgreSQL was lost, every browser is told where things stand', async () => {
+test('when the connection to the database was lost, every browser is told where things stand', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   let version = 1
   const a = await visit(async () => guest(rose, version))
-  await query(`select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'guest-ai listen' and datname = $1`, [db.name])
   version = 2
+  own.cut()
   await until(() => a.got.length === 2)
   expect(a.got[1]).toEqual(newest(2))
   await say(rose, 3, 'and on it goes')

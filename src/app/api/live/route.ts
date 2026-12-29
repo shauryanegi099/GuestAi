@@ -1,7 +1,7 @@
 import type { Saved } from '@/core/types'
 import { savedFor } from '@/core/view'
 import { whoHas } from '@/server/accounts'
-import { query } from '@/server/db'
+import { db } from '@/server/db'
 import { live, news, type Gate } from '@/server/live'
 import { inDemo, tokenIn } from '@/server/web'
 
@@ -9,7 +9,7 @@ import { inDemo, tokenIn } from '@/server/web'
 const gate: Gate = async request => {
   const me = await whoHas(tokenIn(request), inDemo(request))
   if (!me) return null
-  const hotel = (await query<{ version: number }>('select version from hotels where id = $1', [me.hotelId])).rows[0]
+  const hotel = await db.of('hotels').one({ _id: me.hotelId }, { fields: { version: 1 } })
   return hotel ? { hotel: me.hotelId, version: hotel.version, person: me.id, session: me.session, kind: me.role, view: body => savedFor(me.role, body as Saved) } : null
 }
 

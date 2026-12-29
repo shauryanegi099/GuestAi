@@ -12,18 +12,18 @@ import { clockIn, fromIso, iso } from '@/core/days'
 import { step } from '@/core/jobs'
 import { Look } from '@/core/look'
 import { run, sentences } from '@/core/run'
-import type { Actor, Id } from '@/core/types'
+import type { Actor } from '@/core/types'
 import { bookingFrom, type Theirs } from '@/move/cloudbeds'
 import { answerOf, atTheDoor, PRICED, refusal, SHUT, type Answer } from '@/server/practice'
 import { fitter } from '@/move/fit'
 import { freshIn, Mover, type Ask } from '@/move/mover'
 import { PRACTICE } from '@/move/practice'
-import { query, snapshot } from '@/server/db'
+import { raw, snapshot } from '@/server/db'
 import { act, readHotel } from '@/server/hotel'
 import { loadOlder } from '@/server/rows'
 import { inspect } from '../core/kit'
 import { KEY, openCloudbeds, SMALL_KEY, theirHotel } from '../cloudbeds'
-import { ownDatabase } from './database'
+import { kept, ownDatabase } from './database'
 import { PASS, setup, Visitor, type Door } from './visitor'
 
 ownDatabase()
@@ -67,8 +67,8 @@ async function ours({ without = 0, called = {} as Record<string, string> } = {})
   /** Everything, also from long ago. */
   const all = async () => {
     const h = (await readHotel(me.hotelId))!
-    const ids = (await query<{ id: Id }>('select id from bookings where hotel_id = $1', [me.hotelId])).rows.map(r => r.id)
-    return Look.at(h.with((await snapshot(sql => loadOlder(sql, me.hotelId, ids))).filter(c => !h.get(c.t, c.id))), Date.now())
+    const ids = (await kept('bookings', me.hotelId)).map(b => b.id)
+    return Look.at(h.with((await snapshot(db => loadOlder(db, me.hotelId, ids))).filter(c => !h.get(c.t, c.id))), Date.now())
   }
   return { v, me, by, all, mover: new Mover(askAs(v), 0) }
 }
@@ -101,8 +101,9 @@ describe('the key', () => {
     expect(await guest.post(take, { seed: 'a'.repeat(12), from: 'Cloudbeds', settle: false, bookings: [bookingFrom(theirs.reservations[0])] })).toMatchObject({ ok: false, error: 'A demo hotel cannot bring anything over.' })
   })
   it('is never written down', async () => {
-    const tables = (await query<{ t: string }>(`select table_name as t from information_schema.tables where table_schema = 'public'`)).rows
-    for (const { t } of tables) expect((await query<{ n: number }>(`select count(*)::int as n from "${t}" as x where x::text like $1`, [`%${KEY}%`])).rows[0]!.n, t).toBe(0)
+    const all = await raw('news').db.collections()
+    expect(all.length).toBeGreaterThan(20)
+    for (const c of all) expect(JSON.stringify(await c.find().toArray()), c.collectionName).not.toContain(KEY)
   })
 })
 
@@ -338,7 +339,7 @@ describe('the whole hotel', () => {
     expect(l.h.all('stays').find(s => !s.bookingId)).toMatchObject({ from: today + 300, to: today + 303, reason: 'New carpet' })
     expect(l.rooms.find(r => r.number === '102')!.clean).toBe('dirty')
     // In the record it is one line, and whoever does not want the prices takes them back with one press.
-    const line = (await query<{ lines: string[]; undo: string }>(`select lines, undo from log where hotel_id = $1 and lines[1] like 'Took over%'`, [me.hotelId])).rows
+    const line = (await kept('log', me.hotelId)).filter(e => e.lines[0]!.startsWith('Took over')).map(({ lines, undo }) => ({ lines, undo }))
     expect(line).toEqual([{ lines: [expect.stringMatching(/^Took over from Cloudbeds: 1 closed room, the prices of \d+ nights and 1 room to clean$/)], undo: 'yes' }])
     // Guests who came more than once are one person.
     expect(l.h.all('guests').length).toBeLessThan(600)
@@ -384,7 +385,7 @@ describe('the whole hotel', () => {
     expect(later.state.getState().said).toEqual(said)
     expect(await later.take(l)).toBe(true)
     expect(later.state.getState().result).toMatchObject({ brought: 1, known: 600, left: [], differs: [] })
-    expect((await query<{ type_id: string }>('select type_id from bookings where hotel_id = $1 and outside = $2', [me.hotelId, 'Cloudbeds 998'])).rows).toEqual([{ type_id: said[corner] }])
+    expect((await kept('bookings', me.hotelId)).filter(b => b.outside === 'Cloudbeds 998').map(b => b.typeId)).toEqual([said[corner]])
     theirs.reservations = before
   })
   it('comes over as far as it fits: some rooms are not here, others are taken', async () => {

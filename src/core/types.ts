@@ -1,4 +1,4 @@
-// Everything a hotel is made of. Each interface is one table, both in memory and in PostgreSQL.
+// Everything a hotel is made of. Each interface is one table in memory and one collection in MongoDB.
 import type { Building, Side } from './building'
 import type { Day, Minutes } from './days'
 import type { Cents } from './money'

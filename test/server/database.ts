@@ -1,34 +1,57 @@
-import path from 'node:path'
 import { randomBytes } from 'node:crypto'
+import net, { type AddressInfo, type Socket } from 'node:net'
+import { MongoClient } from 'mongodb'
 import { afterAll, beforeAll, vi } from 'vitest'
+import type { Id } from '@/core/types'
 import { addressIn } from '@/hotel/store'
 import { whoHas as ask } from '@/server/accounts'
-import { closeDb, snapshot, type Sql } from '@/server/db'
+import { closeDb, raw, snapshot, type Db, type Kept, type Name } from '@/server/db'
 import { migrate } from '@/server/migrate'
-import { create, drop, root } from '../../scripts/db.mjs'
+import { drop, url } from '../../scripts/db.mjs'
 
 /**
- * Gives this test file a database of its own, with everything in db/ applied, and deletes it at the end. `query`, `tx` and the rest of src/server/db.ts use it.
+ * Gives this test file a database of its own, set up as migrate.ts says, and deletes it at the end. Everything in src/server uses it.
+ * cuts: the site reaches it through a line that the test can cut.
  */
-export function ownDatabase({ empty = false } = {}) {
+export function ownDatabase({ empty = false, cuts = false } = {}) {
   // The time in the name lets a later run delete it, if this one is cut off.
-  const it = { name: `test_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`, url: '' }
-  const before = process.env.DATABASE_URL
+  const it = { name: `test_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`, url: '', cut: () => 0 }
+  const before = process.env.MONGODB_URI
+  let line: net.Server | undefined
   beforeAll(async () => {
-    it.url = await create(it.name)
-    if (!empty) await migrate(it.url, path.join(root, 'db'))
-    process.env.DATABASE_URL = it.url
+    it.url = url(it.name)
+    if (!empty) await migrate(it.url)
+    if (cuts) [it.url, line] = await through(it)
+    process.env.MONGODB_URI = it.url
   })
   afterAll(async () => {
     await closeDb()
-    if (before === undefined) delete process.env.DATABASE_URL
-    else process.env.DATABASE_URL = before
-    // PostgreSQL can be cleaning up in it right now, and nobody may interrupt that. Then a later run deletes it.
-    await drop(it.name).catch((e: { code?: string }) => {
-      if (e.code !== '42501') throw e
-    })
+    if (before === undefined) delete process.env.MONGODB_URI
+    else process.env.MONGODB_URI = before
+    await drop(it.name)
+    it.cut()
+    line?.close()
   })
   return it
+}
+/** A second address for a database on this computer. Every connection through it can be cut at once, as when a cable is pulled. */
+async function through(it: { url: string; cut: () => number }): Promise<[string, net.Server]> {
+  const there = new URL(it.url.replace(/^mongodb:/, 'http:'))
+  const all = new Set<Socket>()
+  const line = net.createServer(near => {
+    const far = net.connect(Number(there.port), there.hostname)
+    const end = () => (near.destroy(), far.destroy(), all.delete(near))
+    all.add(near)
+    for (const s of [near, far]) s.on('error', end).on('close', end)
+    near.pipe(far).pipe(near)
+  })
+  await new Promise<void>(r => line.listen(0, '127.0.0.1', r))
+  it.cut = () => {
+    const n = all.size
+    for (const s of all) s.destroy()
+    return n
+  }
+  return [it.url.replace(there.host, `127.0.0.1:${(line.address() as AddressInfo).port}`), line]
 }
 
 /** What a browser keeps from an answer: "guest=…" for a real hotel, "demo=…" for a demo hotel. */
@@ -41,18 +64,41 @@ export async function whoHas(as: string | undefined) {
   return (await ask(token, true)) ?? ask(token, false)
 }
 
-interface Plan { 'Actual Loops': number; 'Actual Rows': number; 'Rows Removed by Filter'?: number; 'Rows Removed by Join Filter'?: number; Plans?: Plan[] }
-const readBy = (p: Plan): number => (p.Plans ?? []).reduce((n, x) => n + readBy(x), p['Actual Loops'] * (p['Actual Rows'] + (p['Rows Removed by Filter'] ?? 0) + (p['Rows Removed by Join Filter'] ?? 0)))
-/** How many rows PostgreSQL goes through for this. It says more than the time, because the computer can be busy with something else. */
-export async function rowsRead(job: (sql: Sql) => Promise<unknown>): Promise<number> {
-  let rows = 0
-  await snapshot(sql => job({
-    async query(text, values) {
-      rows += readBy((await sql.query<{ 'QUERY PLAN': [{ Plan: Plan }] }>(`explain (analyze, format json) ${text}`, values)).rows[0]!['QUERY PLAN'][0].Plan)
-      return sql.query(text, values)
-    },
-  }))
-  return rows
+// ---- Behind the back of the site
+
+/** Everything in one collection that belongs to a hotel, the oldest first. */
+export const kept = async <N extends Name>(name: N, hotel: Id): Promise<Kept[N][]> => (await raw(name).find({ [name === 'hotels' ? '_id' : 'hotel']: hotel } as never).sort({ version: 1, _id: 1 }).toArray()) as unknown as Kept[N][]
+/** Changes the hotel itself. The site reads it again after that, because its version is another one. */
+export const setHotel = (hotel: Id, how: { set?: Partial<Kept['hotels']>; add?: Partial<Record<'madeAt' | 'savedAt' | 'usedAt' | 'clockShift' | 'version', number>> } = {}) =>
+  raw('hotels').updateOne({ _id: hotel }, { ...(how.set && { $set: how.set }), $inc: { version: 1, ...how.add } })
+/** Moves bookings, their nights and their bills into the past, as if the time had gone by. */
+export async function moveBack(hotel: Id, bookings: readonly Id[], days: number, { bills = true } = {}) {
+  const back = { $inc: { from: -days, to: -days } }
+  await raw('stays').updateMany({ hotel, bookingId: { $in: [...bookings] } }, back)
+  await raw('bookings').updateMany({ hotel, id: { $in: [...bookings] } }, back)
+  if (bills) await raw('lines').updateMany({ hotel, bookingId: { $in: [...bookings] } }, { $inc: { at: -days * 86_400_000 } })
+  await setHotel(hotel)
+}
+/** Many hotels that are the same as this one, but nobody is in them. */
+export async function crowd(like: Id, name: string, many: number, usedAt: number) {
+  const one = (await raw('hotels').findOne({ _id: like }))!
+  await raw('hotels').insertMany(Array.from({ length: many }, (_, i) => ({ ...one, _id: `${name}${i + 1}`, id: `${name}${i + 1}`, usedAt })))
+}
+
+/** How many documents MongoDB goes through for this. It says more than the time, because the computer can be busy with something else. */
+export async function rowsRead(job: (db: Db) => Promise<unknown>): Promise<number> {
+  const c = new MongoClient(process.env.MONGODB_URI!)
+  try {
+    const own = c.db()
+    await own.command({ profile: 0 })
+    await own.dropCollection('system.profile').catch(() => {})
+    await own.command({ profile: 2 })
+    await snapshot(job)
+    await own.command({ profile: 0 })
+    return (await own.collection('system.profile').find({ appName: 'guest-ai' }).toArray()).reduce((n, x) => n + ((x['docsExamined'] as number | undefined) ?? 0), 0)
+  } finally {
+    await c.close()
+  }
 }
 
 /** Waits until it is true. That takes a moment only, but the computer can be busy with something else. */

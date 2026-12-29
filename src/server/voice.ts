@@ -1,7 +1,7 @@
 // Google's voices, for a server that has a key for them (GOOGLE_TTS_KEY, from Google Cloud, Text-to-Speech). Without it nothing here is ever asked, and the browser reads aloud by itself.
 import 'server-only'
-import { query } from './db'
 import { inPace } from './pace'
+import { oneMore } from './questions'
 
 const WHERE = 'https://texttospeech.googleapis.com/v1/text:synthesize'
 const VOICE = 'en-US-Chirp3-HD-Aoede'
@@ -18,7 +18,7 @@ const known = (kept.guestAiVoice ??= new Map())
 const MOST = 200
 
 async function mayAsk(now: number): Promise<boolean> {
-  return (await query(`insert into questions (who, day, asked) values ('voice', $1, 1) on conflict (who, day) do update set asked = questions.asked + 1 where questions.asked < $2 returning asked`, [Math.floor(now / 86_400_000), PER_DAY])).rows.length > 0
+  return oneMore('voice', Math.floor(now / 86_400_000), PER_DAY)
 }
 /** The sentence as an MP3, or null: then the browser reads it. */
 export async function spoken(text: string, from: string, now = Date.now()): Promise<Uint8Array<ArrayBuffer> | null> {

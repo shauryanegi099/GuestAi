@@ -19,7 +19,7 @@ export default defineConfig({
     projects: [
       // Everything that needs nothing but itself.
       { test: { name: 'rules', include: ['test/**/*.test.{ts,tsx}'], exclude: ['test/server/**', 'test/browser/**'], testTimeout: LIMIT } },
-      // Everything that needs PostgreSQL. It is started if it is not running. See ownDatabase() in test/server/database.ts.
+      // Everything that needs MongoDB. It is started if it is not running. See ownDatabase() in test/server/database.ts.
       { test: { name: 'server', include: ['test/server/**/*.test.ts'], globalSetup: 'test/server/setup.ts', testTimeout: LIMIT, hookTimeout: LIMIT } },
       // Everything that can only be shown in a real browser. Needs Google Chrome.
       { test: { name: 'browser', include: ['test/browser/**/*.test.ts'], testTimeout: LIMIT, hookTimeout: LIMIT } },

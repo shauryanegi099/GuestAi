@@ -10,10 +10,11 @@ import { savedFor } from '@/core/view'
 import { inOrder } from '@/hotel/live-client'
 import { addressIn, Away, Failed, HotelStore, type Io, type Start } from '@/hotel/store'
 import { startSession } from '@/server/accounts'
-import { query, tx } from '@/server/db'
+import { db } from '@/server/db'
 import { openDemo } from '@/server/demo'
 import { savedSince } from '@/server/hotel'
 import type { Dice } from '../core/play'
+import { moveBack } from './database'
 
 export const pause = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 
@@ -36,7 +37,7 @@ export class Radio {
   }
   send() {
     return (this.work = this.work.then(async () => {
-      const news = await savedSince({ query }, this.id, this.seen)
+      const news = await savedSince(db, this.id, this.seen)
       for (const s of news) {
         this.seen = Math.max(this.seen, s.version)
         for (const { role, order } of this.all) {
@@ -91,7 +92,7 @@ export async function browserFor(token: string, radio: Radio, d: Dice, bad = 0) 
   return { store, left, close: store.open() }
 }
 /** One more person in a demo hotel. demoFor(role, token) ends the session before, as in the browser. */
-export const openSession = (hotelId: Id, role: Role) => startSession({ query }, hotelId, { manager: 'lena', desk: 'marco', cleaner: 'amira' }[role])
+export const openSession = (hotelId: Id, role: Role) => startSession(db, hotelId, { manager: 'lena', desk: 'marco', cleaner: 'amira' }[role])
 export async function demoFor(role: Role, first?: string) {
   const token = first ?? (await openDemo())
   if (role === 'manager') return token
@@ -99,14 +100,7 @@ export async function demoFor(role: Role, first?: string) {
   return /demo=([\w-]+)/.exec(r.headers.get('set-cookie')!)![1]!
 }
 /** Puts some stays and their bills 900 days into the past. */
-export const longAgo = (hotelId: Id, ...bookings: Id[]) =>
-  tx(async sql => {
-    // A bill only ever grows, and the database sees to it. The program itself may only do this for old demo hotels.
-    await sql.query("set local guest_ai.cleaning = 'on'")
-    for (const change of ['stays set from_day = from_day - 900, to_day = to_day - 900 where booking_id', 'bookings set from_day = from_day - 900, to_day = to_day - 900 where id', 'lines set at = at - 900 * 86400000::bigint where booking_id']) await sql.query(`update ${change} = any($2) and hotel_id = $1`, [hotelId, bookings])
-    // So the program reads it again.
-    await sql.query('update hotels set version = version + 1 where id = $1', [hotelId])
-  })
+export const longAgo = (hotelId: Id, ...bookings: Id[]) => moveBack(hotelId, bookings, 900)
 /** Waits until something is true. The computer can be busy with something else. */
 export async function until(what: string, f: () => boolean, ms = 30_000) {
   for (const from = Date.now(); !f(); await pause(10)) if (Date.now() - from > ms) throw new Error(`Never happened: ${what}`)

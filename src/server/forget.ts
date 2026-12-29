@@ -2,7 +2,9 @@
 //
 //   forget()   in the transaction of the removal: everything about them, everything the program has at hand, and the newest of the record. The desk waits for this, so it is short.
 //   goOn()     after that: what others wrote about them in a long record, and in rows from long ago. In small parts, so that nobody waits.
-//              What is left is written down in the table removals, so it goes on after a loss of power.
+//              What is left is written down in "removals", so it goes on after a loss of power.
+//
+// Two removals can clean the same entry of the record, here or on another server. Then MongoDB stops the one that comes second, and tx() begins it again with what the first one has written.
 import 'server-only'
 import { setTimeout as wait } from 'node:timers/promises'
 import { aboutOf } from '@/core/entries'
@@ -12,11 +14,10 @@ import { FORGOTTEN, isTheirs, reachedBy, roomsOf, traceIn, TYPED, typedIn, witho
 import { squash } from '@/core/jobs/kit'
 import type { HotelState } from '@/core/state'
 import type { Change, Entry, Id } from '@/core/types'
-import { tx, type Sql } from './db'
+import type { Filter } from 'mongodb'
+import { key, tx, within, type Db, type Rows } from './db'
 import { announce } from './live'
-
-/** Two removals can clean the same entries, here or on another server. One waits for the other, or it would write back what the other has taken out. */
-const alone = (sql: Sql, hotelId: Id) => sql.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`record ${hotelId}`])
+import { changesOf, exactly, kept as keep } from './rows'
 
 /** What is written down about something that was done. */
 type Written = Pick<Entry, 'lines' | 'asked'> & { changes: Change[] }
@@ -41,31 +42,33 @@ const peopleIn = (changes: readonly Change[], ids: ReadonlySet<Id>, rooms: Reado
     return (c.t === 'guests' || c.t === 'threads') && ids.has(c.id) ? [c.was, c.now].flatMap(r => (r && !r.forgotten ? [{ email: '', phone: '', ...r }] : [])) : []
   })
 
-type Row = Written & { id: Id }
+type Row = Written & { id: Id; undoes: Id | null; undo: Entry['undo'] }
+/** Entries of the record, whole. */
+const entriesWhere = async (db: Db, where: object, limit?: number): Promise<Row[]> =>
+  (await db.of('log').find(where, { fields: { id: 1, lines: 1, asked: 1, changes: 1, packed: 1, undoes: 1, undo: 1 }, sort: { version: -1, id: 1 }, ...(limit && { limit }) })).map(({ id, lines, asked, undoes, undo, ...e }) => ({ id, lines, asked, undoes, undo, changes: changesOf(e) }))
 /** final: nobody can take these back any more. */
-async function rewrite(sql: Sql, hotelId: Id, rows: readonly (Row & { final?: boolean })[]) {
-  await sql.query(
-    `update log l set lines = x.lines, asked = x.asked, changes = x.changes, undo = case when x.final and l.undo = 'yes' then 'final' else l.undo end
-     from jsonb_to_recordset($2::jsonb) as x(id text, lines text[], asked text, changes jsonb, final boolean) where l.hotel_id = $1 and l.id = x.id`,
-    [hotelId, JSON.stringify(rows.map(({ id, lines, asked, changes, final = false }) => ({ id, lines, asked, changes, final })))],
-  )
+async function rewrite(db: Db, hotelId: Id, rows: readonly (Row & { final?: boolean })[]) {
+  if (!rows.length) return
+  const lines = new Map(rows.map(r => [r.id, r.lines]))
   // An undo says again what its entry says. What was typed there is not always in its own changes: a part of it can have been taken back before.
-  await sql.query(
-    `update log u set lines = array(select 'Undone: ' || t from unnest(e.lines) with ordinality as x(t, i) order by i)
-     from log e where u.hotel_id = $1 and u.id = any($2) and e.hotel_id = $1 and e.id = u.undoes`,
-    [hotelId, rows.map(r => r.id)],
+  const others = rows.flatMap(r => (r.undoes && !lines.has(r.undoes) ? [key(hotelId, r.undoes)] : []))
+  if (others.length) for (const o of await db.of('log').find({ _id: { $in: others } }, { fields: { id: 1, lines: 1 } })) lines.set(o.id, o.lines)
+  const said = (r: Row) => (r.undoes && lines.get(r.undoes)?.map(t => `Undone: ${t}`)) || r.lines
+  await db.cleaning(() =>
+    db.of('log').changeEach(rows.map(r => ({ _id: key(hotelId, r.id), set: { lines: said(r), asked: r.asked, ...keep(r.changes), ...(r.final && r.undo === 'yes' && { undo: 'final' }) } }))),
   )
 }
 
 /** Whoever has a word of their name, their address or their number too, from any time. */
-async function alike(sql: Sql, hotelId: Id, people: readonly Person[], ids: ReadonlySet<Id>): Promise<Person[]> {
+async function alike(db: Db, hotelId: Id, people: readonly Person[], ids: ReadonlySet<Id>): Promise<Person[]> {
   const like = [...new Set(people.flatMap(p => {
     const [words, , email, phone] = searchText(p).split('|').map(x => x.trim()) as [string, string, string, string]
     return [...[...words.split(' '), email].filter(Boolean).map(w => ` ${w} `), ...(phone.length > 5 ? [phone.slice(-9)] : [])]
   }))]
-  const has = like.map((_, i) => `position($${i + 3} in search) > 0`).join(' or ')
-  const where = `hotel_id = $1 and not forgotten and not id = any($2) and (${has})`
-  return (await sql.query<Person & Record<string, unknown>>(`select name, email, phone from guests where ${where} union all select name, '', '' from threads where ${where}`, [hotelId, [...ids], ...like])).rows
+  if (!like.length) return []
+  const where = { _id: within(hotelId), forgotten: false, id: { $nin: [...ids] }, search: { $regex: like.map(exactly).join('|') } }
+  const guests = await db.of('guests').find<Person>(where, { fields: { _id: 0, name: 1, email: 1, phone: 1 } })
+  return [...guests, ...(await db.of('threads').find(where, { fields: { name: 1 } })).map(({ name }) => ({ name, email: '', phone: '' }))]
 }
 
 /** How much of the record is cleaned at once. A page that opens shows less than that. */
@@ -76,18 +79,17 @@ interface Order<E> {
   entries: E[]
 }
 /** Takes whoever this order removes out of the order itself, out of the hotel, and out of the record. more: rows that the browsers do not have yet. */
-export async function forget<E extends Written & Pick<Entry, 'id' | 'jobs' | 'undo'> & { about?: Id[] }>(sql: Sql, hotelId: Id, version: number, { state, changes, entries }: Order<E>, more: Change[]): Promise<Order<E> & { more: Change[] }> {
-  await alone(sql, hotelId)
+export async function forget<E extends Written & Pick<Entry, 'id' | 'jobs' | 'undo'> & { about?: Id[] }>(db: Db, hotelId: Id, version: number, { state, changes, entries }: Order<E>, more: Change[]): Promise<Order<E> & { more: Change[] }> {
   // What was said a moment ago can name them. Whoever has not heard it yet loads the hotel again.
-  await sql.query('delete from news where hotel_id = $1', [hotelId])
+  await db.of('news').remove({ hotel: hotelId })
   for (const { id: removal } of entries.filter(x => x.jobs.includes('forget'))) {
     const gone = entries.find(x => x.id === removal)!.changes.flatMap(c => ((c.t === 'guests' || c.t === 'threads') && c.now?.forgotten ? [c.id] : []))
     const ids = new Set([...gone, ...gone.flatMap(id => [...state.by('bookings', 'guest', id), ...state.by('threads', 'guest', id)].map(x => x.id))])
-    const own = (await sql.query<Row & Record<string, unknown>>('select id, lines, asked, changes from log where hotel_id = $1 and about && $2', [hotelId, [...ids]])).rows
-    const newest = (await sql.query<Row & Record<string, unknown>>(`select id, lines, asked, changes from log where hotel_id = $1 and not about && $2 order by version desc, id collate "C" limit ${NEWEST}`, [hotelId, [...ids]])).rows
+    const own = await entriesWhere(db, { hotel: hotelId, about: { $in: [...ids] } })
+    const newest = await entriesWhere(db, { hotel: hotelId, about: { $nin: [...ids] } }, NEWEST)
     // They can have had another name or number before, even a moment ago in the same order.
     const people = peopleIn([...own, ...entries].flatMap(x => x.changes), ids, roomsOf(state))
-    const trace = traceIn(state, people, ids, await alike(sql, hotelId, people, ids))
+    const trace = traceIn(state, people, ids, await alike(db, hotelId, people, ids))
     const e = eraser(trace, FORGOTTEN)
 
     const rest = (Object.keys(TYPED) as Typed[]).flatMap(t => state.all(t).flatMap(was => {
@@ -104,36 +106,36 @@ export async function forget<E extends Written & Pick<Entry, 'id' | 'jobs' | 'un
         ? { ...cleaned({ ...x, changes: squash([...x.changes, ...rest]) }, ids, e, true), about: [...ids] }
         : { ...cleaned(x, ids, e, theirs(x.changes)), ...(x.undo === 'yes' && theirs(x.changes) && { undo: 'final' }) },
     )
-    await rewrite(sql, hotelId, [...own.map(r => ({ ...cleaned(r, ids, e, true), final: true })), ...newest.filter(r => e.maybe(JSON.stringify(r))).map(r => cleaned(r, ids, e, false))])
-    await sql.query('insert into removals (hotel_id, who) values ($1, $2)', [hotelId, JSON.stringify({ trace, version })])
+    await rewrite(db, hotelId, [...own.map(r => ({ ...cleaned(r, ids, e, true), final: true })), ...newest.filter(r => e.maybe(JSON.stringify(r))).map(r => cleaned(r, ids, e, false))])
+    await db.of('removals').add([{ _id: key(hotelId, removal), hotel: hotelId, at: Date.now(), who: { trace, version }, part: 0, last: '' }])
   }
   return { state, changes, entries, more }
 }
 
 /** Conversations from any time that belong to no booking, but perhaps to one of these guests or writers: the same name, or their address or number in what was written. The job decides. */
-export async function talksLike(sql: Sql, hotelId: Id, who: readonly Id[]): Promise<Id[]> {
-  const get = async <R extends object>(text: string) => (await sql.query<R & Record<string, unknown>>(text, [hotelId, who])).rows
-  const wrote = await get<{ text: string }>(`select m.text from threads t join messages m on m.hotel_id = t.hotel_id and m.thread_id = t.id where t.hotel_id = $1 and (t.id = any($2) or t.guest_id = any($2)) and m.sender = 'guest'`)
-  const people = [
-    ...(await get<Person>(`select name, email, phone from guests where hotel_id = $1 and id = any($2) and not forgotten union all select name, '', '' from threads where hotel_id = $1 and id = any($2) and not forgotten`)),
-    ...reachedBy(wrote.map(m => m.text)),
-  ]
+export async function talksLike(db: Db, hotelId: Id, who: readonly Id[]): Promise<Id[]> {
+  const mine = { _id: { $in: who.map(id => key(hotelId, id)) } }
+  const theirs = await db.of('threads').find({ hotel: hotelId, $or: [mine, { guestId: { $in: [...who] } }] }, { fields: { id: 1, name: 1, forgotten: 1 } })
+  const wrote = await db.of('messages').find({ hotel: hotelId, threadId: { $in: theirs.map(t => t.id) }, from: 'guest' }, { fields: { text: 1 } })
+  const guests = await db.of('guests').find<Person>({ ...mine, forgotten: false }, { fields: { _id: 0, name: 1, email: 1, phone: 1 } })
+  const people = [...guests, ...theirs.flatMap(t => (who.includes(t.id) && !t.forgotten ? [{ name: t.name, email: '', phone: '' }] : [])), ...reachedBy(wrote.map(m => m.text))]
   const names = people.map(p => searchText(p).split('|')[0]!.replaceAll(' ', '')).filter(Boolean)
   // Everything between the words of an address can be written in another way: "ida (at) example dot com".
-  const mails = people.flatMap(p => (p.email ? [`%${p.email.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '%')}%`] : []))
-  const ends = people.map(p => p.phone.replace(/\D/g, '').slice(-6)).filter(n => n.length > 5).map(n => `%${n}%`)
-  return (await sql.query<{ id: Id }>(
-    `select t.id from threads t where t.hotel_id = $1 and t.guest_id is null and not t.forgotten and not t.id = any($2) and (replace(split_part(t.search, '|', 1), ' ', '') = any($3)
-       or exists (select 1 from messages m where m.hotel_id = $1 and m.thread_id = t.id and m.sender = 'guest' and (lower(m.text) like any($4) or regexp_replace(m.text, '\\D', '', 'g') like any($5))))`,
-    [hotelId, who, names, mails, ends],
-  )).rows.map(r => r.id)
+  const mails = people.flatMap(p => (p.email ? [p.email.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(exactly).join('[\\s\\S]*')] : []))
+  const ends = people.map(p => p.phone.replace(/\D/g, '').slice(-6)).filter(n => n.length > 5).map(n => [...n].join('\\D*'))
+  const reached = [...mails, ...ends].filter(Boolean)
+  const free = { _id: { ...within(hotelId), $nin: mine._id.$in }, guestId: null, forgotten: false }
+  const named = names.length ? await db.of('threads').find({ ...free, search: { $regex: `^ *(?:${names.map(n => [...n].map(exactly).join(' *')).join('|')}) *\\|` } }, { fields: { id: 1 } }) : []
+  const said = reached.length ? ((await db.of('messages').different('threadId', { _id: within(hotelId), from: 'guest', text: { $regex: reached.join('|'), $options: 'i' } })) as Id[]) : []
+  const wroteToo = said.length ? await db.of('threads').find({ ...free, id: { $in: said } }, { fields: { id: 1 } }) : []
+  return [...new Set([...named, ...wroteToo].map(t => t.id))]
 }
 
 // ---- What is left after a removal
 
 interface Left {
-  id: number
-  hotelId: Id
+  _id: string
+  hotel: Id
   /** version: the hotel after the removal. */
   who: { trace: Trace; version: number }
   part: number
@@ -143,45 +145,47 @@ interface Left {
 const PARTS = ['log', ...(Object.keys(TYPED) as Typed[]), 'log'] as const
 
 /** The next small part, in one transaction. False when nothing is left. */
-const next = () => tx(async sql => {
-  const left = (await sql.query<Left & Record<string, unknown>>('select id, hotel_id as "hotelId", who, part, last from removals order by id limit 1 for update skip locked')).rows[0]
+const next = () => tx(async db => {
+  const removals = db.of('removals')
+  const left = (await removals.find<Left>({}, { sort: { at: 1, _id: 1 }, limit: 1 }))[0]
   if (!left) return false
-  await sql.query(`set local guest_ai.cleaning = 'on'`)
+  const mine = { _id: left._id }
   // Whoever is taking something back right now can still hold it as it was before. After this it is written down.
-  if (left.part && !left.last) await sql.query('select 1 from hotels where id = $1 for update', [left.hotelId])
+  if (left.part && !left.last) await db.lock(left.hotel)
   const e = eraser(left.who.trace, FORGOTTEN)
   const t = PARTS[left.part]!
-  const last = await (t === 'log' ? record(sql, left, e) : rows(sql, left, t, e))
-  if (last !== null) await sql.query('update removals set last = $2 where id = $1', [left.id, last])
-  else if (left.part + 1 < PARTS.length) await sql.query(`update removals set part = part + 1, last = '' where id = $1`, [left.id])
+  const last = await (t === 'log' ? record(db, left, e) : rows(db, left, t, e))
+  if (last !== null) await removals.change(mine, { $set: { last } })
+  else if (left.part + 1 < PARTS.length) await removals.change(mine, { $set: { part: left.part + 1, last: '' } })
   else {
-    await sql.query('delete from removals where id = $1', [left.id])
+    await removals.remove(mine)
     // Something from before can have been said again in the meantime.
-    await sql.query('delete from news where hotel_id = $1', [left.hotelId])
+    await db.of('news').remove({ hotel: left.hotel })
   }
   return true
 })
 /** Only removals change what stands in the record, so the hotel need not wait. Returns how far it came, or null at the end. */
-async function record(sql: Sql, { hotelId, who, part, last }: Left, e: Eraser): Promise<string | null> {
+async function record(db: Db, { hotel, who, part, last }: Left, e: Eraser): Promise<string | null> {
   const from = last ? Number(last) : part ? who.version - 1 : 0
-  const until = part ? (await sql.query<{ version: number }>('select version from hotels where id = $1', [hotelId])).rows[0]!.version : who.version
+  const until = part ? ((await db.of('hotels').one({ _id: hotel }, { fields: { version: 1 } }))?.version ?? 0) : who.version
   if (from >= until) return null
-  await alone(sql, hotelId)
-  const all = (await sql.query<{ id: Id; lines: string[]; asked: string; changes: string }>('select id, lines, asked, changes::text as changes from log where hotel_id = $1 and version > $2 and version <= $2 + 200', [hotelId, from])).rows
-  const theirs = all.filter(r => e.maybe(r.asked + r.lines.join(' ') + r.changes)).map(r => ({ ...r, changes: JSON.parse(r.changes) as Change[] }))
-  if (theirs.length) await rewrite(sql, hotelId, theirs.map(r => cleaned(r, NOBODY, e, false)))
+  const all = await entriesWhere(db, { hotel, version: { $gt: from, $lte: from + 200 } })
+  await rewrite(db, hotel, all.filter(r => e.maybe(JSON.stringify([r.asked, r.lines, r.changes]))).map(r => cleaned(r, NOBODY, e, false)))
   return String(from + 200)
 }
-async function rows(sql: Sql, { hotelId, last }: Left, t: Typed, e: Eraser): Promise<string | null> {
-  const get = `select id, ${TYPED[t]} as text from ${t} where hotel_id = $1 and ${TYPED[t]} <> ''${t === 'lines' ? ` and kind <> 'payment'` : ''}`
-  const all = (await sql.query<{ id: Id; text: string }>(`${get} and id > $2 order by id limit 500`, [hotelId, last])).rows
-  const theirs = all.filter(r => e.other(r.text) !== r.text).map(r => r.id)
+async function rows(db: Db, { hotel, last }: Left, t: Typed, e: Eraser): Promise<string | null> {
+  const field = TYPED[t]
+  type Text = { _id: string; id: Id } & Record<string, string>
+  // The collections are too different for TypeScript to see them as one.
+  const it = db.of(t) as unknown as Rows<Text>
+  const get = { ...(t === 'lines' && { kind: { $ne: 'payment' } }), [field]: { $ne: '' } }
+  const all = await it.find({ ...get, _id: { ...within(hotel), $gt: key(hotel, last) } } as Filter<Text>, { fields: { id: 1, [field]: 1 }, sort: { _id: 1 }, limit: 500 })
+  const theirs = all.filter(r => e.other(r[field]!) !== r[field])
   if (theirs.length) {
     // Somebody can be at work on one of them, so for this moment nobody else may change the hotel. Then every page loads it again.
-    const { version } = (await sql.query<{ version: number }>('update hotels set version = version + 1, saved_at = $2 where id = $1 returning version', [hotelId, Date.now()])).rows[0]!
-    const now = (await sql.query<{ id: Id; text: string }>(`${get} and id = any($2)`, [hotelId, theirs])).rows.map(r => ({ id: r.id, text: e.other(r.text) }))
-    await sql.query(`update ${t} r set ${TYPED[t]} = x.text from jsonb_to_recordset($2::jsonb) as x(id text, text text) where r.hotel_id = $1 and r.id = x.id`, [hotelId, JSON.stringify(now)])
-    await announce(sql, { hotel: hotelId, version, body: undefined })
+    const h = await db.of('hotels').changeOne({ _id: hotel }, { $inc: { version: 1 }, $set: { savedAt: Date.now() } })
+    await db.cleaning(() => it.changeEach(theirs.map(r => ({ _id: r._id, set: { [field]: e.other(r[field]!) } as Partial<Text> }))))
+    await announce(db, { hotel, version: h!.version, body: undefined })
   }
   return all.at(-1)?.id ?? null
 }
