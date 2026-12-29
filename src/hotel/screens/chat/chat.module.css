@@ -12,12 +12,6 @@
 .list > li {
   scroll-margin-top: calc(var(--head) + 24px);
 }
-.fresh {
-  position: fixed;
-  z-index: 3;
-  top: calc(var(--head) + 8px);
-  right: var(--edge);
-}
 .begin {
   padding: clamp(20px, 7vh, 72px) 0 150px;
 }

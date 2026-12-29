@@ -2,8 +2,8 @@
 
 /** One more whenever a draft looks different from before, so that no page reads an old one. */
 const SHAPE = 2
-/** A new booking and its confirmation, an answer to a guest, a note, a report, the closing of a room, a new colleague or another building. Never a password. */
-const TYPED = /^(new booking|letter|write|note|report|close|settings)( |$)/
+/** A new booking and its confirmation, an answer to a guest, a note, a report, the closing of a room, a new colleague or another building. And which chat goes on here, see chats.ts. Never a password. */
+const TYPED = /^(new booking|letter|write|note|report|close|settings|chat)( |$)/
 /** Some browsers allow nobody to keep anything. Then the next page simply does not know. */
 const quietly = <T>(f: () => T): T | null => {
   try {

@@ -145,6 +145,7 @@ The reader in the browser answers at once and works without any service. Only wh
 - A plan can be about a booking from long ago. The browser has to `bring()` it before it shows the plan.
 - A conversation is only ever added to, and starts afresh with every question. The last few exchanges come along as text.
 - `src/hotel/ask.ts` reads the answer in the browser while it is written.
+- Chats are saved for the person who had them (`src/hotel/chats.ts` in the browser, `src/server/chats.ts`, collection `chats`) and shown at the left of Ask AI. Nobody else sees them, managers neither. A plan that still waited for a yes comes back as "ask me again", never as a plan. An attached file is not kept, only its name. When a guest's personal details are removed, every sentence about them goes from all chats too.
 
 ## Many hotels
 

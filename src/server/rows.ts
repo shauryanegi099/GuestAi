@@ -278,7 +278,7 @@ const insertPast = (db: Db, hotelId: Id, version: number, past: readonly Past[])
   db.of('log').add(past.map(p => ({ _id: key(hotelId, p.id), hotel: hotelId, id: p.id, version, at: p.at, byId: p.staffId, by: p.by, via: p.via, asked: p.asked, lines: p.lines, jobs: p.jobs, ...kept(p.changes), undo: p.undo, undoes: null, about: p.about })))
 
 /** Everything of a hotel, in every collection. */
-const OF_HOTEL = ['types', 'rooms', 'guests', 'bookings', 'stays', 'lines', 'notes', 'notices', 'threads', 'messages', 'rates', 'log', 'removals', 'news'] as const
+const OF_HOTEL = ['types', 'rooms', 'guests', 'bookings', 'stays', 'lines', 'notes', 'notices', 'threads', 'messages', 'rates', 'log', 'removals', 'chats', 'news'] as const
 const OF_PEOPLE = ['accounts', 'sessions', 'browsers', 'invites'] as const
 
 /** Puts a fresh demo hotel in the place of an old one. Its address, the people who are signed in and the open screens stay. Returns its version. The caller holds the hotel. */

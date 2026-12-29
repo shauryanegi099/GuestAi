@@ -17,6 +17,7 @@ import type { Change, Entry, Id } from '@/core/types'
 import type { Filter } from 'mongodb'
 import { key, tx, within, type Db, type Rows } from './db'
 import { announce } from './live'
+import { withoutTurns } from './chats'
 import { changesOf, exactly, kept as keep } from './rows'
 
 /** What is written down about something that was done. */
@@ -107,7 +108,7 @@ export async function forget<E extends Written & Pick<Entry, 'id' | 'jobs' | 'un
         : { ...cleaned(x, ids, e, theirs(x.changes)), ...(x.undo === 'yes' && theirs(x.changes) && { undo: 'final' }) },
     )
     await rewrite(db, hotelId, [...own.map(r => ({ ...cleaned(r, ids, e, true), final: true })), ...newest.filter(r => e.maybe(JSON.stringify(r))).map(r => cleaned(r, ids, e, false))])
-    await db.of('removals').add([{ _id: key(hotelId, removal), hotel: hotelId, at: Date.now(), who: { trace, version }, part: 0, last: '' }])
+    await db.of('removals').add([{ _id: key(hotelId, removal), hotel: hotelId, at: Date.now(), who: { trace, version, ids: [...ids] }, part: 0, last: '' }])
   }
   return { state, changes, entries, more }
 }
@@ -137,12 +138,13 @@ interface Left {
   _id: string
   hotel: Id
   /** version: the hotel after the removal. */
-  who: { trace: Trace; version: number }
+  who: { trace: Trace; version: number; ids?: Id[] }
   part: number
   last: string
 }
 // The record comes twice: something from before can have been taken back while the rest was still being cleaned.
-const PARTS = ['log', ...(Object.keys(TYPED) as Typed[]), 'log'] as const
+// The chats with Guest AI come last. Whoever saves one holds the hotel, and nothing from before the removal is taken after it, see chats.ts.
+const PARTS = ['log', ...(Object.keys(TYPED) as Typed[]), 'log', 'chats'] as const
 
 /** The next small part, in one transaction. False when nothing is left. */
 const next = () => tx(async db => {
@@ -154,7 +156,7 @@ const next = () => tx(async db => {
   if (left.part && !left.last) await db.lock(left.hotel)
   const e = eraser(left.who.trace, FORGOTTEN)
   const t = PARTS[left.part]!
-  const last = await (t === 'log' ? record(db, left, e) : rows(db, left, t, e))
+  const last = await (t === 'log' ? record(db, left, e) : t === 'chats' ? chats(db, left, e) : rows(db, left, t, e))
   if (last !== null) await removals.change(mine, { $set: { last } })
   else if (left.part + 1 < PARTS.length) await removals.change(mine, { $set: { part: left.part + 1, last: '' } })
   else {
@@ -172,6 +174,12 @@ async function record(db: Db, { hotel, who, part, last }: Left, e: Eraser): Prom
   const all = await entriesWhere(db, { hotel, version: { $gt: from, $lte: from + 200 } })
   await rewrite(db, hotel, all.filter(r => e.maybe(JSON.stringify([r.asked, r.lines, r.changes]))).map(r => cleaned(r, NOBODY, e, false)))
   return String(from + 200)
+}
+/** Everything that was said to Guest AI about them goes, whoever said it. */
+async function chats(db: Db, { hotel, who, last }: Left, e: Eraser): Promise<string | null> {
+  const all = await db.of('chats').find({ _id: { ...within(hotel), $gt: key(hotel, last) } }, { sort: { _id: 1 }, limit: 20 })
+  for (const c of all) await withoutTurns(db, c, e, who.ids ?? [])
+  return all.at(-1)?._id.slice(hotel.length + 1) ?? null
 }
 async function rows(db: Db, { hotel, last }: Left, t: Typed, e: Eraser): Promise<string | null> {
   const field = TYPED[t]

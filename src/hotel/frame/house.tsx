@@ -28,12 +28,14 @@ async function send(me: Me, path: string, body: unknown): Promise<string> {
 }
 /** Out of this hotel, or into it as somebody else. */
 export function useLeave() {
-  const { kept } = useApp()
+  const { kept, chats } = useApp()
   const me = useMe()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function leave(path: string, body: unknown, to: string) {
     setBusy(true)
+    // The last words of a chat are on their way. Afterwards nobody would take them any more.
+    await Promise.race([chats.flush(), new Promise(done => setTimeout(done, 2000))])
     const wrong = await send(me, path, body)
     // A page load, not a link: nothing of the person before may stay.
     if (!wrong) {

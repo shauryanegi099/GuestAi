@@ -371,6 +371,10 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await soon(() => page.getByRole('dialog').count()).toBe(0)
       await page.waitForTimeout(800)
       expect(await trouble(v, 'Today of a new hotel')).toEqual([])
+      // What is said a moment before somebody signs out is there again when they come back.
+      await page.locator('#box').fill('what is free tonight')
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(400)
       await v.go('/settings?part=you')
       await press(page, 'Sign out')
       await page.waitForURL(u => !/settings/.test(u.pathname))
@@ -380,6 +384,11 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await press(page, 'Sign in')
       await page.waitForURL(/\/today/, { timeout: 20_000 })
       await soon(() => page.locator('body').innerText()).toMatch(/Casa Prova/)
+      await v.go('/chat')
+      if (device !== 'computer') return
+      expect(await page.locator('[data-turn]').count()).toBe(0)
+      await page.getByRole('navigation', { name: 'Your chats' }).getByRole('button', { name: 'what is free tonight', exact: true }).click()
+      await soon(() => page.locator('[data-turn]').allInnerTexts().then(t => t.join())).toMatch(/what is free tonight[^]*free/)
     },
     120,
   )
@@ -768,6 +777,46 @@ describe('on a computer', () => {
     await page.evaluate(() => Object.assign(window, { print: () => Object.assign(window, { printed: document.title }) }))
     await press(page, 'Print or save as PDF')
     await soon(() => page.evaluate(() => (window as { printed?: string }).printed)).toBe('Guest folio, Elena Ruiz, Presque Isle Hotel')
+  })
+  visit('computer', 'an answer from before is there again, and a chat can be deleted', async v => {
+    const { page } = v
+    await v.demo()
+    await v.go('/demo/chat')
+    const chats = page.getByRole('navigation', { name: 'Your chats' })
+    const turns = page.locator('[data-turn]')
+    const ask = async (text: string) => {
+      await page.locator('#box').fill(text)
+      await page.keyboard.press('Enter')
+    }
+    const first = chats.getByRole('button', { name: 'who arrives today', exact: true })
+    await ask('who arrives today')
+    await first.waitFor()
+    await page.reload()
+    await turns.first().waitFor()
+    await chats.getByRole('button', { name: 'New chat' }).click()
+    await soon(() => turns.count()).toBe(0)
+    await ask('what is free tonight')
+    await chats.getByRole('button', { name: 'what is free tonight', exact: true }).waitFor()
+    // To open a page is done once. Whoever comes back stays here.
+    await ask('open the calendar')
+    await page.waitForURL('**/calendar')
+    await page.goBack()
+    await soon(() => turns.count()).toBe(2)
+    await page.waitForTimeout(800)
+    expect(page.url()).toMatch(/\/chat$/)
+    await first.click()
+    await soon(() => turns.first().innerText()).toMatch(/who arrives today/)
+    expect(await turns.count()).toBe(1)
+    await chats.getByRole('button', { name: 'Delete the chat who arrives today' }).focus()
+    await page.keyboard.press('Enter')
+    await soon(() => page.evaluate(() => document.activeElement?.textContent)).toBe('Keep')
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Enter')
+    await first.waitFor({ state: 'detached' })
+    await soon(() => turns.count()).toBe(0)
+    await page.reload()
+    await chats.getByRole('button', { name: 'what is free tonight', exact: true }).waitFor()
+    expect(await first.count()).toBe(0)
   })
   visit('computer', 'everything with the keyboard alone', async v => {
     const { page, newest } = v

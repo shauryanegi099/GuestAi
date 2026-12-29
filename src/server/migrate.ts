@@ -111,6 +111,7 @@ export const SHAPES: Record<string, Shape> = {
   invites: { fields: { ...theirs, madeBy: filled, endsAt: whole() }, indexes: [{ name: 'invites_staff', on: { staff: 1 } }, { name: 'invites_end', on: { endsAt: 1 } }] },
   tries: { fields: { last: whole(), all: list }, indexes: [{ name: 'tries_last', on: { last: 1 } }] },
   questions: { fields: { who: filled, day: whole(), asked: whole(0) } },
+  chats: { fields: { ...theirs, title: filled, at: whole(0), turns: list }, indexes: [{ name: 'chats_staff', on: { staff: 1, at: -1 } }] },
   news: { fields: { hotel: filled, at: whole() }, indexes: [by('news_version', 'version')] },
 }
 

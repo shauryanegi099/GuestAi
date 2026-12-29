@@ -220,7 +220,7 @@ const LONG = 600_000
 const OLD = 50
 const KEPT = 200
 
-const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, '0')).join('')
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(36).padStart(2, '0')).join('')
 /** The record in its order. What was taken back says so. */
 const tidy = (entries: readonly Entry[], undone: ReadonlySet<Id | null>) =>
   entries.map(e => (e.undo === 'yes' && undone.has(e.id) ? { ...e, undo: 'undone' as const } : e)).sort((a, b) => b.version - a.version || (a.id < b.id ? -1 : 1))

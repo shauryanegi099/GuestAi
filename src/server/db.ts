@@ -12,6 +12,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { attachDatabasePool } from '@vercel/functions'
 import { MongoBulkWriteError, MongoClient, MongoError, MongoInvalidArgumentError, MongoServerError, type Binary, type ChangeStreamDocument, type ClientSession, type Collection, type Document, type Filter, type UpdateFilter } from 'mongodb'
 import type { Change, Entry, Hotel, Id, Table, Tables } from '@/core/types'
+import type { SavedTurn } from '@/hotel/chats'
 import { databaseAddress } from './address'
 import { sleeps } from './where'
 
@@ -58,6 +59,8 @@ export interface Kept {
   invites: OfSomebody & { madeBy: Id; endsAt: number }
   tries: { _id: string; last: number; all: { id: string; at: number }[] }
   questions: { _id: string; who: string; day: number; asked: number }
+  /** What somebody has said to Guest AI and what became of it. Only they can read it. _id: hotel/person/chat */
+  chats: OfSomebody & { title: string; at: number; turns: SavedTurn[] }
   news: Of & { at: number; version?: number; body?: string; person?: Id }
 }
 export type Name = keyof Kept

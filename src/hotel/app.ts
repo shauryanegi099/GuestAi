@@ -6,6 +6,7 @@ import type { Prepared, Show } from '@/ai/types'
 import type { Day } from '@/core/days'
 import type { Step } from '@/core/jobs'
 import type { Id } from '@/core/types'
+import type { Chats, ChatsNow } from './chats'
 import type { Conversation, TalkNow } from './conversation'
 import type { Kept } from './kept'
 import { readerComes, readerNow } from './mind'
@@ -18,6 +19,8 @@ import type { Theatre } from './theatre/theatre'
 export interface App {
   store: HotelStore
   talk: Conversation
+  /** What was said before, see chats.ts. */
+  chats: Chats
   places: Places
   theatre: Theatre
   light: Light
@@ -40,6 +43,7 @@ export const useHotel = <T>(pick: (now: HotelNow) => T): T => useStore(useApp().
 export const useLook = () => useHotel(now => now.look)
 export const useMe = () => useApp().store.me
 export const useTalk = <T>(pick: (now: TalkNow) => T): T => useStore(useApp().talk.state, pick)
+export const useChats = <T>(pick: (now: ChatsNow) => T): T => useStore(useApp().chats.state, pick)
 export const usePlace = () => {
   const { places } = useApp()
   return useSyncExternalStore(places.subscribe, places.get, places.get)

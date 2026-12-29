@@ -13,6 +13,7 @@ import { sentences } from '@/core/run'
 import type { Actor, Entry, Id } from '@/core/types'
 import { count, plain } from '@/core/words'
 import type { askClaude, Heard, Progress } from './ask'
+import type { SavedTurn } from './chats'
 import { removed, steady, type HotelStore } from './store'
 import { stageFor, stageOf, type Stage } from './scene'
 
@@ -95,7 +96,8 @@ const BOOK_THEM = 'Book the guests in this list'
 /** While somebody types, nothing longer than this is read. */
 const TYPED = 200
 /** So many exchanges are kept on the screen. What was done stands in the record. */
-const KEPT = 60
+export const KEPT = 60
+const NO_FILE = 'The file itself is not kept with the chat. Attach it once more.'
 
 // ---- short answers to a question
 //
@@ -348,6 +350,8 @@ export class Conversation {
   private context: Context = {}
   private running: { id: number; stop: AbortController } | null = null
   private last = 0
+  /** What comes from an earlier chat counts down from here, so that it stands before everything that was said since. */
+  private first = 0
 
   constructor(private readonly parts: Parts) {}
   /** Keeps what waits for a yes true. Call the result to stop. */
@@ -396,6 +400,17 @@ export class Conversation {
     for (const x of this.now.list) this.stop(x.id)
     this.state.setState(({ list }) => ({ list: list.filter(x => x.state === 'done' && !x.saved), open: null }))
     this.context = {}
+  }
+  /** An earlier chat comes back, in front of what was said here since. Returns it as it stands in the list. Its answers say what was true then, so they are not read again. */
+  restore(turns: readonly SavedTurn[]): Exchange[] {
+    this.first -= turns.length
+    const all = turns.map((t, i): Exchange => ({ id: this.first + i, asked: t.asked, file: t.file ? { name: t.file } : undefined, at: t.at, state: t.state, reply: t.reply, progress: null, plan: null, did: t.did, saved: true, entries: [], error: t.error, seen: true, careful: t.careful, from: {}, fresh: false, line: null }))
+    this.state.setState(({ list }) => ({ list: [...all, ...list] }))
+    // The newest answers can be about guests from long ago. Without them their lines cannot be opened, and their papers not be printed.
+    const { store } = this.parts
+    const far = [...new Set(all.toReversed().flatMap(x => (x.reply ? mentioned(x.reply) : [])))].filter(x => !store.look.booking(x) && !store.look.h.get('threads', x))
+    for (const x of far.slice(0, 30)) void store.bring(x).catch(() => {})
+    return all
   }
   /** Something opens from a line of an answer. */
   follows(id: number, line: number) {
@@ -585,6 +600,7 @@ export class Conversation {
   /** The same sentence once more. */
   again(id: number) {
     const x = this.get(id)
+    if (x?.file && !x.file.text && !x.file.data) return this.set(id, { state: 'failed', error: NO_FILE })
     if (x && (x.state === 'failed' || x.state === 'stopped' || x.state === 'no')) this.begin({ asked: x.asked, file: x.file, id, careful: x.careful })
   }
   /** What Claude has offered goes back to Claude. The reader here could understand only half of such a sentence. */
