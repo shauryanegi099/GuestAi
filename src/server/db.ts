@@ -10,7 +10,7 @@ import 'server-only'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { setTimeout as wait } from 'node:timers/promises'
 import { attachDatabasePool } from '@vercel/functions'
-import { MongoClient, MongoError, type Binary, type ChangeStreamDocument, type ClientSession, type Collection, type Document, type Filter, type UpdateFilter } from 'mongodb'
+import { MongoBulkWriteError, MongoClient, MongoError, MongoInvalidArgumentError, MongoServerError, type Binary, type ChangeStreamDocument, type ClientSession, type Collection, type Document, type Filter, type UpdateFilter } from 'mongodb'
 import type { Change, Entry, Hotel, Id, Table, Tables } from '@/core/types'
 import { databaseAddress } from './address'
 import { sleeps } from './where'
@@ -164,6 +164,22 @@ function client(): MongoClient {
   }
   return kept.guestAiMongo
 }
+/** The connection failed, and not what was asked: the database itself gave no answer to it. */
+function broken(e: unknown): boolean {
+  // Several rows at once: the driver puts what happened inside an error of its own.
+  const what = e instanceof MongoBulkWriteError && (e.errorResponse as unknown) instanceof MongoError ? e.errorResponse : e
+  return what instanceof MongoError && !(what instanceof MongoServerError) && !(what instanceof MongoInvalidArgumentError)
+}
+/** One client serves every request of this process. If it broke for good, every page would fail until the process ends, so the next request gets a new one. */
+function renew(old: MongoClient) {
+  if (kept.guestAiMongo !== old) return
+  delete kept.guestAiMongo
+  // Others can still be waiting for an answer through the old one.
+  setTimeout(() => void old.close().catch(() => {}), 60_000).unref()
+}
+/** Whoever has waited longer than this for a connection that then failed does not wait a second time, in milliseconds. */
+const ENOUGH = 5000
+
 /** The collection itself, without any of the rules below. For this file, and for tests that want to break something. */
 export const raw = <N extends Name>(name: N) => client().db(nameIn(address())).collection(name) as unknown as Collection<Kept[N]>
 
@@ -194,10 +210,20 @@ function door(frame: Frame): Db {
     type D = Kept[N]
     const c = () => raw(name) as unknown as Collection<Document & { _id: string }>
     const { session } = frame
-    const ask = async <T>(work: () => Promise<T>): Promise<T> => {
+    const ask = async <T>(work: () => Promise<T>, readsOnly = false): Promise<T> => {
       if (frame.over) throw new Error('This transaction is already over. An await is missing somewhere.')
+      const used = client()
+      const from = performance.now()
       try {
-        return await work()
+        try {
+          return await work()
+        } catch (e) {
+          if (!broken(e)) throw e
+          renew(used)
+          // Reading a second time does no harm. A transaction begins again as a whole, see tx() and snapshot().
+          if (!readsOnly || session || performance.now() - from > ENOUGH) throw e
+          return await work()
+        }
       } catch (e) {
         const why = clear(e, name)
         frame.failed ??= { e: why }
@@ -213,11 +239,11 @@ function door(frame: Frame): Db {
     const reading = ({ fields, sort, limit }: Reading = {}) => ({ session, ...(fields && { projection: fields }), ...(sort && { sort }), ...(limit && { limit }) })
     const w = (where: Filter<D>) => where as Filter<Document & { _id: string }>
     return {
-      find: <R>(where: Filter<D>, how?: Reading) => ask(async () => (await c().find(w(where), reading(how)).toArray()) as unknown as R[]),
-      one: <R>(where: Filter<D>, how?: Reading) => ask(async () => (await c().findOne(w(where), reading(how))) as unknown as R | null),
-      count: (where, most) => ask(() => c().countDocuments(w(where), { session, ...(most && { limit: most }) })),
-      different: (field, where) => ask(() => c().distinct(field, w(where), { session })),
-      aggregate: <R extends Document>(stages: Document[]) => ask(() => c().aggregate<R>(stages, { session }).toArray()),
+      find: <R>(where: Filter<D>, how?: Reading) => ask(async () => (await c().find(w(where), reading(how)).toArray()) as unknown as R[], true),
+      one: <R>(where: Filter<D>, how?: Reading) => ask(async () => (await c().findOne(w(where), reading(how))) as unknown as R | null, true),
+      count: (where, most) => ask(() => c().countDocuments(w(where), { session, ...(most && { limit: most }) }), true),
+      different: (field, where) => ask(() => c().distinct(field, w(where), { session }), true),
+      aggregate: <R extends Document>(stages: Document[]) => ask(() => c().aggregate<R>(stages, { session }).toArray(), true),
       add: rows => ask(async () => (rows.length ? (await c().insertMany(rows as unknown as (Document & { _id: string })[], { session })).insertedCount : 0)),
       change: (where, how) => ask(async () => (await free(how).updateMany(w(where), how as Document, { session })).matchedCount),
       changeEach: rows => ask(async () => (rows.length ? (await free().bulkWrite(rows.map(r => ({ updateOne: { filter: { _id: r._id }, update: { $set: r.set as Document } } })), { session })).matchedCount : 0)),
@@ -285,13 +311,16 @@ export interface TxOptions {
  */
 export function tx<T>(fn: (db: Db) => Promise<T>, { hotel, patience = 15_000 }: TxOptions = {}): Promise<T> {
   const work = async () => {
-    const until = performance.now() + patience
+    const from = performance.now()
+    const until = from + patience
     for (let n = 1; ; n++) {
       try {
         return await once(fn, until)
       } catch (e) {
         const { cause } = e as Error
-        if (!(again(e) || again(cause)) || performance.now() > until) throw e
+        // Nothing was saved, and by now there is a new connection.
+        const lost = n === 1 && broken(e) && !unsure(e) && performance.now() - from < ENOUGH
+        if (!(lost || again(e) || again(cause)) || performance.now() > until) throw e
         // A little longer each time, and never the same for two who collided.
         await wait(Math.random() * Math.min(200, 3 * 2 ** n))
       }
@@ -330,13 +359,15 @@ async function once<T>(fn: (db: Db) => Promise<T>, until: number): Promise<T> {
 const TOO_NEW = new Set<unknown>([246, 239])
 /** Reads that belong together, all as they were at one moment, even while others write. */
 export async function snapshot<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  const from = performance.now()
   for (let n = 1; ; n++) {
     const session = client().startSession({ snapshot: true })
     const frame: Frame = { session, held: new Set(), cleaning: false, over: false }
     try {
       return await fn(door(frame))
     } catch (e) {
-      if (n > 8 || !TOO_NEW.has((e as { code?: unknown }).code)) throw e
+      const lost = n === 1 && broken(e) && performance.now() - from < ENOUGH
+      if (!lost && (n > 8 || !TOO_NEW.has((e as { code?: unknown }).code))) throw e
       await wait(20 * n)
     } finally {
       frame.over = true
