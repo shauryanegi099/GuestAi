@@ -234,6 +234,9 @@ test('only a person does these', () => {
     let guest ai cancel bookings without asking => says: "Cancel a booking" always waits for a yes. Nobody can change that.
     make the building larger => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
     add a third floor => says: Only a person can change the building, so I leave that to you. You can draw it in the settings.
+    bring my bookings over from cloudbeds => says: Only a person can bring bookings over from another program, so I leave that to you. It is in the settings, and takes a few minutes.
+    how do we switch from cloudbeds => says: Only a person can bring bookings over from another program, so I leave that to you. It is in the settings, and takes a few minutes.
+    import our reservations => says: Only a person can bring bookings over from another program, so I leave that to you. It is in the settings, and takes a few minutes.
   `)).toEqual([])
 })
 

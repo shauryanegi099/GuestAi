@@ -145,7 +145,7 @@ function feeOf(t: Talk, f: Fit, b: Booking): number | undefined {
   if (f.said(t, 'half')) return Math.round(charged / 2)
   // "Keep everything" is what was paid. "Charge everything" is the whole price.
   if (f.said(t, 'everything', 'full', 'nights')) return f.said(t, 'keep', 'retain') ? undefined : charged
-  return f.said(t, 'night') ? (b.prices[0] ?? 0) : undefined
+  return f.said(t, 'night') ? t.look.firstNight(b) : undefined
 }
 /** These bookings do not happen. If somebody said so, the money goes back at once. */
 const without = (t: Talk, f: Fit, all: readonly Booking[], job: 'cancel' | 'noShow') => plan(t, all.flatMap(b => {

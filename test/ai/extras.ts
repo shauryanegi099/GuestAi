@@ -27,6 +27,9 @@ const RIGHT = new Set(`
   king costs the usual price again tomorrow 3 nights
   king costs the usual price again without tomorrow
   delete room no 4
+  king costs the usual price again 3 nights tomorrow
+  minimum stay 2 nights without on saturday
+  minimum stay 2 nights except on saturday
 `.split('\n').map(x => x.trim()).filter(Boolean))
 const put = (words: readonly string[], at: number, more: string) => [...words.slice(0, at), more, ...words.slice(at)].join(' ')
 

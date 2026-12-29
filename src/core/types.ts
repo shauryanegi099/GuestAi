@@ -13,6 +13,47 @@ export type Rule = 'do' | 'ask' | 'never'
 /** inside: somebody is in a room that should be empty. empty: nobody seems to live in a room that should be taken. */
 export type NoticeKind = 'broken' | 'inside' | 'empty' | 'other'
 
+/** What comes with every price for somebody else, such as a sales tax, or a fee of the hotel that every stay has. */
+export interface Tax {
+  id: Id
+  name: string
+  /** percent: of the price. night, person: for every night, and for every person and night. stay: once. */
+  per: 'percent' | 'night' | 'person' | 'stay'
+  /** Thousandths of a percent, so 8875 is 8.875%. Everything else is money. */
+  amount: number
+  /** It is in the price already. Otherwise it comes on top. */
+  included: boolean
+  /** The hotel keeps it. Taxes are charged on it too, and it stays when somebody pays no taxes. */
+  fee: boolean
+  rooms: boolean
+  extras: boolean
+  /** Only the first so many nights of a stay. null: all of them. */
+  most: number | null
+  /** Nights from <= night < until. null: it has no end yet. Nights that are over keep the taxes of their time. */
+  from: Day
+  until: Day | null
+}
+/** Something the hotel sells besides rooms. */
+export interface Extra {
+  id: Id
+  name: string
+  price: Cents
+  /** both: for every person and night. */
+  per: 'once' | 'night' | 'person' | 'both'
+  /** Taxes on extras are charged on it. */
+  taxed: boolean
+  /** Guests can choose it when they book by themselves. */
+  online: boolean
+}
+/** What stands on a bill and on the page where guests book. */
+export interface Contact {
+  address: string
+  phone: string
+  email: string
+  /** The number of the hotel at the tax office. */
+  taxNumber: string
+}
+
 export interface Hotel {
   id: Id
   name: string
@@ -30,6 +71,9 @@ export interface Hotel {
   rules: Record<string, Rule>
   /** What Guest AI may tell guests, such as when breakfast is. */
   facts: Record<string, string>
+  taxes: readonly Tax[]
+  extras: readonly Extra[]
+  contact: Partial<Contact>
   /** The last hotel day that was opened. */
   openDay: Day
   /** Every how many days a room is cleaned while its guest stays. 0: only when somebody asks for it. */
@@ -128,6 +172,14 @@ export interface Booking {
   waitingSince: number | null
   /** An agreed time for leaving, where it is not the usual one. */
   leaveBy: Minutes | null
+  /** The number it has in the program or on the site that it came from, with the name of that in front: "Cloudbeds 8837261512". */
+  outside: string | null
+  /** Rooms that one party has booked together: the booking of whoever booked them. That one points to itself. */
+  leadId: Id | null
+  /** So many nights, from the first one, have their taxes on the bill already, because another program has worked them out. */
+  taxedNights: number
+  /** Why this guest pays no taxes. Empty for everybody else. */
+  taxFree: string
 }
 
 /** One room for some nights: from <= night < to. For a booking, or closed for a reason. */
@@ -157,6 +209,8 @@ export interface Line {
   voids: Id | null
   /** The refund that made the bill smaller by this much. The two are only taken back together. */
   of: Id | null
+  /** Taxes on extras are charged on it, those of the day it was written. */
+  taxed: boolean
 }
 
 export interface Note {

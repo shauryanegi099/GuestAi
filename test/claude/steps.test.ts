@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { jobsFor, personJobs, stepShapes, toStep, Unclear } from '@/ai/claude/steps'
 import { iso } from '@/core/days'
 import { JOBS, step, type JobName, type Step } from '@/core/jobs'
+import { taxesNow } from '@/core/jobs/costs'
 import { Look } from '@/core/look'
 import { amountText } from '@/core/money'
 import { run } from '@/core/run'
+import { percentText } from '@/core/tax'
+import { sameName } from '@/core/words'
 import { AMIRA, book, demo, LENA, lively, MARCO, NOW, text, tiny } from '../core/kit'
 import { anyStep, dice } from '../core/play'
 
@@ -26,7 +29,13 @@ function written(l: Look, s: Step): Record<string, unknown> | null {
     else if (k === 'room') out[k] = l.room(v as string)?.retired === false ? l.room(v as string)!.number : null
     else if (k === 'type') out[k] = l.h.get('types', v as string)?.name ?? null
     else if (k === 'staff') out[k] = l.h.get('staff', v as string)?.active ? l.h.get('staff', v as string)!.name : null
-    else if ((k === 'from' || k === 'to') && typeof v === 'number') out[k] = iso(v)
+    else if (k === 'tax' || k === 'extra') {
+      const all: readonly { id: string; name: string }[] = k === 'tax' ? taxesNow(l) : l.hotel.extras
+      const its = all.find(x => x.id === v)
+      // Two that share a name cannot be told apart by it. Then the newer one is meant.
+      out[k] = its && all.findLast(x => sameName(x.name, its.name)) === its ? its.name : null
+    } else if (s.job === 'setTax' && k === 'amount') out[k] = (s.args as { per: string }).per === 'percent' ? percentText(v as number).replace('%', '') : amountText(v as number, l.hotel.currency)
+    else if ((k === 'from' || k === 'to' || k === 'until') && typeof v === 'number') out[k] = iso(v)
     else if (s.job === 'agree' && k === 'nights') out[k] = (v as number[]).map(iso)
     else if (s.job === 'agree' && k === 'cents') out['price'] = amountText(v as number, l.hotel.currency)
     else if (k === 'cents' || k === 'fee' || (k === 'price' && typeof v === 'number')) out[k] = amountText(v as number, l.hotel.currency)
@@ -51,7 +60,7 @@ describe('what Claude can plan', () => {
           expect(Object.keys(p).filter(x => !['enum', 'type', 'items', 'description', 'additionalProperties'].includes(x)), where).toEqual([])
           if (p['type'] === 'array') expect((p['items'] as { type?: string }).type, where).toBe('string')
           // Numbers inside the program are cents, minutes and days. Claude must never see such a detail as a bare number.
-          if (p['type'] === 'integer' || p['type'] === 'number') expect(['people', 'nights', 'sleeps', 'cleanMinutes', 'serviceEvery'], where).toContain(k)
+          if (p['type'] === 'integer' || p['type'] === 'number') expect(['people', 'nights', 'sleeps', 'cleanMinutes', 'serviceEvery', 'count', 'most'], where).toContain(k)
         }
         for (const k of args.required) expect(args.properties, job.const).toHaveProperty(k)
       }

@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { cx } from '@/ui/cx'
 import { Icon } from '@/ui/icon'
-import { canHear, Ear, nowTold, quiet, wasTold, type EarNow } from '../speech'
+import { asMeant, canHear, Ear, nowTold, quiet, wasTold, type EarNow } from '../speech'
 import s from './box.module.css'
 
 /** A press that lasts longer than this is held. */
@@ -19,7 +19,7 @@ export function useEar({ words, done }: { words(text: string): void; done(text: 
   const can = useSyncExternalStore(never, canHear, () => false)
   const heard = useEffectEvent(words)
   const over = useEffectEvent(done)
-  useEffect(() => ear.tell({ words: t => heard(t), done: t => over(t), now: setNow }), [ear])
+  useEffect(() => ear.tell({ words: t => heard(asMeant(t)), done: t => over(asMeant(t)), now: setNow }), [ear])
 
   const on = now.state !== 'off'
   const busy = on || !!now.error

@@ -42,8 +42,10 @@ export function pricesFor(l: Look, b: Booking, from: Day, to: Day): Cents[] {
 export function newNights(l: Look, b: Booking, from: Day, to: Day, unused: 'keep' | 'off') {
   const until = to < b.to && unused === 'off' ? to : Math.max(to, b.from + b.prices.length)
   const prices = pricesFor(l, b, from, until)
-  return { prices, diff: sum(prices) - sum(b.prices) }
+  return { prices, diff: moreOn(l, b, { from, to, prices }) }
 }
+/** What a change of the nights adds to the bill, with the taxes. */
+export const moreOn = (l: Look, b: Booking, change: Partial<Booking>): Cents => l.bill({ ...b, ...change }).charged - l.bill(b).charged
 const changes = (l: Look, diff: Cents) => `${diff > 0 ? 'adds' : 'takes off'} ${l.money(Math.abs(diff))}`
 /** A room of another type than the booking: which one, and what that does to the price. */
 const asBooked = (l: Look, b: Booking, r: Room, more = 0) => (r.typeId === b.typeId ? '' : ` (${l.type(r.typeId).name}, ${more ? changes(l, more) : 'same price as booked'})`)
@@ -101,7 +103,8 @@ export function keptOut(l: Look, b: Booking): { by: Booking; room: Room; nights:
     return null
   }
   const nights = days(b.from, Math.min(l.today, b.to)).filter(had)
-  const cents = sum(nights.map(d => b.prices[d - b.from] ?? 0))
+  const each = l.bill(b).nights
+  const cents = sum(nights.map(d => (n => (n ? n.cents + n.onTop : 0))(each[d - b.from])))
   return cents ? { ...had(nights[0]!)!, nights, cents } : null
 }
 /** Somebody stayed longer than planned, so whoever should have had the room on those nights did not. */
@@ -149,8 +152,8 @@ function staysLonger(w: Work, l: Look, b: Booking, room: Room) {
 // ---- bookings that end without a stay
 /** What is on the bill besides the nights. The hotel has given it already, or has paid for it. */
 const extrasOf = (l: Look, b: Booking) => {
-  const { charged, room } = l.bill(b)
-  return Math.max(0, charged - room)
+  const { charged, stay } = l.bill(b)
+  return Math.max(0, charged - stay)
 }
 /** What the guest has to pay in the end, if nobody says anything else: what they have paid already, never less than their extras, and never more than what stood on the bill. What they paid above that, the hotel still owes them. */
 const feeOf = (l: Look, b: Booking, fee: number | undefined) => fee ?? Math.max(Math.min(l.bill(b).paid, l.bill(b).charged), extrasOf(l, b))
@@ -173,12 +176,12 @@ const settled = (l: Look, b: Booking, fee: number | undefined) => {
 function letGo(w: Work, l: Look, b: Booking, status: 'cancelled' | 'noshow', fee: number | undefined) {
   // The empty stay remembers the room, for somebody who calls again.
   for (const s of l.stays(b)) if (s.to > l.today) w.set('stays', s.id, { to: Math.max(s.from, Math.min(s.to, l.today)) })
-  const { charged, room } = l.bill(b)
-  const rest = feeOf(l, b, fee) - (charged - room)
+  const { charged, stay } = l.bill(b)
+  const rest = feeOf(l, b, fee) - (charged - stay)
   w.set('bookings', b.id, { status, endedAt: w.now, waitingSince: null })
   // The guest reads this too, so it stays true whatever is paid later.
   const text = status === 'cancelled' ? (rest > 0 ? 'Cancellation fee' : 'Let go after the cancellation') : rest > 0 ? 'Fee for not coming' : 'Let go after they did not come'
-  if (rest) w.add('lines', { id: w.id(), bookingId: b.id, kind: 'fee', text, cents: rest, at: w.now, by: w.by.name, voids: null, of: null })
+  if (rest) w.add('lines', { id: w.id(), bookingId: b.id, kind: 'fee', text, cents: rest, at: w.now, by: w.by.name, voids: null, of: null, taxed: false })
 }
 /** What was asked or let go because a booking had ended. */
 export const feesOf = (w: { by: Look['h']['by'] }, booking: Id) => standing(w.by('lines', 'booking', booking)).filter(r => r.line.kind === 'fee' && !r.gone).map(r => r.line)
@@ -234,6 +237,8 @@ function notBack(l: Look, a: { booking: Id; room?: Id | null; from?: Day }): str
     if (left < l.today - 1) return `${n} left on ${l.day(left)}. Make a new booking instead.`
     if (a.from !== undefined) return 'Their first night is over, so it cannot change.'
     const { old, room, from, to } = comesBack(l, b, a.room)
+    // Another program does not always say where somebody slept.
+    if (!old) return `Nobody knows which room ${n} had. Make a new booking instead.`
     if (!room) return a.room ? NO_ROOM : 'Their room is no longer part of the hotel.'
     if (room.id !== old?.id) return to <= l.today ? `${n} was booked until ${l.day(to)}, so there is no night left for another room.` : tooSmall(l, room, b) || noEntry(l, room, from, to, { except: b.id, now: true })
     if (room.retired) return `Their room is no longer part of the hotel. ${to > l.today ? 'Choose another room.' : 'Make a new booking instead.'}`
@@ -439,7 +444,7 @@ export const guestJobs = {
       const b = l.booking(a.booking)!
       const r = l.room(a.room)!
       const old = l.roomOf(b)
-      const more = a.price === 'new' ? sum(repriced(l, b, r)) - sum(b.prices) : 0
+      const more = a.price === 'new' ? moreOn(l, b, { prices: repriced(l, b, r) }) : 0
       const t = asBooked(l, b, r, more)
       return old ? [`Move ${l.who(b, true)} from ${old.number} to ${r.number}${t}`, `Moved ${l.who(b, true)} from ${old.number} to ${r.number}${t}`] : [`Give ${l.who(b)} room ${r.number}${t}`, `Gave ${l.who(b)} room ${r.number}${t}`]
     },
@@ -577,7 +582,7 @@ export const guestJobs = {
       const old = known(l, a.guest)
       const name = readName(a.name)
       const fresh = old ? Object.keys(newDetails(old, a)).map(k => (k === 'email' ? 'a new email address' : 'a new phone number')) : []
-      const s = `${old ? l.whoIs(old) : name.ok ? name.value : a.name}, ${t.name}${a.room ? ' ' + l.room(a.room)!.number : ''}, ${l.span(a.from, a.to)}, ${sayPeople(a.people)}, ${l.money(l.cost(t.id, a.from, a.to))}${fresh.length ? `, with ${list(fresh)}` : ''}`
+      const s = `${old ? l.whoIs(old) : name.ok ? name.value : a.name}, ${t.name}${a.room ? ' ' + l.room(a.room)!.number : ''}, ${l.span(a.from, a.to)}, ${sayPeople(a.people)}, ${l.costs(t.id, a.from, a.to, a.people)}${fresh.length ? `, with ${list(fresh)}` : ''}`
       return [`Book ${s}`, `Booked ${s}`]
     },
     run(w, a, l) {
@@ -594,7 +599,7 @@ export const guestJobs = {
       w.set('hotel', l.hotel.id, { nextRef: ref + 1 })
       // Somebody who is in the house has shown their ID already.
       const idSeen = !!old && l.h.by('bookings', 'guest', old.id).some(b => b.status === 'in' && b.idSeen)
-      w.add('bookings', { id, ref, guestId, status: 'booked', typeId: a.type, from: a.from, to: a.to, people: a.people, eta: a.eta, source: a.source, prices: l.prices(a.type, a.from, a.to), idSeen, madeAt: w.now, inAt: null, outAt: null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null })
+      w.add('bookings', { id, ref, guestId, status: 'booked', typeId: a.type, from: a.from, to: a.to, people: a.people, eta: a.eta, source: a.source, prices: l.prices(a.type, a.from, a.to), idSeen, madeAt: w.now, inAt: null, outAt: null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null, outside: null, leadId: null, taxedNights: 0, taxFree: '' })
       if (a.room) w.add('stays', { id: w.id(), roomId: a.room, bookingId: id, from: a.from, to: a.to, reason: '' })
       const note = readText(a.note, 500, 'The note')
       if (note.ok) w.add('notes', { id: w.id(), bookingId: id, text: note.value, at: w.now, by: w.by.name })
@@ -947,11 +952,12 @@ export function leaving(l: Look, b: Booking, unused: 'keep' | 'off') {
   // Whoever leaves after midnight has slept the night, booked or not. Only when the room was somebody else's tonight, the night stays with them.
   const others = b.to <= l.today && !!l.conflict(l.roomOf(b)?.id ?? '', l.today, l.today + 1, b.id)
   const to = Math.max(b.from, others ? l.today : l.leaveDay)
-  const off = unused === 'off' ? sum(b.prices.slice(to - b.from)) : 0
-  return { to, off, due: due - off, charged: charged - off }
+  // The bill as it is once they are gone. Nights they do not use have the taxes of their last day here.
+  const then = l.bill({ ...b, status: 'out', to, letOff: unused === 'off' && b.prices.length > to - b.from })
+  return { to, off: unused === 'off' ? charged - then.charged : 0, due: due - charged + then.charged, charged: then.charged }
 }
 /** The price of every night when the nights from tonight on cost what the new room costs. */
-const repriced = (l: Look, b: Booking, r: Room) => b.prices.map((p, i) => (b.from + i >= l.today && b.from + i < b.to && r.typeId !== b.typeId ? l.price(r.typeId, b.from + i) : p))
+export const repriced = (l: Look, b: Booking, r: Room) => b.prices.map((p, i) => (b.from + i >= l.today && b.from + i < b.to && r.typeId !== b.typeId ? l.price(r.typeId, b.from + i) : p))
 /** The last night of a booking is over, and so is the morning after it. */
 export const tooLate = (l: Look, b: Booking) => l.tooLate(b)
 /** Whoever begins to wait is the last one, also when two begin in one order. */

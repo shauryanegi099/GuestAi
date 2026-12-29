@@ -8,7 +8,7 @@ import { NAMES, pagesFor, type Params, type Place } from './place'
 /** The nights that an answer is about, as the address of a page has them. */
 export function nightsAt(page: Screen, { from, to }: Show): Params {
   if (from === undefined) return {}
-  if (page === 'reports') return { from: iso(from), to: iso((to ?? from + 1) - 1) }
+  if (page === 'reports' || page === 'payments') return { from: iso(from), to: iso((to ?? from + 1) - 1) }
   return page === 'calendar' || page === 'prices' ? { day: iso(from) } : page === 'rooms' ? { night: iso(from) } : {}
 }
 /** The page that an answer is about. null: none, or one that this person does not have. */

@@ -6,11 +6,16 @@ import type { Look } from '@/core/look'
 import type { Id, RoomState } from '@/core/types'
 import { cx } from '@/ui/cx'
 import { Glass } from '@/ui/glass'
+import { Icon } from '@/ui/icon'
 import { barOn, sameBars, saysOf, type Above, type Bar, type Row } from './grid'
 import { nameIn } from './names'
+import { leanOf } from './sight'
 import s from './calendar.module.css'
 
 const STATE: Record<RoomState, string> = { occupied: 'occupied', available: 'available', service: 'being prepared', closed: 'closed' }
+
+/** The sign for how many people, and the one for a note, need this much space each. */
+const SIGN = 26
 
 /** Where a line stands. The style sheet knows how high the lines are. */
 export const placeOf = (a: Above, i?: number) => ({ '--rooms': a.rooms, '--heads': a.heads, '--loose': a.loose, ...(i !== undefined && { '--i': i }) }) as CSSProperties
@@ -75,11 +80,14 @@ export const Line = memo(function Line({ look, row, i, above, bars, state, col, 
       {bars.map((b, n) => {
         const ends = b.over ? Math.max(b.to, look.today + look.time / 1440) : b.to
         const begun = b.from < edge && ends > edge
-        const wide = col && (ends - (begun ? edge : b.from)) * col - 3
+        const lean = col && leanOf(col)
+        const wide = col && (ends - (begun ? edge : b.from)) * col - 3 - lean * 0.56
         // Whoever has no room yet is called by the whole name, also beyond the end of the bar, as far as the next one.
         const next = b.kind === 'loose' && col ? bars[n + 1] : undefined
-        const space = next && (next.from - b.from) * col - 6
-        const name = b.kind !== 'loose' ? nameIn(b.text, wide) : space ? nameIn(b.text, space) : { text: b.text, cut: false }
+        const space = next && (next.from - b.from) * col - 6 - lean * 0.56
+        const name = b.kind !== 'loose' ? nameIn(b.text, wide) : space ? nameIn(b.text, space) : { text: b.text, cut: false, rest: wide ? (nameIn(b.text, wide)?.rest ?? 0) : 0 }
+        const guests = b.booking && name && name.rest >= SIGN
+        const noted = b.noted && name && name.rest >= (guests ? 2 * SIGN : SIGN - 6)
         return (
           <div
             key={b.key}
@@ -89,10 +97,21 @@ export const Line = memo(function Line({ look, row, i, above, bars, state, col, 
             aria-colspan={Math.max(1, b.to - b.from)}
             aria-label={saysOf(look, b, room)}
             tabIndex={on === b ? 0 : -1}
-            style={{ ...between(b.from, b.to), ...((begun || (space && name?.cut)) && ({ '--wide': `${space || wide}px` } as CSSProperties)) }}
+            style={{ ...between(b.from, b.to), ...((begun || (space && name?.cut)) && ({ '--wide': `${(space || wide) + lean * 0.56}px` } as CSSProperties)) }}
             className={cx(s.bar, s[b.kind], b.over && s.late, open !== null && b.booking?.id === open && s.open, pale.includes(` ${b.key} `) && s.pale, gone === b.key && s.gone, comes !== null && b.booking?.id === comes && s.comes, closure === b.key && pulls && s[pulls === 'yes' ? 'pulled' : 'stuck'])}
           >
-            {name && <span className={cx(s.who, name.cut && s.cut)}>{name.text}</span>}
+            {name && (
+              <span className={cx(s.who, name.cut && s.cut)}>
+                {/* The number stands in the style sheet, because whoever listens hears it with the name of the bar. */}
+                {guests && (
+                  <span className={s.guests} data-n={b.booking!.people}>
+                    <Icon name="guest" />
+                  </span>
+                )}
+                {name.text}
+                {noted && <Icon name="note" />}
+              </span>
+            )}
             {room && closure === b.key && <i data-end={room.id} className={s.end} aria-hidden="true" />}
           </div>
         )

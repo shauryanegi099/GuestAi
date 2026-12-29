@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import type { Route } from 'next'
+import { knownBy } from '@/core/known'
 import { emailHint } from '@/core/read'
 import { count, upperFirst } from '@/core/words'
 import { Parts, Roofs, Shapes, Size } from '@/hotel/building/questions'
@@ -15,8 +16,10 @@ import { TimeField } from '@/ui/days'
 import { Field } from '@/ui/field'
 import { Pick } from '@/ui/pick'
 import { Title } from '../public/entry'
+import { FromThere } from './coming'
 import { keepAddress } from '../public/typed'
-import { only, type Who } from './draft'
+import { named, only, type Who } from './draft'
+import { zoneHere } from './guess'
 import type { QuestionProps } from './setup'
 import s from './new.module.css'
 
@@ -33,6 +36,14 @@ export function Shaped({ draft, change }: QuestionProps) {
     setBare({ answers, own: draft.own })
     change({ ...draft, answers })
   }
+  const theirs = knownBy(draft.known)
+  if (theirs)
+    return (
+      <>
+        <Title below="It is drawn from its real outline and from pictures. If yours looks different by now, choose a shape instead.">Your building is here already</Title>
+        <Shapes answers={draft.answers} onChange={choose} label="The shape of the building" quiet own={theirs.building} ownName="Your own" />
+      </>
+    )
   return (
     <>
       <Title below="The closest one is enough.">Which one looks most like your hotel?</Title>
@@ -55,7 +66,7 @@ export function Sized({ draft, plan, change }: QuestionProps) {
   const { rooms, out } = plan
   return (
     <>
-      <Title below="Do some floors have fewer rooms? You can leave rooms out in a moment.">How big is it?</Title>
+      <Title below={draft.answers.form === 'own' ? 'We have only counted the windows on pictures. Put it right if it is different.' : 'Do some floors have fewer rooms? You can leave rooms out in a moment.'}>How big is it?</Title>
       <Size answers={draft.answers} onChange={answers => change({ ...draft, answers })} />
       <p className="name" aria-live="polite">
         {count(rooms.length, 'room')}
@@ -76,23 +87,33 @@ export function Parted({ draft, change }: QuestionProps) {
   )
 }
 
-export function Named({ draft, change, wrong }: QuestionProps) {
+export function Named({ draft, change, wrong, coming, setOpen }: QuestionProps) {
   const zones = useMemo(() => zoneOptions(), [])
   const errorOf = (field: string) => (wrong?.field === field ? wrong.error : null)
+  const theirs = knownBy(draft.known)
   return (
     <>
-      <Title below="The rest is a good guess. Change what is different.">What is it called?</Title>
-      <Field id="new-name" label="The name of the hotel" autoComplete="organization" value={draft.name} onChange={name => change({ ...draft, name })} error={errorOf('name')} />
+      <Title below="The rest is a good guess. Change what is different.">What is your hotel called?</Title>
+      <Field
+        id="new-name"
+        label="The name of the hotel"
+        autoComplete="organization"
+        value={draft.name}
+        onChange={name => change(named(draft, name, zoneHere()))}
+        error={errorOf('name')}
+        says={theirs && `We know the ${theirs.name}. That is its own building.`}
+      />
       <div className={s.pair}>
         <TimeField id="new-checkInFrom" label="Guests arrive from" read={readTime} value={draft.checkInFrom} onChange={checkInFrom => change({ ...draft, checkInFrom })} error={errorOf('checkInFrom')} />
         <TimeField id="new-checkOutBy" label="and leave by" read={readTime} value={draft.checkOutBy} onChange={checkOutBy => change({ ...draft, checkOutBy })} error={errorOf('checkOutBy')} />
       </div>
       <Pick id="new-timezone" label="The hotel is in" options={zones} value={draft.timezone} onChange={timezone => change({ ...draft, timezone })} error={errorOf('timezone')} hint="The nearest large city in the same time zone." />
+      <FromThere draft={draft} change={next => (change(next), setOpen(next.kinds[0]!.id))} coming={coming} />
     </>
   )
 }
 
-export function Keep({ draft, wrong, who, setWho, other }: QuestionProps) {
+export function Keep({ draft, wrong, who, setWho, other, coming }: QuestionProps) {
   const name = draft.name.trim()
   const meant = who.email.trim() ? emailHint(who.email) : null
   const bind = (field: keyof Who) => ({ id: `new-${field}`, name: field, value: who[field], onChange: (text: string) => setWho({ ...who, [field]: text }), error: wrong?.field === field ? wrong.error : null })
@@ -128,6 +149,7 @@ export function Keep({ draft, wrong, who, setWho, other }: QuestionProps) {
         }
       />
       <Field {...bind('password')} label="A password" type="password" autoComplete="new-password" hint="At least 10 characters. A few words that belong to nobody else are the easiest to remember." />
+      {(coming.key || draft.there) && <p className={s.quiet}>{coming.key ? 'The bookings from Cloudbeds come over right after this.' : 'Your key was not kept, so the bookings do not come by themselves. You bring them over later: Settings, Hotel.'}</p>}
     </>
   )
 }

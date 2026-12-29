@@ -114,9 +114,10 @@ function newType(t: Talk, f: Fit): Reply {
     const m = /^(?:cleaning(?: takes)?\s+)?(\d{1,3})\s*(?:min|minutes)(?:\s+(?:to clean|of cleaning|cleaning))?$/i.exec(p)
     const talk = new Talk(p.replace(/^(?:costs?|price|at|for)\s+/i, '').replace(/\s+(?:a|per|each)\s+night$/i, ''), t)
     const money = talk.words.length ? moneyIn(talk) : null
-    if (n) sleeps = Number(n[1])
-    else if (m) minutes = Number(m[1])
-    else if (money !== null) price = money
+    // Said twice: the second one would win without a word.
+    if (n && sleeps === null) sleeps = Number(n[1])
+    else if (m && minutes === null) minutes = Number(m[1])
+    else if (money !== null && price === null) price = money
     else rest.push(p)
   }
   const name = (parts[0] ?? '').replace(/^(called|named)\s+/i, '')
@@ -444,6 +445,12 @@ const personRules: Rule[] = [
     we have [another|new|NUMBER|first|second|third|fourth|fifth|top|more] (floor|floors|wing|building)
     (change|edit) (shape|plan|drawing) of [our] (building|hotel)
   `, (_, t) => byHand(t, 'change the building', 'You can draw it in the settings.', inSettings('building'))),
+  order(`
+    (bring|move|import|transfer|copy|take|get|pull|migrate|switch) [all|all of] [my|our|the] [old|other|existing] (bookings|reservations|data|guests|everything) [over] from [my|our|the|a|an|another|other] [old|other|excel|csv] (cloudbeds|cloud beds|mews|opera|little hotelier|sirvoy|guesty|excel|program|system|software|file|spreadsheet|list) [to TEXT]
+    (bring|move|import|transfer|copy|migrate) [all|all of] [my|our|the] [old|other|existing] (bookings|reservations|data) [over|here|to guest ai|into guest ai]
+    [i want to|we want to|how do i|how do we|can i|can we] (move|switch|migrate|change|come) [over] from (cloudbeds|cloud beds|another program|our old program|my old program) [to TEXT]
+    [i|we] (use|used|have used|come from|came from) (cloudbeds|cloud beds) [before|until now|so far]
+  `, (_, t) => byHand(t, 'bring bookings over from another program', 'It is in the settings, and takes a few minutes.', inSettings('move'))),
   order(`
     (start|begin|open|close|end) [(new|next|this)] (day|hotel day)
     (run|do|start) (night audit|day end|end of day|audit)

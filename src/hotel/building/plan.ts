@@ -1,7 +1,7 @@
 // The questions about a building, and what becomes of its rooms when an answer changes. Settings and the set-up of a new hotel ask the same ones.
 import {
   buildingFrom, FORMS, MOST_FLOORS, numberOf, placesOf, SHARED_PARTS,
-  type Building, type Form, type NumberScheme, type NumberStyle, type Place, type Roof, type RoomPlace, type SharedPart, type Wing,
+  type Building, type Form, type NumberScheme, type NumberStyle, type Place, type Roof, type RoomPlace, type RoomWing, type SharedPart, type Side, type Wing,
 } from '@/core/building'
 import { placeKey } from '@/core/jobs/hotel'
 import { same } from '@/core/jobs/kit'
@@ -10,7 +10,7 @@ import { list, natural } from '@/core/words'
 
 export const MOST_ON_FLOOR = 60
 export interface Answers {
-  /** own: it was drawn for this hotel. Its floors and its roof can change, everything else needs one of the five shapes. */
+  /** own: it was drawn for this hotel. Its floors, its rooms and its roof can change, everything else needs one of the five shapes. */
   form: Form | 'own'
   floors: number
   perFloor: number
@@ -30,14 +30,14 @@ export const PART_NAMES: Record<SharedPart, string> = { reception: 'Reception', 
 export const STYLES: readonly { key: NumberStyle; text: string }[] = [{ key: 'sides', text: 'Odd and even sides' }, { key: 'order', text: 'Round the floor' }]
 const SCHEMES: readonly NumberScheme[] = STYLES.flatMap(s => ([1, 0] as const).map(lowest => ({ style: s.key, lowest })))
 
-const isRooms = (w: Wing) => w.kind === 'rooms'
+const isRooms = (w: Wing): w is RoomWing => w.kind === 'rooms'
 const perFloorOf = (places: readonly Place[], floors: number) => Math.max(...Array.from({ length: floors }, (_, i) => places.filter(p => p.floor === i + 1).length))
 
 /** What the building looks like in the words of the questions. */
 export function answersOf(building: Building, rooms: readonly Planned[]): Answers {
   const { floors } = building
   const perFloor = Math.min(MOST_ON_FLOOR, perFloorOf(placesOf(building), floors))
-  const roof: Roof = building.wings.some(w => isRooms(w) && w.kind === 'rooms' && w.roof === 'flat') ? 'flat' : 'pitched'
+  const roof: Roof = building.wings.some(w => isRooms(w) && w.roof === 'flat') ? 'flat' : 'pitched'
   const labels = new Set(building.wings.flatMap(w => (w.kind === 'shared' && w.label ? [w.label] : [])))
   const shared = SHARED_PARTS.filter(p => labels.has(PART_NAMES[p]))
   const form = FORMS.find(form => same(buildingFrom({ form, floors, roomsPerFloor: perFloor, roof, shared }), building)) ?? 'own'
@@ -59,6 +59,22 @@ export function schemeOf(building: Building, rooms: readonly Planned[]): NumberS
   return best.n >= rooms.length * 0.9 ? best.scheme : null
 }
 
+/** The same building with so many rooms on its fullest floor, which is the lowest one. They are shared out over the sides of its corridors as before. */
+function withRooms(b: Building, perFloor: number): Building {
+  const sides = b.wings.filter(isRooms).flatMap(w => (Object.entries(w.sides) as [Side, number][]).filter(([, n]) => n > 0).map(([side, n]) => ({ wing: w.id, side, n })))
+  const now = sides.reduce((sum, s) => sum + s.n, 0)
+  // A floor with more rooms than the question allows stays as it is until somebody gives another number.
+  if (!now || Math.min(MOST_ON_FLOOR, now) === perFloor) return b
+  const got = sides.map(s => Math.floor((s.n / now) * perFloor))
+  // No wing is left without a room.
+  sides.forEach((s, i) => {
+    if (sides.every((o, k) => o.wing !== s.wing || got[k] === 0)) got[i] = 1
+  })
+  const short = sides.map((s, i) => ({ i, left: (s.n / now) * perFloor - got[i]! })).sort((x, y) => y.left - x.left || x.i - y.i)
+  for (let k = 0, more = perFloor - got.reduce((x, y) => x + y, 0); more > 0; more--, k++) got[short[k % short.length]!.i]!++
+  return { ...b, wings: b.wings.map(w => (isRooms(w) ? { ...w, sides: Object.fromEntries(sides.flatMap((s, i) => (s.wing === w.id ? [[s.side, got[i]!]] : []))) } : w)) }
+}
+
 /** own: the building as it was drawn, for whoever keeps its shape. */
 export function buildingOf(a: Answers, own: Building): Building {
   if (a.form !== 'own') return buildingFrom({ form: a.form, floors: a.floors, roomsPerFloor: a.perFloor, roof: a.roof, shared: a.shared })
@@ -70,7 +86,7 @@ export function buildingOf(a: Answers, own: Building): Building {
     // A lower wing stays lower. The ones that reach the top still do.
     return { ...rest, floors: w.floors === own.floors ? floors : Math.min(w.floors, floors), ...(a.roof === 'flat' && { roof: 'flat' as const }) }
   })
-  return { floors, wings }
+  return withRooms({ floors, wings }, Math.max(1, Math.min(MOST_ON_FLOOR, a.perFloor)))
 }
 
 /** The first number that nobody has yet, counted on from the highest one of the floor. */

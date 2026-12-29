@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { FORMS, SHARED_PARTS } from '@/core/building'
+import { checkBuilding, FORMS, PRESQUE_ISLE, SHARED_PARTS } from '@/core/building'
 import { isTimezone, zoneName, zones } from '@/core/days'
+import { KNOWN } from '@/core/known'
 import { isCurrency } from '@/core/money'
 import { currencyAt } from '@/app/new/guess'
 import {
-  broughtBack, drawn, full, given, KEEP, KINDS, kindSet, kindText, lampOf, leftOut, NAME, newDraft, numbered, NUMBERS, only, setupOf, sizeText, withKind, withList, withoutKind, withoutList, wrongAt, wrongKind, type Draft, type Who,
+  broughtBack, drawn, fromThere, full, given, KEEP, KINDS, kindSet, kindText, lampOf, leftOut, NAME, named, newDraft, numbered, NUMBERS, only, PARTS, setupOf, sizeText, stepsOf, withKind, withList, withoutKind, withoutList, wrongAt, wrongKind, type Draft, type Who,
 } from '@/app/new/draft'
 import { askedFor } from '@/hotel/building/asked'
 import { readList } from '@/hotel/building/list'
+import type { Theirs } from '@/move/cloudbeds'
 import { heardIn } from '@/hotel/building/said'
 import { dice } from '../core/play'
 
@@ -205,7 +207,8 @@ describe('the hotel that is being set up', () => {
   })
   it('names the first thing that is missing, at the question it belongs to', () => {
     const now = (d: Draft, who = WHO) => (r => (r.ok ? null : [r.wrong.step, r.wrong.field, r.wrong.error]))(setupOf(d, drawn(d), who, NOW))
-    expect(now(start)).toEqual([KINDS, 'price', 'What does Standard cost for one night?'])
+    expect(now(start)?.slice(0, 2)).toEqual([NAME, 'name'])
+    expect(now({ ...start, name: 'Casa Nova' })).toEqual([KINDS, 'price', 'What does Standard cost for one night?'])
     expect(now({ ...priced(start), name: ' ' })?.slice(0, 2)).toEqual([NAME, 'name'])
     expect(now({ ...priced(start), checkInFrom: null })).toEqual([NAME, 'checkInFrom', 'When can guests arrive?'])
     expect(now(priced(start), { ...WHO, email: 'ana' })?.slice(0, 2)).toEqual([KEEP, 'email'])
@@ -215,8 +218,106 @@ describe('the hotel that is being set up', () => {
   })
 })
 
+describe('a registered hotel', () => {
+  const HERE = 'Asia/Kolkata'
+  const theirs = named(newDraft(HERE), 'Presque Isle Hotel', HERE)
+  it('stands there as it is, as soon as somebody has said its name', () => {
+    expect(theirs).toMatchObject({ known: 'presque-isle', timezone: 'America/New_York', currency: 'USD', answers: { form: 'own', floors: 2, perFloor: 28 } })
+    expect(drawn(theirs).building).toEqual(PRESQUE_ISLE)
+    expect(sizeText(drawn(theirs))).toBe('2 floors, 56 rooms')
+    expect(numbers(theirs).slice(0, 3)).toEqual(['101', '102', '103'])
+    // What else is in its building is there already, so nobody is asked about them.
+    expect(stepsOf(theirs)).not.toContain(PARTS)
+    expect(stepsOf(start)).toContain(PARTS)
+    const d = priced(theirs)
+    const r = setupOf(d, drawn(d), WHO, NOW)
+    expect(r.ok && r.setup.building).toEqual(PRESQUE_ISLE)
+  })
+  it('stays while they go on typing, and is gone when it was another name', () => {
+    let d = newDraft(HERE)
+    const seen: (string | null)[] = []
+    for (let i = 1; i <= 'Presque Isle Hotel'.length; i++) seen.push((d = named(d, 'Presque Isle Hotel'.slice(0, i), HERE)).known)
+    expect(seen.join(' ')).toBe([...Array(10).fill(''), ...Array(8).fill('presque-isle')].join(' '))
+    const other = named(d, 'Presque Isle Bakery', HERE)
+    expect(other).toMatchObject({ known: null, timezone: HERE, currency: 'INR', answers: start.answers })
+    // Whoever has chosen a shape for it keeps that, and a time zone that they have chosen too.
+    const chosen = { ...theirs, answers: { ...theirs.answers, form: 'u' as const }, timezone: 'America/Toronto' }
+    expect(named(chosen, 'Casa Nova', HERE)).toMatchObject({ known: null, timezone: 'America/Toronto', answers: { form: 'u' } })
+    expect(named(chosen, 'Presque Isle Hotel ', HERE).answers.form).toBe('u')
+  })
+  it('has as many rooms as it really has', () => {
+    for (const { building, name } of KNOWN)
+      for (const [floors, perFloor] of [[1, 1], [2, 2], [2, 27], [2, 31], [3, 40], [1, 60], [30, 60]] as const) {
+        const d = priced({ ...named(start, name, HERE), answers: { ...theirs.answers, floors, perFloor } })
+        const plan = drawn(d)
+        expect(checkBuilding(plan.building), `${floors} x ${perFloor}`).toBeNull()
+        expect(plan.rooms, `${floors} x ${perFloor}`).toHaveLength(floors * perFloor)
+        expect(new Set(plan.rooms.map(r => r.number)).size).toBe(floors * perFloor)
+        expect(plan.building.wings).toHaveLength(building.wings.length)
+        expect((r => (r.ok ? '' : r.wrong.error))(setupOf(d, plan, WHO, NOW))).toBe('')
+      }
+    const d = listed(theirs, '101-130 King\n201-229 Queen')
+    expect(d.answers).toMatchObject({ form: 'own', floors: 2, perFloor: 30 })
+    expect(numbers(d).sort()).toEqual([...Array.from({ length: 30 }, (_, i) => String(101 + i)), ...Array.from({ length: 29 }, (_, i) => String(201 + i))])
+  })
+})
+
 it('guesses the currency from the time zone', () => {
   expect(zoneName('Asia/Calcutta')).toBe('Asia/Kolkata')
   for (const [zone, code] of [['Europe/Lisbon', 'EUR'], ['Asia/Kolkata', 'INR'], ['Asia/Calcutta', 'INR'], ['Australia/Perth', 'AUD'], ['America/Argentina/Salta', 'ARS'], ['America/Detroit', 'USD'], ['America/Toronto', 'CAD'], ['Europe/London', 'GBP'], ['UTC', 'USD']] as const) expect(currencyAt(zone), zone).toBe(code)
   for (const zone of zones()) expect(isCurrency(currencyAt(zone)) && isTimezone(zone), zone).toBe(true)
+})
+
+describe('a hotel that comes from Cloudbeds', () => {
+  const HERE = 'America/New_York'
+  const theirs = (x: Partial<Theirs> = {}): Theirs => ({
+    id: '1', name: 'Pine Lake Inn', currency: 'USD', checkInFrom: 960, checkOutBy: 660,
+    types: [{ id: '1', name: 'King Room', cents: 98_00, people: 2 }, { id: '2', name: 'Two Queens', cents: 112_50, people: 4 }, { id: '3', name: 'Not used any more', cents: 1_00, people: 1 }],
+    rooms: ['101', '102', '103', '201', '202', '203'].map((name, i) => ({ id: `r${name}`, name, type: i % 2 ? 'Two Queens' : 'King Room' })),
+    ...x,
+  })
+  it('is filled in with its name, its hours, its rooms and what they cost', () => {
+    const { draft, says } = fromThere(start, theirs(), HERE)
+    expect([draft.name, draft.checkInFrom, draft.checkOutBy, draft.currency, draft.answers.floors, draft.answers.perFloor]).toEqual(['Pine Lake Inn', 960, 660, 'USD', 2, 3])
+    expect(numbers(draft)).toEqual(['101', '102', '103', '201', '202', '203'])
+    expect(draft.kinds.map(k => [k.name, k.price, k.sleeps])).toEqual([['King Room', '$98', '2'], ['Two Queens', '$112.50', '4']])
+    expect(drawn(draft).rooms.map(r => draft.kinds.find(k => k.id === r.typeId)!.name)).toEqual(['King Room', 'Two Queens', 'King Room', 'Two Queens', 'King Room', 'Two Queens'])
+    expect(says).toBe('Pine Lake Inn is filled in: 6 rooms of 2 kinds. Look at it in the next steps. The bookings follow when you keep the hotel.')
+    expect(setupOf(draft, drawn(draft), WHO, NOW).ok).toBe(true)
+  })
+  it('says what could not be filled in', () => {
+    // Somebody sits in Kolkata and sets up a hotel that counts in dollars.
+    expect(fromThere(newDraft('Asia/Kolkata'), theirs(), 'Asia/Kolkata').says).toContain('Only the time zone is a guess, so choose above where the hotel is.')
+    const odd = fromThere(start, theirs({ rooms: [...theirs().rooms, { id: 'x', name: '101', type: 'King Room' }, { id: 'y', name: '***', type: 'King Room' }] }), HERE)
+    expect(odd.says).toContain('6 rooms of 2 kinds. 101 and *** have no numbers of their own and are not in it.')
+    const none = fromThere(start, theirs({ rooms: [] }), HERE)
+    expect([none.draft.name, none.draft.checkInFrom, none.says]).toEqual(['Pine Lake Inn', 960, 'The name and the hours are filled in, but not the rooms. There are none in it.'])
+    const huge = fromThere(start, theirs({ rooms: Array.from({ length: 95 }, (_, i) => ({ id: `r${i}`, name: String(101 + i), type: 'King Room' })) }), HERE)
+    expect(huge.says).toMatch(/^The name and the hours are filled in, but not the rooms\. The numbers name 95 rooms on one floor/)
+    // Times, prices and names that are missing over there leave what is here.
+    const bare = fromThere({ ...start, name: 'Mine' }, theirs({ name: '', currency: 'nonsense', checkInFrom: null, checkOutBy: null, types: [{ id: '1', name: 'King Room', cents: null, people: 500 }], rooms: [{ id: 'a', name: 'Cabin 7', type: 'King Room' }] }), HERE).draft
+    expect([bare.name, bare.currency, bare.checkInFrom, bare.kinds.map(k => [k.name, k.price, k.sleeps])]).toEqual(['Mine', 'USD', start.checkInFrom, [['King Room', '', null]]])
+    // What nobody has told has to be typed, and why there are no rooms is no secret.
+    const free = (...names: string[]) => fromThere(start, theirs({ types: theirs().types.map(t => (names.includes(t.name) ? { ...t, cents: null } : t)) }), HERE).says
+    expect([free('King Room'), free('King Room', 'Two Queens', 'Not used any more')].map(t => / There was no price.*?yourself\./.exec(t)?.[0])).toEqual([' There was no price for King Room, so you type it in yourself.', ' There was no price for King Room and Two Queens, so you type them in yourself.'])
+    expect(fromThere(start, theirs({ rooms: [], gap: 'This key may not read the rooms.' }), HERE).says).toBe('The name and the hours are filled in, but not the rooms. This key may not read the rooms.')
+  })
+  it('gives every kind a name that fits, and remembers what it is called over there', () => {
+    const long = ['Deluxe Two Queen Beds Room with Lake View and Balcony', 'Deluxe Two Queen Beds Room with Lake View, no Balcony', 'King & Sofa <old>', '100', 'king & sofa']
+    const { draft } = fromThere(start, theirs({ types: long.map((name, i) => ({ id: String(i), name, cents: 100_00 + i, people: 2 })), rooms: long.flatMap((type, i) => [1, 2].map(n => ({ id: `${i}${n}`, name: String(101 + i * 2 + n), type }))) }), HERE)
+    expect(draft.kinds.map(k => [k.name, k.there, k.price])).toEqual([
+      ['Deluxe Two Queen Beds Room with Lake', long[0], '$100'], ['Deluxe Two Queen Beds Room with Lake 2', long[1], '$100.01'], ['King & Sofa old', long[2], '$100.02'], ['Type 100', long[3], '$100.03'], ['king & sofa', long[4], '$100.04'],
+    ])
+    expect(draft.kinds.map(k => drawn(draft).rooms.filter(r => r.typeId === k.id).length)).toEqual([2, 2, 2, 2, 2])
+    expect(setupOf(draft, drawn(draft), WHO, NOW)).toMatchObject({ ok: true })
+    // Whoever gives it another name here still gets its bookings.
+    expect(kindSet(draft, draft.kinds[0]!.id, { name: 'Lake' }).kinds[0]).toMatchObject({ name: 'Lake', there: long[0] })
+  })
+  it('keeps the building that was drawn for a registered hotel, with the rooms as they are called there', () => {
+    const rooms = Array.from({ length: 56 }, (_, i) => ({ id: `r${i}`, name: String((i < 28 ? 101 : 173) + i), type: i % 3 ? 'King Room' : 'Two Queens' }))
+    const { draft } = fromThere(newDraft('Asia/Kolkata'), theirs({ name: 'Presque Isle Hotel', rooms }), 'Asia/Kolkata')
+    expect([draft.known, draft.answers.form, draft.timezone]).toEqual(['presque-isle', 'own', 'America/New_York'])
+    expect(numbers(draft).sort()).toEqual(rooms.map(r => r.name).sort())
+    expect(setupOf({ ...draft }, drawn(draft), WHO, NOW)).toMatchObject({ ok: true, setup: { building: { wings: PRESQUE_ISLE.wings.map(w => ({ id: w.id })) } } })
+  })
 })

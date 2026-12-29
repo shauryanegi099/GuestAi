@@ -4,6 +4,8 @@
   --light: #fbf6f3;
   --ink: #2a1a22;
   --soft: #65515a;
+  /* The golden ball of Guest AI. Only for what belongs to it, never for a room. */
+  --gold: #c98210;
   /* The colour of every shadow and every quiet surface, always with an alpha: rgb(var(--shade) / .065) */
   --shade: 74 45 56;
 
@@ -16,10 +18,13 @@
   --available-calm: #a6d5bc;
   --preparing-calm: #aec2f0;
   --closed-calm: #b7adb3;
-  /* A booking in the calendar: to come, in the house, nights already slept */
-  --stay-later: #f4e3cb;
-  --stay-now: #f4ddb9;
-  --stay-past: #efbb6e;
+  /* The sheet of the calendar, and the lines on it that are no rooms */
+  --sheet: #fffdfc;
+  --sheet-head: #f7f3f4;
+  /* A booking in the calendar: to come, in the house, already gone */
+  --stay-later: #f9d9a8;
+  --stay-now: #f2ae4a;
+  --stay-past: #e9dfd8;
 
   --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
   --glide: cubic-bezier(0.45, 0, 0.15, 1);

@@ -14,6 +14,29 @@ Then open http://localhost:3700. The first start builds the site, which takes ab
 - To open it on a phone in the same network: `NETWORK=1 pnpm start`.
 - Everything that can be set stands in `.env.example`.
 
+## Put it on Vercel
+
+1. On [vercel.com/new](https://vercel.com/new), import this repository and press **Deploy**. Nothing has to be filled in. The page that opens says that a database is missing.
+2. In the project, open **Storage**, choose **Neon**, create a database in the region "Washington, D.C. (East)", and connect it to the project. Vercel then knows its address by itself.
+3. Open **Deployments** and choose **Redeploy** for the newest one. Guest AI sets up its tables at the first visit.
+
+What can be added under **Settings, Environment Variables** (then redeploy):
+
+| Name | Value | What it does |
+| --- | --- | --- |
+| `CLAUDE` | `on` | Sentences that Guest AI does not understand by itself go to Claude, and so do lists of guests as a PDF or a picture. |
+| `ANTHROPIC_API_KEY` | your key | The Claude Console account that pays for it. Mark it as sensitive. |
+| `CLAUDE_PER_DAY` | such as `300` | The most questions of one hotel in a day. |
+| `GOOGLE_TTS_KEY` | your key | The welcome speaks with a voice from Google in every browser. |
+
+Keys belong only there, never into the code: this repository may be public.
+
+On Vercel nothing runs between two visits, so open screens ask every few seconds what is new instead of being called. A change by a colleague shows after about four seconds there, and at once on a server of your own.
+
+## Book a whole list
+
+Drop a list of guests on the page, or paste it into the box, and say how: "all on floor 2, near each other". Guest AI makes the bookings, gives everybody a room and shows them to you before anything is saved. Excel, CSV, Word and text work without any service. A PDF or a picture needs Claude.
+
 ## Ask Claude as well
 
 Guest AI understands plain orders by itself, at once and without any service. What it does not understand can go to Claude. That costs money on your Claude Console account, so it is off until you switch it on in `.env.local`:
@@ -26,7 +49,7 @@ Sign in once with `ant auth login`, or put `ANTHROPIC_API_KEY=` into the same fi
 
 ## Your data
 
-It is in `.data/pg` on this computer. To keep a copy, stop the site and copy the folder `.data`. There is no email service yet, so keep your recovery code: it is the only way back in when a password is lost.
+It is in `.data/pg` on this computer. To keep a copy, stop the site and copy the folder `.data`. On Vercel it is in the Neon database instead, which makes its own copies. There is no email service yet, so keep your recovery code: it is the only way back in when a password is lost.
 
 ## Go on building
 

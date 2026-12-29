@@ -1,10 +1,12 @@
 // Asks Claude through our own server, and reads the answer while it is being written.
+import type { Attached } from '@/ai/list'
 import type { Context, Reply } from '@/ai/types'
 import type { Piece } from '@/ai/claude/talk'
 import { addressIn, madeFor, type Me } from './store'
 
 export interface Asked {
   text: string
+  file?: Attached | undefined
   context?: Context
   /** What was said before, oldest first. */
   before?: { asked: string; said: string }[]
@@ -24,18 +26,20 @@ export type Heard = { reply: Reply } | { error: string; signedOut?: boolean }
 const AWAY = 'The server cannot be reached. Nothing was changed.'
 /** The server answers within a minute, whatever happens. After this the line is dead, although nobody says so. */
 const LONGEST = 75_000
+/** For a file it takes up to four minutes. */
+const WITH_FILE = 255_000
 /** Ends early when signal does, and throws its reason then. */
 export async function askClaude(q: Asked, on: (now: Progress) => void, signal: AbortSignal, io: typeof fetch = fetch): Promise<Heard> {
   const now: Progress = { doing: '', text: '' }
   const line = new AbortController()
   const end = () => line.abort(signal.reason)
   signal.addEventListener('abort', end)
-  const late = setTimeout(end, LONGEST)
+  const late = setTimeout(end, q.file ? WITH_FILE : LONGEST)
   try {
     signal.throwIfAborted()
-    const { text, context = {}, before = [], demo = false, me } = q
+    const { text, file, context = {}, before = [], demo = false, me } = q
     const headers = { 'Content-Type': 'application/json', ...(me && madeFor(me)) }
-    const r = await io(addressIn(demo, '/api/ask'), { method: 'POST', headers, body: JSON.stringify({ text, context, before: before.slice(-6) }), signal: line.signal })
+    const r = await io(addressIn(demo, '/api/ask'), { method: 'POST', headers, body: JSON.stringify({ text, ...(file && { file }), context, before: before.slice(-6) }), signal: line.signal })
     if (!r.ok || !r.body) {
       const said = (await r.json().catch(() => null)) as { error?: string } | null
       return { error: said?.error ?? AWAY, ...((r.status === 401 || r.status === 409) && { signedOut: true }) }

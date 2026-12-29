@@ -85,7 +85,7 @@
   }
 }
 
-@media (max-width: 1380px) {
+@media (max-width: 1520px) {
   .head {
     gap: 16px;
   }
@@ -93,13 +93,18 @@
     gap: 0;
   }
   .nav a {
-    padding: 0 6px;
+    padding: 0 9px;
   }
   .tools {
     gap: 0;
   }
 }
-@media (max-width: 1260px) {
+@media (max-width: 1410px) {
+  .nav a {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 1350px) {
   .tools button {
     width: var(--press);
     padding: 0;
@@ -109,8 +114,8 @@
   }
 }
 
-/* Too narrow for ten words in a row: they move into a menu. */
-@media (max-width: 1140px) {
+/* Too narrow for eleven words in a row: they move into a menu. */
+@media (max-width: 1190px) {
   .head {
     gap: 8px;
   }

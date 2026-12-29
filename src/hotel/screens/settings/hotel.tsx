@@ -4,21 +4,22 @@ import { useMemo } from 'react'
 import { useStore } from 'zustand'
 import { sayTime } from '@/core/days'
 import { step, type ArgsOf } from '@/core/jobs'
-import { hotelName } from '@/core/jobs/hotel'
+import { CONTACT, hotelName } from '@/core/jobs/hotel'
+import { Button } from '@/ui/button'
 import { Switch } from '@/ui/choice'
 import { Lines } from '@/ui/line'
 import { Pick } from '@/ui/pick'
 import { useApp, useLook, useMe } from '../../app'
-import { Saves, SavesTime, useChosen } from '../../parts/saves'
+import { Saves, SavesText, SavesTime, useChosen } from '../../parts/saves'
 import { readTime } from '../../parts/when'
 import { Half, OnlyManagers, Row, Voice } from './half'
-import { cleaningText, currencyOptions, currencyStays, currencyText, SERVICE, zoneOptions, zoneText } from './view'
+import { cleaningText, contactText, CONTACT_FIELDS, currencyOptions, currencyStays, currencyText, extrasText, SERVICE, taxesText, zoneOptions, zoneText, type Inner } from './view'
 import s from './settings.module.css'
 
 const change = (args: ArgsOf<'setHotel'>) => [step('setHotel', args)]
 
 export function TheHotel() {
-  const { theatre } = useApp()
+  const { theatre, places } = useApp()
   const look = useLook()
   const me = useMe()
   const off = useStore(theatre.state, t => t.off)
@@ -39,6 +40,9 @@ export function TheHotel() {
         <Row at="name" title="Name" text={h.name}>
           <Saves autoFocus label="The name of the hotel" now={h.name} read={hotelName} steps={name => change({ name })} hint="Guests see it in every message." />
         </Row>
+        <Row at="contact" title="Contact" text={contactText(h)} quiet={!Object.keys(h.contact).length}>
+          <Contact />
+        </Row>
         <Row at="times" title="Check-in" text={`From ${sayTime(h.checkInFrom)}, out by ${sayTime(h.checkOutBy)}`}>
           <div className={s.pair}>
             <SavesTime needed label="Guests come from" read={readTime} now={h.checkInFrom} steps={v => change({ checkInFrom: v! })} />
@@ -55,8 +59,66 @@ export function TheHotel() {
           <Zone />
         </Row>
       </Lines>
+      {me.role !== 'cleaner' && (
+        <>
+          <Way to="taxes" title="Taxes and fees" text={taxesText(look)}>
+            Change taxes and fees
+          </Way>
+          <Way to="extras" title="Extras" text={extrasText(h)}>
+            Change the extras
+          </Way>
+        </>
+      )}
+      {me.role === 'manager' && (
+        <section className={s.section}>
+          <p>
+            <span className="soft">Did you work with Cloudbeds or another program before?</span>
+          </p>
+          <Button id="settings-move" kind="bare" onClick={() => places.into({ part: 'move', at: null })}>
+            Bring your bookings over
+          </Button>
+        </section>
+      )}
       {off && <p className="soft">The moving hotel is off on this computer. Everything works the same.</p>}
     </Half>
+  )
+}
+
+/** What it is now, and the way to the page where it is changed. */
+function Way({ to, title, text, children }: { to: Inner; title: string; text: string; children: string }) {
+  const { places } = useApp()
+  const me = useMe()
+  return (
+    <section className={s.section}>
+      <p>
+        <span className="soft">{title}</span> {text}
+      </p>
+      {me.role === 'manager' && (
+        <Button id={`settings-${to}`} kind="bare" onClick={() => places.into({ part: to, at: null })}>
+          {children}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+/** It stands on every bill, and on the page where guests book. */
+function Contact() {
+  const { contact } = useLook().hotel
+  const field = (key: keyof typeof CONTACT) => ({
+    now: contact[key] ?? '',
+    read: (t: string) => (t.trim() ? CONTACT[key].read(t) : { ok: true as const, value: '' }),
+    steps: (value: string) => change({ contact: { [key]: value } }),
+  })
+  return (
+    <>
+      <SavesText autoFocus label="Address" letters={300} least={3} hint="It stands on every bill." {...field('address')} />
+      <div className={s.pair}>
+        {CONTACT_FIELDS.slice(1).map(({ key, label, hint }) => (
+          <Saves key={key} label={label} type={key === 'phone' ? 'tel' : key === 'email' ? 'email' : 'text'} hint={hint} autoComplete="off" {...field(key)} />
+        ))}
+      </div>
+    </>
   )
 }
 

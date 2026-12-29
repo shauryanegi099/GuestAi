@@ -74,6 +74,15 @@
     border: 0;
     border-radius: 0;
   }
+  /* What a browser filled in keeps our colours, in every field there is. Its own blue would be a room that is being prepared. */
+  input:autofill,
+  textarea:autofill,
+  select:autofill {
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: var(--ink);
+    filter: none;
+  }
   button,
   a,
   label,
@@ -112,6 +121,10 @@
     outline: 2px solid var(--ink);
     outline-offset: 3px;
     border-radius: 6px;
+  }
+  /* A press with the mouse or a finger puts the cursor somewhere too, and whoever does that sees where they are. Fields show their own cursor. */
+  [data-by='hand'] :focus-visible {
+    outline: none;
   }
   /* A headline gets the cursor only so that whoever listens goes on from there. Nothing can be done with it. */
   :is(h1, h2)[tabindex='-1']:focus-visible {
@@ -208,5 +221,20 @@
       transition-delay: 0ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* On paper there is only what was made for it, if there is something. */
+@page {
+  margin: 18mm 16mm;
+}
+@media print {
+  html:has([data-paper]),
+  html:has([data-paper]) body {
+    min-height: 0;
+    background: none;
+  }
+  body:has(> [data-paper]) > :not([data-paper]) {
+    display: none !important;
   }
 }

@@ -5,24 +5,24 @@ import { drawn, STEPS, type Draft } from './draft'
 
 const KEY = 'guest-ai new hotel'
 /** One more whenever a draft looks different from before, so that no page reads an old one. */
-const SHAPE = 1
+const SHAPE = 2
 /** Whoever is in the middle of it in this tab goes on without being asked, also after a reload. */
 const HERE = 'guest-ai setting up'
 
 const zOwn = z.object({ number: z.string(), listed: z.string(), kind: z.string(), out: z.literal(true) }).partial()
-const zKind = z.object({ id: z.string(), name: z.string(), price: z.string(), sleeps: z.string().nullable(), beds: z.string().nullable(), minutes: z.string().nullable() })
+const zKind = z.object({ id: z.string(), name: z.string(), price: z.string(), sleeps: z.string().nullable(), beds: z.string().nullable(), minutes: z.string().nullable(), there: z.string().optional() })
 const zSaved = z.object({
   shape: z.literal(SHAPE),
   step: z.number().int().min(1).max(STEPS.length),
   draft: z.object({
     answers: z.object({
-      form: z.enum(FORMS), floors: z.number(), perFloor: z.number(), roof: z.enum(['pitched', 'flat']), shared: z.array(z.enum(SHARED_PARTS)),
+      form: z.enum([...FORMS, 'own']), floors: z.number(), perFloor: z.number(), roof: z.enum(['pitched', 'flat']), shared: z.array(z.enum(SHARED_PARTS)),
       numbers: z.object({ style: z.enum(['sides', 'order']), lowest: z.union([z.literal(0), z.literal(1)]) }).nullable(),
     }),
     said: z.string(), pasted: z.string(),
     own: z.record(z.string(), zOwn),
     kinds: z.array(zKind).min(1),
-    name: z.string(), timezone: z.string(), currency: z.string(), checkInFrom: z.number().nullable(), checkOutBy: z.number().nullable(),
+    name: z.string(), known: z.string().nullable(), there: z.boolean().optional(), timezone: z.string(), currency: z.string(), checkInFrom: z.number().nullable(), checkOutBy: z.number().nullable(),
   }),
 })
 export interface Saved {

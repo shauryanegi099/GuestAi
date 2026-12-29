@@ -1,5 +1,6 @@
 'use client'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useTour } from '@/guide/tour-store'
 import { useApp, useLoads, useMe, usePlace } from '../app'
 import { NAMES, pagesFor } from '../place'
 import { SCREEN } from '../screens'
@@ -10,6 +11,9 @@ import { Keys } from './help'
 import { useKeys } from './keys'
 import { Open } from './open'
 import s from './frame.module.css'
+
+/** Only who is being shown around needs it. */
+const Tour = lazy(() => import('@/guide/tour'))
 
 /** Where the eyes and the cursor go when another page is chosen, or something opens on it and closes again. */
 function useArrive(main: RefObject<HTMLElement | null>, open: string | null) {
@@ -52,6 +56,8 @@ export function Frame() {
   const loads = useLoads()
   const main = useRef<HTMLElement>(null)
   const [help, setHelp] = useState(false)
+  const toured = useTour(t => t.at !== null)
+  useEffect(() => useTour.getState().wake(), [])
   // Which booking it is does not matter here: from one to the next the frame stays as it is.
   const open = 'b' in params ? 'booking' : 'room' in params ? 'room' : 'new' in params ? 'new' : null
   useArrive(main, open)
@@ -91,6 +97,11 @@ export function Frame() {
         {page && NAMES[page]}
       </p>
       {help && <Keys onClose={() => setHelp(false)} />}
+      {toured && (
+        <Suspense>
+          <Tour />
+        </Suspense>
+      )}
     </>
   )
 }

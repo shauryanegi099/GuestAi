@@ -14,6 +14,7 @@ import { pagesFor } from '../place'
 import { useAwake, useMedia } from '../use-media'
 import { useAloud } from './aloud'
 import { Speak, useEar } from './ear'
+import { useAttached } from './attached'
 import s from './box.module.css'
 
 /** Longer than Guest AI reads, so that it can say so. More than this only makes the page slow. */
@@ -68,10 +69,13 @@ export function Box() {
     },
   })
 
+  const extra = useAttached({ on: me.role !== 'cleaner' && awake, ready: () => area.current?.focus() })
+  const { file } = extra
+
   const booking = look.bookingNumbered(params.b)
   // A field has no dots at the end of what does not fit.
   const name = [booking ? look.name(booking) : ''].map(n => (n.length > (narrow ? 18 : 28) ? firstName(n) : n)).map(n => (n.length > (narrow ? 10 : 28) && !n.includes(' ') ? 'this guest' : n))[0]
-  const words = booking ? `Ask about ${name}` : params.room ? `Ask about ${params.room}` : narrow ? 'Find a guest, or ask' : 'Find a guest, or say what you need'
+  const words = file ? 'Say how, for example: all on floor 2' : booking ? `Ask about ${name}` : params.room ? `Ask about ${params.room}` : narrow ? 'Find a guest, or ask' : 'Find a guest, or say what you need'
 
   // The page answers every letter at once. What it means may come a moment later.
   const later = useDeferredValue(text)
@@ -79,9 +83,9 @@ export function Box() {
   const hints = useMemo((): Hint[] => {
     // Every one of these can change what the same words mean.
     void [look, entries, reader, asked, older]
-    if (said) return talk.hints(said)
+    if (said || file) return talk.hints(said, undefined, file ?? undefined)
     return []
-  }, [said, talk, look, entries, reader, asked, older])
+  }, [said, file, talk, look, entries, reader, asked, older])
   const near = here || ear.on
   // To know what is worth trying it tries it, which takes a moment in a large hotel. The box is open before that.
   const soon = useDeferredValue(near)
@@ -100,12 +104,14 @@ export function Box() {
     if (touch) area.current?.blur()
   }
   const send = (words: string) => {
+    const added = file ?? undefined
     clear()
-    if (reader) return talk.ask(words)
+    extra.set(null)
+    if (reader) return talk.ask(words, added)
     // They were faster than the network.
     void readerComes().then(
-      () => talk.ask(words),
-      () => write(words),
+      () => talk.ask(words, added),
+      () => (write(words), extra.set(added ?? null)),
     )
   }
   const take = (h: Hint | undefined, words: string) => {
@@ -114,9 +120,9 @@ export function Box() {
       talk.show(null)
       return open.show(h.show)
     }
-    if (words.trim()) send(words)
+    if (words.trim() || file) send(words)
   }
-  const lines: Line[] = said
+  const lines: Line[] = said || file
     ? hints.map(h => ({ key: h.key, sign: SIGN[h.kind], text: h.text, sub: h.sub, take: () => take(h, text) }))
     : earlier
       ? before.map(x => ({
@@ -145,8 +151,8 @@ export function Box() {
             : []),
         ]
   // An answer that is open stands there already.
-  const shown = near && !away && lines.length > 0 && (!!said || !asked)
-  const marked = Math.min(at, lines.length - 1)
+  const shown = near && !away && lines.length > 0 && (!!said || !!file || !asked)
+  const marked = Math.min(file ? Math.max(at, 0) : at, lines.length - 1)
 
   useEffect(() => {
     if (said.length < 2) return
@@ -170,10 +176,11 @@ export function Box() {
   const press = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return
     // "/", a name, Enter, and Cmd+Enter does what the guest needs next. With nothing written it is the key of the dark button here too.
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !text.trim()) return
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !text.trim() && !file) return
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       if (e.repeat) return
+      if (file) return send(text)
       if (!text.trim()) return shown && lines[marked]?.take()
       // The lines above may still be about the words before the last letter.
       return take(later === text ? hints[marked] : talk.hints(text.trim())[0], text)
@@ -203,10 +210,11 @@ export function Box() {
   }
   return (
     <form
+      data-guide="box"
       className={s.form}
       onSubmit={e => {
         e.preventDefault()
-        if (text.trim()) take(hints[marked], text)
+        if (text.trim() || file) take(file ? undefined : hints[marked], text)
         else area.current?.focus()
       }}
       onBlur={e => {
@@ -235,13 +243,17 @@ export function Box() {
             </Button>
           </Acts>
         </div>
+      ) : extra.error ? (
+        <p className={cx(s.above, s.told)} role="alert">
+          {extra.error}
+        </p>
       ) : ear.now.error ? (
         <p className={cx(s.above, s.told)} role="alert">
           {ear.now.error}
         </p>
       ) : (
         shown && (
-          <ul ref={list} id="box-lines" className={s.above} role="listbox" aria-label={said ? 'What Enter does' : earlier ? 'Earlier today' : 'You could say'}>
+          <ul ref={list} id="box-lines" className={s.above} role="listbox" aria-label={said || file ? 'What Enter does' : earlier ? 'Earlier today' : 'You could say'}>
             {lines.map((l, i) => (
               <li
                 key={l.key}
@@ -263,7 +275,17 @@ export function Box() {
           </ul>
         )
       )}
-      <div className={cx(s.box, !!text && !ear.on && s.has, ear.can && s.can, ear.on && s.hears)} onPointerDown={e => e.target === e.currentTarget && (e.preventDefault(), area.current?.focus())}>
+      <div className={cx(s.box, (!!text || !!file) && !ear.on && s.has, !!file && s.with, extra.over && s.drops, ear.can && s.can, ear.on && s.hears)} onPointerDown={e => e.target === e.currentTarget && (e.preventDefault(), area.current?.focus())}>
+        {file && (
+          <span className={s.files}>
+            <span className={s.file}>
+              <span>{file.name}</span>
+              <button type="button" aria-label={`Take ${file.name} away`} onClick={() => (extra.set(null), area.current?.focus())}>
+                <Icon name="close" />
+              </button>
+            </span>
+          </span>
+        )}
         <Mark className={s.mark} />
         <span className={s.grow} data-text={`${text} `}>
           <textarea
@@ -289,17 +311,24 @@ export function Box() {
             onBlur={() => setHere(false)}
             onChange={e => write(e.target.value)}
             onKeyDown={press}
+            onPaste={e => extra.paste(e, reader)}
           />
         </span>
+        {extra.on && !ear.on && (
+          <label className={s.clip} title="Add a list of guests" onPointerDown={e => e.preventDefault()}>
+            <input type="file" accept={extra.kinds} aria-label="Add a file with a list of guests" onChange={extra.choose} />
+            <Icon name={extra.busy ? 'note' : 'clip'} />
+          </label>
+        )}
         <span className={s.ends}>
-          <button className={s.send} aria-label="Send" tabIndex={text ? 0 : -1}>
+          <button className={s.send} aria-label="Send" tabIndex={text || file ? 0 : -1}>
             <Icon name="send" />
           </button>
           {ear.can && <Speak is={ear} />}
         </span>
       </div>
       <p role="status" className="sr">
-        {ear.now.state === 'on' && !text ? 'Listening' : shown && said && hints[marked] ? `Enter: ${SIGN[hints[marked]!.kind]}${hints[marked]!.text}` : ''}
+        {ear.now.state === 'on' && !text ? 'Listening' : shown && (said || file) && hints[marked] ? `Enter: ${SIGN[hints[marked]!.kind]}${hints[marked]!.text}` : ''}
       </p>
     </form>
   )

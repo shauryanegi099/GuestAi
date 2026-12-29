@@ -6,6 +6,7 @@ import { Bookings } from './bookings/bookings'
 import { Calendar } from './calendar/calendar'
 import { Housekeeping } from './housekeeping/housekeeping'
 import { Messages } from './messages/messages'
+import { Payments } from './payments/payments'
 import { Prices } from './prices/prices'
 import { Record as AiRecord } from './record/record'
 import { Reports } from './reports/reports'
@@ -14,5 +15,5 @@ import { Settings } from './settings/settings'
 import { Today } from './today/today'
 
 export const SCREEN: Record<Screen, ComponentType> = {
-  today: Today, calendar: Calendar, rooms: Rooms, bookings: Bookings, housekeeping: Housekeeping, messages: Messages, prices: Prices, reports: Reports, record: AiRecord, settings: Settings,
+  today: Today, calendar: Calendar, rooms: Rooms, bookings: Bookings, housekeeping: Housekeeping, messages: Messages, prices: Prices, payments: Payments, reports: Reports, record: AiRecord, settings: Settings,
 }

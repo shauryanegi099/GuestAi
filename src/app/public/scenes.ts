@@ -1,6 +1,6 @@
 'use client'
 import { useCallback, useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
-import { still } from '@/ui/still'
+import { bring } from './smooth'
 
 /** Here the page holds still while its scenes change. Everywhere else they stand below each other. The same line is in public.module.css. */
 const HOLDS = '(min-width: 1000px) and (min-height: 620px) and (scripting: enabled)'
@@ -38,7 +38,7 @@ export function useScenes(track: RefObject<HTMLElement | null>, many: number) {
       const el = track.current
       if (!el) return
       const at = matchMedia(HOLDS).matches ? el.getBoundingClientRect().top + i * innerHeight : (el.querySelectorAll('[data-scene]')[i]?.getBoundingClientRect().top ?? 0)
-      scrollTo({ top: scrollY + at, behavior: instant || still() ? 'instant' : 'smooth' })
+      bring(scrollY + at, instant)
     },
     [track],
   )

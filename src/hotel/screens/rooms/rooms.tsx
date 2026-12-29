@@ -237,7 +237,7 @@ function Hotel() {
   return (
     <div className={cx(s.rooms, fillsTheCorner(look.hotel.building) && s.fills)} data-kind={kind} data-floor={floor ?? undefined} data-spoken={spoken ? '' : undefined}>
       <div ref={place} className={cx(s.place, held && s.holds)}>
-        <Home className={s.hotel} scene={scene} bind={closed ? TURNS : STANDS} onPick={kind === 'list' ? w => w.room && press(w.room) : pick} />
+        <Home className={s.hotel} scene={scene} bind={closed ? TURNS : STANDS} onPick={kind === 'list' ? w => w.room && press(w.room) : pick} waits={kind === 'building'} />
       </div>
       {off && kind !== 'list' && <Flat look={look} view={view} night={night} only={only} onRoom={press} />}
       {!off && <Names shown={closed && !state} />}

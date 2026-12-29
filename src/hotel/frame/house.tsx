@@ -10,6 +10,8 @@ import type { Role } from '@/core/types'
 import { Button, buttonClass } from '@/ui/button'
 import { Acts } from '@/ui/say'
 import { cx } from '@/ui/cx'
+import { leaveFor } from '@/ui/goes'
+import { useTour } from '@/guide/tour-store'
 import { useApp, useHotel, useMe } from '../app'
 import { addressIn, madeFor, type Me } from '../store'
 import { closeCurtain } from '../theatre/hall'
@@ -37,7 +39,7 @@ export function useLeave() {
     if (!wrong) {
       kept.forget()
       if (!path.endsWith('/as')) closeCurtain()
-      return location.assign(to)
+      return leaveFor(to, true)
     }
     setBusy(false)
     setError(wrong)
@@ -52,14 +54,14 @@ export function House() {
       <Trigger className={s.name!}>{name}</Trigger>
       <Popover className={s.pop!} placement="bottom start" offset={6} crossOffset={-10}>
         <Dialog className={s.card!} aria-label={name}>
-          <Who name={name} />
+          {({ close }) => <Who name={name} close={close} />}
         </Dialog>
       </Popover>
     </DialogTrigger>
   )
 }
 
-function Who({ name }: { name: string }) {
+function Who({ name, close }: { name: string; close(): void }) {
   const me = useMe()
   const { busy, error, leave: act, signOut } = useLeave()
   const [sure, setSure] = useState(false)
@@ -97,6 +99,14 @@ function Who({ name }: { name: string }) {
         </>
       ) : (
         <Acts>
+          <Button
+            onClick={() => {
+              close()
+              useTour.getState().begin()
+            }}
+          >
+            Show me around
+          </Button>
           {me.demo && me.role === 'manager' && <Button onClick={() => setSure(true)}>Start the demo again</Button>}
           {me.demo && (
             <Link className={buttonClass()} href={'/new' as Route}>

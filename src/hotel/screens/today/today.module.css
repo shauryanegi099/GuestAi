@@ -79,12 +79,11 @@
   min-height: var(--band);
   padding: 14px 0;
 }
-.what {
-  min-width: 0;
-  animation: come 0.32s 0.12s var(--settle) both;
-}
+.what,
 .offer {
   min-width: 0;
+}
+.comes {
   animation: come 0.32s 0.12s var(--settle) both;
 }
 /* Beside the list it stands where an answer grows. See useUnder. */

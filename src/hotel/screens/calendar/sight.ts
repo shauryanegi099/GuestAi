@@ -15,7 +15,7 @@ export interface Seen {
   bottom: number
   /** One night is so wide, in pixels. 0: nobody has measured it yet, as on the server. */
   col: number
-  /** The title of the type in view hangs below the days, because its prices at the top are out of sight. */
+  /** The type in view hangs below the days, because its own line is out of sight. */
   hangs: number | null
 }
 /** In pixels, as the style sheet wants it on this window. */
@@ -39,6 +39,9 @@ interface Sizes {
 }
 const NOTHING: Sizes = { col: 0, lead: 0, days: 0, rooms: 0, row: 0, head: 0, loose: 0, bar: 0, nights: 0, before: 0 }
 
+/** So far to the side the ends of a bar lean, in pixels. The style sheet has the same numbers. */
+export const leanOf = (col: number) => Math.min(23, Math.max(5, col * 0.25))
+
 /** Nights are drawn by the week and rows by six, so that not every step of the wheel draws something. */
 const WEEK = 7
 const FEW = 6
@@ -58,6 +61,8 @@ export class Sight {
   /** Where every row begins, and where the last one ends. */
   private tops: number[] = [0]
   private titles: { row: number; prices: boolean }[] = []
+  /** So far the next type has pushed up the one that hangs there. */
+  private pushed = 0
   /** Every line there is, from the top to the bottom. */
   list: readonly Row[] = []
   private above: readonly Above[] = []
@@ -137,6 +142,10 @@ export class Sight {
   get barHigh() {
     return this.z.bar
   }
+  /** The ends of a bar lean so far, as an angle. */
+  get lean() {
+    return Math.atan2(leanOf(this.z.col), this.z.bar || 1)
+  }
   /** Where the names of guests begin who were there before the first night, in days. */
   get left(): number {
     const { col, before } = this.z
@@ -186,7 +195,10 @@ export class Sight {
   }
   /** y: where the days end, counted from the first row. */
   private hangs(y: number): number | null {
-    const on = this.titles.findLast(t => (this.tops[t.row] ?? 0) + this.z.head * 0.6 <= y)
+    const i = this.titles.findLastIndex(t => (this.tops[t.row] ?? 0) < y)
+    const [on, next] = [this.titles[i], this.titles[i + 1]]
+    const push = Math.max(0, Math.min(this.z.head, y + this.z.head - (next ? this.tops[next.row]! : Infinity)))
+    if (push !== this.pushed) this.el?.style.setProperty('--push', `${(this.pushed = push)}px`)
     return on?.prices && y < (this.tops[this.tops.length - 1] ?? 0) ? on.row : null
   }
   /** The row at this height, counted from the first one. */
@@ -268,8 +280,12 @@ export class Sight {
     if (left !== undefined || top !== undefined) this.scroll({ left, top: top === undefined ? undefined : Math.max(0, top) }, smooth)
   }
   /** The first row comes below the days. */
-  down(row: number) {
-    this.scroll({ top: (this.tops[row] ?? 0) + this.z.rooms - this.z.days })
+  down(row: number, smooth = true) {
+    this.scroll({ top: (this.tops[row] ?? 0) + this.z.rooms - this.z.days }, smooth)
+  }
+  /** This row has gone up under the days. */
+  isAbove(row: number) {
+    return (this.tops[row] ?? 0) + this.z.rooms - this.z.days < this.deep
   }
   /** While a guest is held at the edge of the window. */
   nudge(x: number, y: number) {

@@ -72,6 +72,13 @@ export function demoHotel(id: Id, now: number): HotelData {
         wifi: 'The wifi name is PresqueIsle and the password is on the key card.',
         luggage: 'You can leave luggage at the front desk before check-in and after check-out.',
       },
+      taxes: [],
+      extras: [
+        { id: 'breakfast', name: 'Breakfast', price: 14_00, per: 'both', taxed: true, online: true },
+        { id: 'late', name: 'Late check-out', price: 25_00, per: 'once', taxed: true, online: false },
+        { id: 'bed', name: 'Rollaway bed', price: 15_00, per: 'night', taxed: true, online: true },
+      ],
+      contact: {},
       openDay: today, serviceEvery: 3, secondLook: false, clockShift, demo: true, nextRef: 0,
     }],
     types: TYPES.map(t => ({ ...t })),
@@ -107,7 +114,7 @@ export function demoHotel(id: Id, now: number): HotelData {
 
   // ---- bookings
   let lines = 0
-  const line = (b: Booking, kind: Line['kind'], text: string, cents: number, when: number, by = 'Lena Ortiz') => d.lines.push({ id: `l${++lines}`, bookingId: b.id, kind, text, cents, at: Math.min(when, now - 60_000), by, voids: null, of: null })
+  const line = (b: Booking, kind: Line['kind'], text: string, cents: number, when: number, by = 'Lena Ortiz') => d.lines.push({ id: `l${++lines}`, bookingId: b.id, kind, text, cents, at: Math.min(when, now - 60_000), by, voids: null, of: null, taxed: false })
   const usual: readonly (typeof SOURCES)[number][] = ['Booking.com', 'Booking.com', 'Hotel website', 'Hotel website', 'Phone', 'Expedia', 'Walk-in']
   /** owes: what is not paid yet of the room and of what they had, if that is always the same. */
   interface More { name?: string; guestId?: Id; people?: number; eta?: Minutes; status?: BookingStatus; source?: string; left?: Minutes; ended?: number; had?: [text: string, cents: number]; owes?: number }
@@ -127,7 +134,7 @@ export function demoHotel(id: Id, now: number): HotelData {
       people: x.people ?? Math.max(1, Math.min(TYPES.find(t => t.id === typeId)!.sleeps, one([1, 1, 2, 2, 2, 2, 3, 4]))), eta: source === 'Booking.com' && from > today + 2 && chance() < 0.5 ? null : eta, source,
       prices: Array.from({ length: to - from }, (_, i) => nightPrice(typeId, from + i)), idSeen: status === 'in' || status === 'out',
       madeAt: called && early === 0 && d.bookings.length % 3 === 0 ? at(today, int(8 * 60, 21 * 60) / 5 + 380) : booked(at(Math.min(from, today - 1) - early, int(8 * 60, 21 * 60))), inAt: status === 'in' || status === 'out' ? at(from, eta) : null, outAt: status === 'out' ? at(to, x.left ?? leaves(int(7 * 60, 11 * 60 + 45))) : null,
-      endedAt: x.ended ?? null, waitingSince: null, leaveBy: null, bookedTo: null, letOff: false,
+      endedAt: x.ended ?? null, waitingSince: null, leaveBy: null, bookedTo: null, letOff: false, outside: null, leadId: null, taxedNights: 0, taxFree: '',
     }
     d.bookings.push(b)
     if (room) d.stays.push({ id: `s${d.stays.length + 1}`, roomId: room.id, bookingId: b.id, from, to, reason: '' })

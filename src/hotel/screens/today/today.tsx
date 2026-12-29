@@ -67,7 +67,7 @@ export function Today() {
   const fresh = look.h.all('bookings').length === 0
   return (
     <div className={cx(s.today, fillsTheCorner(look.hotel.building) && s.fills)}>
-      <Home className={s.hotel} scene={scene} bind={{ hover: true, pick: true }} onRoom={open.room} />
+      <Home data-guide="hotel" className={s.hotel} scene={scene} bind={{ hover: true, pick: true }} onRoom={open.room} waits />
       <Over says={id => brief(look, look.room(id)!, me, night)} />
       <section className={s.lead}>
         <h1 className="answer large">
@@ -77,7 +77,10 @@ export function Today() {
               is ready
             </>
           ) : quiet ? (
-            'Everyone is where they should be'
+            <>
+              Everyone is <br />
+              where they should be
+            </>
           ) : (
             <>
               {some(many.arriving, 'arriving')}, <br />

@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react'
-import { Hotel } from '@/hotel/hotel'
-import { enter } from '@/server/enter'
+import { Arrive } from '../arrive'
 
 // The hotel stays while its pages change: one connection, one 3D model, one conversation.
-export default async function Layout({ children }: { children: ReactNode }) {
-  return (
-    <Hotel {...await enter(false)}>{children}</Hotel>
-  )
+export default function Layout({ children }: { children: ReactNode }) {
+  return <Arrive demo={false}>{children}</Arrive>
 }

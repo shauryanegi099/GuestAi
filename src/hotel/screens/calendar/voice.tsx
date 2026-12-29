@@ -67,7 +67,7 @@ export function Voice({ look, hand, night, onNight, nobody, onEverybody, past, b
           </Acts>
         </>
       )
-    if (past.state === 'coming') return <p className={cx('soft late', s.hint)}>Older bookings are coming.</p>
+    if (past.state === 'coming') return <p className="soft late">Older bookings are coming.</p>
     if (nobody)
       return (
         <>
@@ -83,7 +83,8 @@ export function Voice({ look, hand, night, onNight, nobody, onEverybody, past, b
     return <p className={cx('soft', s.hint)}>{finger ? 'Hold a guest to move them to another room. Touch an empty night to book it.' : 'Drag a guest to another room. Press an empty night to book it.'}</p>
   }
   return (
-    <Says still={!!held || !!pull} onCover={px => hand.covers(px)}>
+    // The rooms end above these words, so nothing of them is covered.
+    <Says still={!!held || !!pull}>
       {what()}
     </Says>
   )

@@ -41,7 +41,7 @@
   .input:disabled,
   .area:disabled {
     color: var(--soft);
-    -webkit-text-fill-color: currentcolor;
+    -webkit-text-fill-color: var(--soft);
     opacity: 1;
     cursor: default;
   }
@@ -49,13 +49,6 @@
   .area::placeholder {
     color: var(--soft);
     opacity: 1;
-  }
-  /* What a browser filled in keeps our colours. Its own blue would be a room that is being prepared. */
-  .input:autofill,
-  .area:autofill {
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: var(--ink);
   }
   .ring {
     position: absolute;

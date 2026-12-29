@@ -14,14 +14,14 @@ const same = (kind: Kind, ...names: string[]): Column[] => names.map(n => [n, n,
 const as = (field: string, column: string, kind: Kind): Column => [field, column, kind]
 
 const COLUMNS: { [T in Table]: readonly Column[] } = {
-  hotel: [...same('text', 'name', 'timezone', 'currency'), as('checkInFrom', 'check_in_from', 'integer'), as('checkOutBy', 'check_out_by', 'integer'), as('cleanFrom', 'clean_from', 'integer'), as('cleanUntil', 'clean_until', 'integer'), as('dayStarts', 'day_starts', 'integer'), ...same('jsonb', 'building', 'rules', 'facts'), as('openDay', 'open_day', 'integer'), as('serviceEvery', 'service_every', 'integer'), as('secondLook', 'second_look', 'boolean'), as('clockShift', 'clock_shift', 'bigint'), ...same('boolean', 'demo'), as('nextRef', 'next_ref', 'integer')],
+  hotel: [...same('text', 'name', 'timezone', 'currency'), as('checkInFrom', 'check_in_from', 'integer'), as('checkOutBy', 'check_out_by', 'integer'), as('cleanFrom', 'clean_from', 'integer'), as('cleanUntil', 'clean_until', 'integer'), as('dayStarts', 'day_starts', 'integer'), ...same('jsonb', 'building', 'rules', 'facts', 'taxes', 'extras', 'contact'), as('openDay', 'open_day', 'integer'), as('serviceEvery', 'service_every', 'integer'), as('secondLook', 'second_look', 'boolean'), as('clockShift', 'clock_shift', 'bigint'), ...same('boolean', 'demo'), as('nextRef', 'next_ref', 'integer')],
   types: [...same('text', 'name', 'beds'), ...same('integer', 'sleeps', 'price', 'position'), as('cleanMinutes', 'clean_minutes', 'integer')],
   rooms: [...same('text', 'number', 'wing', 'side', 'clean'), ...same('integer', 'floor', 'slot'), as('typeId', 'type_id', 'text'), as('cleanSince', 'clean_since', 'bigint'), as('cleanedBy', 'cleaned_by', 'text'), as('cleanerId', 'cleaner_id', 'text'), as('cleanOrder', 'clean_order', 'integer'), ...same('boolean', 'dnd', 'retired'), as('dndSince', 'dnd_since', 'integer'), ...same('integer', 'since', 'until'), ...same('jsonb', 'earlier')],
   staff: [...same('text', 'name', 'role', 'email'), ...same('boolean', 'active'), as('awayOn', 'away_on', 'integer')],
   guests: [...same('text', 'name', 'email', 'phone'), ...same('boolean', 'forgotten')],
-  bookings: [...same('integer', 'ref', 'people', 'eta'), as('guestId', 'guest_id', 'text'), ...same('text', 'status', 'source'), as('typeId', 'type_id', 'text'), as('from', 'from_day', 'integer'), as('to', 'to_day', 'integer'), ...same('integer[]', 'prices'), as('idSeen', 'id_seen', 'boolean'), as('madeAt', 'made_at', 'bigint'), as('inAt', 'in_at', 'bigint'), as('outAt', 'out_at', 'bigint'), as('endedAt', 'ended_at', 'bigint'), as('bookedTo', 'booked_to', 'integer'), as('letOff', 'let_off', 'boolean'), as('waitingSince', 'waiting_since', 'bigint'), as('leaveBy', 'leave_by', 'integer')],
+  bookings: [...same('integer', 'ref', 'people', 'eta'), as('guestId', 'guest_id', 'text'), ...same('text', 'status', 'source'), as('typeId', 'type_id', 'text'), as('from', 'from_day', 'integer'), as('to', 'to_day', 'integer'), ...same('integer[]', 'prices'), as('idSeen', 'id_seen', 'boolean'), as('madeAt', 'made_at', 'bigint'), as('inAt', 'in_at', 'bigint'), as('outAt', 'out_at', 'bigint'), as('endedAt', 'ended_at', 'bigint'), as('bookedTo', 'booked_to', 'integer'), as('letOff', 'let_off', 'boolean'), as('waitingSince', 'waiting_since', 'bigint'), as('leaveBy', 'leave_by', 'integer'), ...same('text', 'outside'), as('leadId', 'lead_id', 'text'), as('taxedNights', 'taxed_nights', 'integer'), as('taxFree', 'tax_free', 'text')],
   stays: [as('roomId', 'room_id', 'text'), as('bookingId', 'booking_id', 'text'), as('from', 'from_day', 'integer'), as('to', 'to_day', 'integer'), ...same('text', 'reason')],
-  lines: [as('bookingId', 'booking_id', 'text'), ...same('text', 'kind', 'text', 'by', 'voids'), as('of', 'refund', 'text'), ...same('bigint', 'cents', 'at')],
+  lines: [as('bookingId', 'booking_id', 'text'), ...same('text', 'kind', 'text', 'by', 'voids'), as('of', 'refund', 'text'), ...same('bigint', 'cents', 'at'), ...same('boolean', 'taxed')],
   notes: [as('bookingId', 'booking_id', 'text'), ...same('text', 'text', 'by'), ...same('bigint', 'at')],
   notices: [as('roomId', 'room_id', 'text'), ...same('text', 'kind', 'text', 'by'), ...same('bigint', 'at'), ...same('boolean', 'done')],
   threads: [as('guestId', 'guest_id', 'text'), ...same('text', 'name', 'via'), ...same('boolean', 'open'), ...same('jsonb', 'enquiry'), ...same('bigint', 'at'), ...same('boolean', 'forgotten')],
@@ -69,6 +69,9 @@ type Part = Pick<HotelData, 'guests' | 'bookings' | 'stays' | 'lines' | 'notes' 
 /** Bookings with everything that belongs to them. where speaks about bookings b and its values begin at $2. */
 async function readBookings(sql: Sql, hotelId: Id, where: string, values: readonly unknown[], also: { since?: number; ids?: readonly Id[]; /** Without what was written about them, and to them. */ silent?: boolean } = {}): Promise<Part> {
   const bookings = (await sql.query(`select ${fields('bookings', 'b.')} from bookings b where b.hotel_id = $1 and ${where}`, [hotelId, ...values])).rows as unknown as Tables['bookings'][]
+  // Rooms of one party are always there together, also when some of them are long over.
+  const [there, parties] = [new Set(bookings.map(b => b.id)), [...new Set(bookings.flatMap(b => b.leadId ?? []))]]
+  if (parties.length) bookings.push(...(await read(sql, 'bookings', 'hotel_id = $1 and lead_id = any($2)', [hotelId, parties])).filter(b => !there.has(b.id)))
   // By their ids. PostgreSQL has not counted a hotel that is new, takes it for one row, and would compare every line with every booking.
   const child = <T extends 'stays' | 'lines' | 'notes'>(t: T) => read(sql, t, 'hotel_id = $1 and booking_id = any($2)', [hotelId, bookings.map(b => b.id)])
   const stays = await child('stays')
@@ -105,23 +108,23 @@ export async function loadPeriod(sql: Sql, hotelId: Id, from: number, to: number
 export async function findOlder(sql: Sql, hotelId: Id, text: string, most: number): Promise<Id[]> {
   const { said, name, words, phone, ref } = searchWords(text)
   if (!said) return []
-  const look = async (from: string, order: string, number: string | null) => {
+  const look = async (from: string, order: string, numbers: readonly string[]) => {
     const values: unknown[] = [hotelId, most]
     const value = (x: string) => `$${values.push(x)}`
     const has = (x: string) => `position(${value(x)} in x.search) > 0`
     const every = (how: (w: (typeof words)[number]) => string[]) => words.map(w => `(${how(w).join(' or ')})`).join(' and ') || 'false'
     const all = (before: string, after = '') => every(w => w.ways.map(x => has(before + x + after)))
     const inside = () => every(w => [...w.ways.map(has), ...(w.joined ? [`x.search ~ ${value(w.joined.source)}`] : [])])
-    const begins = ref && number ? `starts_with(${number}, ${value(ref)})` : 'false'
+    const begins = ref && numbers.length ? numbers.map(n => `starts_with(${n}, ${value(ref)})`).join(' or ') : 'false'
     // One letter can be a whole name, but it is also in nearly every other one.
     const hits = said.length < 2 ? [all(' ', ' ')] : [inside(), ...phone.map(has), begins]
-    const whole = [name ? `starts_with(x.search, ${value(name)})` : 'false', ref && number ? `${number} = ${value(ref)}` : 'false']
+    const whole = [name ? `starts_with(x.search, ${value(name)})` : 'false', ...(ref ? numbers.map(n => `${n} = ${value(ref)}`) : [])]
     const best = `case when ${whole.join(' or ')} then 0 when ${all(' ', ' ')} then 1 when (${all(' ')}) or ${begins} then 2 else 3 end`
     return (await sql.query<{ id: Id }>(`select ${from} and (${hits.map(h => `(${h})`).join(' or ')}) order by ${best}, ${order} limit $2`, values)).rows.map(r => r.id)
   }
   // Each booking looks up its one guest. PostgreSQL takes a hotel that it has not counted yet for one row, and in a join it would compare every booking with every guest.
-  const bookings = await look('b.id from bookings b cross join lateral (select g.search from guests g where g.hotel_id = $1 and g.id = b.guest_id limit 1) x where b.hotel_id = $1', 'b.from_day desc, b.ref desc', 'b.ref::text')
-  return [...bookings, ...(await look('x.id from threads x where x.hotel_id = $1 and x.guest_id is null and not x.forgotten', 'x.at desc, x.id', null))]
+  const bookings = await look('b.id from bookings b cross join lateral (select g.search from guests g where g.hotel_id = $1 and g.id = b.guest_id limit 1) x where b.hotel_id = $1', 'b.from_day desc, b.ref desc', ['b.ref::text', ...(ref.length > 3 ? ["coalesce(split_part(b.outside, ' ', -1), '')"] : [])])
+  return [...bookings, ...(await look('x.id from threads x where x.hotel_id = $1 and x.guest_id is null and not x.forgotten', 'x.at desc, x.id', []))]
 }
 
 /** Writes down which of these stays are over but not settled, so that they are loaded however long ago they were. */

@@ -1,8 +1,10 @@
 // The hotel in words, for Claude. Numbers of rooms and bookings, real dates, amounts as people write them. Email addresses and phone numbers are never in here: Claude hears only that there is one. Whatever people typed goes through masked(), and through quoted() when it is more than a name. Only what guests may be told goes out as it was written: the password of the wifi can be a long number too.
 import { iso, sayTime, weekdayName, type Day, type Minutes } from '@/core/days'
 import { jobOf } from '@/core/jobs'
+import { taxesNow, taxSays } from '@/core/jobs/costs'
 import { nightsOf, type Look } from '@/core/look'
 import { totals, type Report } from '@/core/report'
+import { extraRate } from '@/core/tax'
 import { CLEAN, ROLE, STATUS, type Booking, type Entry, type Role, type Room, type Staff, type Thread } from '@/core/types'
 import { count, people, percent } from '@/core/words'
 import type { Context } from '../types'
@@ -56,6 +58,8 @@ export function bookingFull(l: Look, b: Booking): string {
     ...(b.bookedTo !== null && b.bookedTo !== b.to ? [`They were booked until ${date(b.bookedTo)}.`] : []),
     `Nights: ${bill.nights.map(n => `${date(n.day)} ${l.money(n.cents)}${n.used ? '' : ' (paid for, not used)'}`).join(', ') || 'none'}`,
     ...(bill.rows.length ? ['Bill:', ...bill.rows.map(({ line, gone }) => `  line ${line.id}: ${line.kind}, ${quoted(line.text, l)}, ${l.money(line.cents)}, ${moment(l, line.at)}, by ${masked(line.by, l)}${gone ? ' (taken back)' : ''}`)] : []),
+    ...(bill.taxes.length ? [`Taxes and fees: ${bill.taxes.map(c => `${c.tax.name} ${l.money(c.cents)}${c.tax.included ? ' (in the prices)' : ''}`).join(', ')}`] : []),
+    ...(b.taxFree ? [`Pays no taxes: ${quoted(b.taxFree, l)}`] : []),
     `Charged ${l.money(bill.charged)}, paid ${l.money(bill.paid)}, ${money(l, bill.due)}.`,
     ...l.h.by('notes', 'booking', b.id).map(n => `Note by ${masked(n.by, l)}, ${moment(l, n.at)}: ${quoted(n.text, l)}`),
     ...talk.map(t => `Conversation ${t.id}, ${t.open ? 'waits for an answer' : 'nothing open'}`),
@@ -96,7 +100,7 @@ export function freeRooms(l: Look, from: Day, to: Day, some: { type?: string; pe
     const fits = l.canSell(t.id, from, to)
     const rooms = l.freeRooms(t.id, from, to).map(r => r.number)
     const least = l.minStay(t.id, from)
-    return `${t.name} (sleeps ${t.sleeps}): ${fits ? `${fits} can be booked for all nights, ${l.money(l.cost(t.id, from, to))} for ${count(n, 'night')}. Free rooms: ${rooms.slice(0, 40).join(', ')}${rooms.length > 40 ? ' and more' : ''}.` : `nothing for all nights${rooms.length ? `, because everything that is free is promised to guests who have no room yet` : ''}.`}${least > n ? ` The shortest stay from ${date(from)} is ${count(least, 'night')}.` : ''}`
+    return `${t.name} (sleeps ${t.sleeps}): ${fits ? `${fits} can be booked for all nights, ${l.costs(t.id, from, to, some.people ?? null)} for ${count(n, 'night')}. Free rooms: ${rooms.slice(0, 40).join(', ')}${rooms.length > 40 ? ' and more' : ''}.` : `nothing for all nights${rooms.length ? `, because everything that is free is promised to guests who have no room yet` : ''}.`}${least > n ? ` The shortest stay from ${date(from)} is ${count(least, 'night')}.` : ''}`
   }), 'No room type fits that many people.')
 }
 
@@ -125,10 +129,11 @@ export function reportText(l: Look, r: Report): string {
   const each = (cents: number | null) => (cents === null ? 'none' : l.money(cents))
   return [
     `${date(r.from)} to ${date(r.to)}, ${count(r.days.length, 'night')}`,
-    `Sold ${t.sold} of ${t.rooms - t.closed} nights that could be sold (${share(t.full)}). Rooms ${l.money(t.room)}${t.unused ? ` (${l.money(t.unused)} of it for nights that were paid for and that nobody used)` : ''}, everything else on the bills ${l.money(t.other)}. Money received ${l.money(t.received)}.`,
+    `Sold ${t.sold} of ${t.rooms - t.closed} nights that could be sold (${share(t.full)}). Rooms ${l.money(t.room)}${t.unused ? ` (${l.money(t.unused)} of it for nights that were paid for and that nobody used)` : ''}, everything else on the bills ${l.money(t.other)}.${r.taxes.length ? ` Taxes ${l.money(t.taxes)}, not counted in either.` : ''} Money received ${l.money(t.received)}.`,
     `Average price of a sold night ${each(t.perSold)}, of every night that could be sold ${each(t.perRoom)}.`,
     `By where they booked: ${r.sources.map(s => `${s.key} ${count(s.nights, 'night')} ${l.money(s.cents)}`).join('; ') || 'nothing'}`,
     `By room type: ${r.types.map(s => `${l.h.get('types', s.key)?.name ?? 'removed type'} ${count(s.nights, 'night')} ${l.money(s.cents)}`).join('; ') || 'nothing'}`,
+    ...(r.taxes.length ? [`Taxes and fees: ${r.taxes.map(x => `${x.name} ${x.rate}${x.fee ? ' (a fee of the hotel)' : ''}, ${count(x.times, 'time')} on ${l.money(x.on)}, ${l.money(x.cents)}`).join('; ')}${r.free.nights ? `; ${count(r.free.nights, 'night')} of guests who pay no taxes, ${l.money(r.free.cents)}` : ''}`] : []),
     `Money in and out: ${r.money.map(m => `${m.text} ${l.money(m.cents)} (${m.count} times)`).join('; ') || 'nothing'}`,
     ...(r.days.length <= 40 ? r.days.map(d => `  ${date(d.day)}: ${d.sold} sold, ${d.closed} closed, of ${d.rooms}; rooms ${l.money(d.room)}, other ${l.money(d.other)}, received ${l.money(d.received)}`) : []),
   ].join('\n')
@@ -186,6 +191,10 @@ export function hotelNow(l: Look, by: { name: string; role: Staff['role'] }, on:
     `Today: ${l.arriving().length} arriving, ${l.leaving().length} leaving, ${l.staying().length} staying.`,
     ...open(l, cleaner),
     `The team: ${team.map(s => `${masked(s.name, l)} (${ROLE[s.role].toLowerCase()}${s.awayOn === l.today ? ', not here today' : ''})`).join(', ')}.`,
+    ...(cleaner ? [] : [
+      taxesNow(l).length ? `Taxes and fees: ${taxesNow(l).map(t => `${taxSays(l, t)}${t.from > l.today ? `, from ${date(t.from)}` : ''}${t.until === null ? '' : `, until the night before ${date(t.until)}`}`).join('; ')}.` : 'No taxes are set up. Every price is what the guest pays.',
+      h.extras.length ? `Extras: ${h.extras.map(x => `${x.name} ${extraRate(x, h.currency)}`).join('; ')}.` : 'There is no list of extras.',
+    ]),
     ...(Object.keys(h.facts).length ? ['What guests may be told:', ...Object.entries(h.facts).map(([k, v]) => `  ${k}: ${inQuotes(v)}`)] : cleaner ? [] : ['Nobody has written down anything that guests may be told yet.']),
     `You talk with ${masked(by.name, l)}, ${ROLE[by.role].toLowerCase()}.`,
     ...(on.screen ? [`They are on the page ${on.screen}${on.day !== undefined ? `, at ${date(on.day)}` : ''}.`] : []),

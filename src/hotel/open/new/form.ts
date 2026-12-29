@@ -91,8 +91,10 @@ export interface TypeLine {
   type: RoomType
   /** So many are left for the whole stay. */
   left: number
-  /** For the whole stay. null: the days are not known yet. */
+  /** For the whole stay, with taxes. null: the days are not known yet. */
   cost: Cents | null
+  /** Taxes or fees come on top of the price of a night. */
+  plus: boolean
   /** What one of several nights costs. null: they do not all cost the same. */
   each: Cents | null
   /** Why it does not work: "None left", "Sleeps 2", "At least 2 nights". */
@@ -176,7 +178,7 @@ export function formOf(l: Look, by: Actor, { said, start, hand, thread }: Begun,
   const many = readCount(people, 1, MOST_PEOPLE, 'People')
   const n = many.ok ? many.value : null
   const types = kinds.map((type): TypeLine => {
-    if (nights === null || from === null || to === null) return { type, left: 0, cost: null, each: null, why: n !== null && n > type.sleeps ? `Sleeps ${type.sleeps}` : null, shuffle: null }
+    if (nights === null || from === null || to === null) return { type, left: 0, cost: null, plus: false, each: null, why: n !== null && n > type.sleeps ? `Sleeps ${type.sleeps}` : null, shuffle: null }
     const least = l.minStay(type.id, from)
     const small = n !== null && n > type.sleeps
     const free = l.canSell(type.id, from, to)
@@ -184,7 +186,7 @@ export function formOf(l: Look, by: Actor, { said, start, hand, thread }: Begun,
     const left = shuffle ? 1 : free
     const why = small ? `Sleeps ${type.sleeps}` : left < 1 ? 'None left' : nights < least ? `At least ${count(least, 'night')}` : null
     const prices = l.prices(type.id, from, to)
-    return { type, left, cost: l.cost(type.id, from, to), each: nights > 1 && prices.every(p => p === prices[0]) ? prices[0]! : null, why, shuffle }
+    return { type, left, ...(q => ({ cost: q.total, plus: q.onTop > 0 }))(l.quote(type.id, from, to, n ?? 1)), each: nights > 1 && prices.every(p => p === prices[0]) ? prices[0]! : null, why, shuffle }
   })
   const works = types.filter(t => !t.why)
   // Nobody has to change rooms as long as there is another type.
@@ -289,11 +291,11 @@ export function ideasFor(l: Look, by: Actor, f: Form): Idea[] {
   const ideas: Idea[] = []
   const fits = f.types.filter(t => t.type.sleeps >= n && (!type || t.type.id === type.id)).map(t => t.type)
   const works = (t: RoomType, a: Day, b: Day) => a >= l.today && b <= l.today + HORIZON && b - a >= l.minStay(t.id, a) && l.canSell(t.id, a, b) > 0
-  const words = (t: RoomType, a: Day, b: Day) => `${t.name}, ${span(l, a, b)}, ${l.money(l.cost(t.id, a, b))}`
+  const words = (t: RoomType, a: Day, b: Day) => `${t.name}, ${span(l, a, b)}, ${l.costs(t.id, a, b, n)}`
   for (const t of fits) {
     const least = l.minStay(t.id, from)
     if (nights < least && works(t, from, from + least))
-      ideas.push({ text: `Add ${least - nights === 1 ? 'a night' : count(least - nights, 'night')}, ${l.money(l.cost(t.id, from, from + least) - l.cost(t.id, from, to))}`, hand: { from, to: from + least, type: t.id } })
+      ideas.push({ text: `Add ${least - nights === 1 ? 'a night' : count(least - nights, 'night')}, ${l.money(l.quote(t.id, from, from + least, n).total - l.quote(t.id, from, to, n).total)}`, hand: { from, to: from + least, type: t.id } })
   }
   // The same stay on other days, as near as possible.
   const other = (way: 1 | -1) => {

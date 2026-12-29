@@ -31,7 +31,7 @@ export type Made = { ok: true; value: { data: HotelData; manager: Id } } | { ok:
 
 /** What a hotel is before anything is known about it. */
 const blank = (id: Id): HotelData => ({
-  hotel: [{ id, name: '', timezone: 'UTC', currency: 'USD', checkInFrom: 900, checkOutBy: 660, cleanFrom: 480, cleanUntil: 1020, dayStarts: 240, building: { floors: 1, wings: [] }, rules: {}, facts: {}, openDay: 0, serviceEvery: 1, secondLook: false, clockShift: 0, demo: false, nextRef: FIRST_REF }],
+  hotel: [{ id, name: '', timezone: 'UTC', currency: 'USD', checkInFrom: 900, checkOutBy: 660, cleanFrom: 480, cleanUntil: 1020, dayStarts: 240, building: { floors: 1, wings: [] }, rules: {}, facts: {}, taxes: [], extras: [], contact: {}, openDay: 0, serviceEvery: 1, secondLook: false, clockShift: 0, demo: false, nextRef: FIRST_REF }],
   types: [], rooms: [], staff: [], guests: [], bookings: [], stays: [], lines: [], notes: [], notices: [], threads: [], messages: [], rates: [],
 })
 

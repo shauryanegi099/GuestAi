@@ -126,8 +126,10 @@ function stands(l: Look, b: Booking, q: Question): boolean {
     case 'cancel':
     case 'noshow': return b.status === 'booked'
     case 'price': return isOpen(b)
+    case 'free': return !b.taxFree && l.hotel.taxes.some(t => !t.fee) && !l.guest(b).forgotten
     case 'add':
-    case 'less': return !l.guest(b).forgotten
+    case 'less':
+    case 'print': return !l.guest(b).forgotten
   }
 }
 
@@ -236,7 +238,7 @@ function Shown({ b }: { b: Booking }) {
           id={`b${b.ref}`}
           room={mine.at ?? room?.id ?? (offered || null)}
           title={look.name(b)}
-          sub={`${room ? `Room ${room.number}` : look.type(b.typeId).name}, ${people(b.people)}, ${look.nights(b)}. Booking ${b.ref}${cameBy(b.source)}`}
+          sub={`${room ? `Room ${room.number}` : look.type(b.typeId).name}, ${people(b.people)}, ${look.nights(b)}. Booking ${b.ref}${b.outside ? ` (${b.outside})` : ''}${cameBy(b.source)}`}
           beside={<Beside b={b} />}
           foot={
             <Foot

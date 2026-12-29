@@ -7,6 +7,7 @@ import type { Look } from '@/core/look'
 import { ruleOf } from '@/core/run'
 import type { Entry, Id, Role } from '@/core/types'
 import { count } from '@/core/words'
+import { Bones, Lines } from '@/ui/bones'
 import { Button } from '@/ui/button'
 import { cx } from '@/ui/cx'
 import { Icon, Mark } from '@/ui/icon'
@@ -118,7 +119,7 @@ export const List = memo(function List({ f, id, seen, onLit }: ListProps) {
           {count(fresh, 'new change')}
         </Button>
       )}
-      <div ref={list} className={s.list} onKeyDown={keys} onFocus={e => setAt(lineOf(e))} data-rows="">
+      <div ref={list} data-guide="work" className={s.list} onKeyDown={keys} onFocus={e => setAt(lineOf(e))} data-rows="">
         {today && (
           <section className={s.part}>
             <h2 className={s.head}>
@@ -165,7 +166,14 @@ export const List = memo(function List({ f, id, seen, onLit }: ListProps) {
           </Button>
         </div>
       ) : (
-        lines <= most && <p className={cx(s.over, 'soft late')}>Looking further back.</p>
+        lines <= most && (
+          <div className={cx(s.more, 'late')}>
+            <p className="sr">Looking further back.</p>
+            <Bones>
+              <Lines many={entries.length ? 4 : 12} high={38} />
+            </Bones>
+          </div>
+        )
       )}
     </div>
   )

@@ -55,7 +55,7 @@ function offer(t: Talk, p: Pick<Period, 'from' | 'to'>, types: readonly RoomType
     return [
       `${left} free`,
       p.from === l.today && ready(x) < left && `${ready(x) || 'none'} ready now`,
-      forDesk(t) && `${l.money(l.cost(x.id, p.from, p.to), true)}${n > 1 ? ` for ${count(n, 'night')}` : ' a night'}`,
+      forDesk(t) && `${l.costs(x.id, p.from, p.to, guests, true)}${n > 1 ? ` for ${count(n, 'night')}` : ' a night'}`,
       least > n && `at least ${least} nights`,
     ].filter(Boolean).join(', ')
   }

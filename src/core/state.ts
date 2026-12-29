@@ -6,7 +6,7 @@ import { nameKey, natural } from './words'
 const keys: { [T in Table]?: Keys<Tables[T]> } = {
   guests: { name: g => nameKey(g.name) },
   rooms: { type: r => r.typeId, cleaner: r => r.cleanerId },
-  bookings: { guest: b => b.guestId, status: b => b.status },
+  bookings: { guest: b => b.guestId, status: b => b.status, lead: b => b.leadId, outside: b => b.outside },
   stays: { room: s => s.roomId, booking: s => s.bookingId },
   lines: { booking: l => l.bookingId },
   notes: { booking: n => n.bookingId },
@@ -22,6 +22,7 @@ const links: [from: Table, field: string, to: Table][] = [
   ['rooms', 'cleanedBy', 'staff'],
   ['bookings', 'guestId', 'guests'],
   ['bookings', 'typeId', 'types'],
+  ['bookings', 'leadId', 'bookings'],
   ['stays', 'roomId', 'rooms'],
   ['stays', 'bookingId', 'bookings'],
   ['lines', 'bookingId', 'bookings'],

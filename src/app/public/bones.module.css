@@ -1,0 +1,62 @@
+/* What is not said here is said in entry.module.css. */
+.picture {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+}
+.picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.light {
+  position: relative;
+}
+.light::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -80px -80px;
+  background: linear-gradient(rgb(251 246 243 / 0), var(--light) 60px);
+}
+.fields {
+  gap: 20px;
+}
+.fields span {
+  display: grid;
+  gap: 9px;
+}
+.front {
+  position: relative;
+  flex: none;
+  height: min(52svh, 96vw);
+  margin-top: var(--head);
+}
+.first {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-top: 26px;
+}
+.first > i:nth-child(3) {
+  margin-top: 12px;
+}
+.first span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (min-width: 1000px) and (min-height: 620px) {
+  .light::before {
+    inset: 0 -60px 0 0;
+    background: linear-gradient(90deg, rgb(251 246 243 / 0), var(--light) 90px);
+  }
+  .first::before {
+    inset: 0 -80px -80px;
+    background: linear-gradient(rgb(251 246 243 / 0), var(--light) 60px);
+  }
+}

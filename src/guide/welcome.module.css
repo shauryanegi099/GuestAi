@@ -1,0 +1,242 @@
+.page {
+  --box: transparent;
+  --light: var(--sheet);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100svh;
+  padding: 0 var(--edge) calc(16px + var(--safe-bottom));
+  background: var(--sheet);
+}
+/* The header, the words and the answers go before the next page comes. */
+.page > * {
+  transition:
+    opacity 0.3s,
+    transform 0.5s var(--settle);
+}
+.page[data-leaving='true'] > * {
+  opacity: 0;
+  transform: translateY(-14px);
+  pointer-events: none;
+}
+.head {
+  align-self: stretch;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--head);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.head > button {
+  margin-right: -12px;
+}
+
+/* ---- where the golden ball belongs. The front page has the same place, so that nothing jumps when this page comes. */
+.place {
+  position: absolute;
+  top: 13svh;
+  left: 50%;
+  width: min(29svh, 54vw, 320px);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: calc(13svh + min(29svh, 54vw, 320px) + 7.5svh - var(--head));
+  padding-bottom: 24px;
+  text-align: center;
+}
+.words :global(.answer) {
+  margin-left: 0;
+}
+.words[data-size='large'] {
+  --size: 52px;
+  --line: 56px;
+}
+.words[data-size='middle'] {
+  --size: 38px;
+  --line: 44px;
+}
+.words[data-size='small'] {
+  --size: 29px;
+  --line: 37px;
+}
+.said,
+.question {
+  max-width: 25em;
+  font-size: var(--size);
+  line-height: var(--line);
+  letter-spacing: -0.036em;
+}
+.said {
+  color: var(--soft);
+}
+.words:not([data-size='large']) .said {
+  font-weight: 230;
+}
+.words:not([data-size='large']) .question {
+  margin-top: 0.35em;
+  font-size: 38px;
+  line-height: 44px;
+}
+.word {
+  display: inline-block;
+  animation: word 0.62s var(--settle) backwards;
+}
+@keyframes word {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+
+/* ---- the answers. The field always stands at the same place, whatever is above it. */
+.below {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+/* Quiet buttons are a shade darker than their page, and this one is white. */
+.choices button:not([data-go]) {
+  background: rgb(var(--shade) / 0.06);
+}
+.choices button:not([data-go]):hover {
+  background: rgb(var(--shade) / 0.1);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  animation: word 0.6s 0.35s var(--settle) backwards;
+}
+.asks {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 30em;
+  text-align: center;
+  text-wrap: balance;
+}
+.asks p {
+  color: var(--soft);
+  font-size: 13px;
+  animation: word 0.6s 0.45s var(--settle) backwards;
+}
+.error {
+  margin-bottom: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+.form {
+  width: min(100%, 460px);
+  margin-top: 18px;
+}
+.field {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+}
+.field:focus-visible {
+  outline: none;
+}
+.field::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+/* The microphone. While it is on it has a golden edge. While somebody is heard a ring goes out from it, and is gone where the field ends. */
+.mic {
+  transition:
+    background-color 0.3s,
+    box-shadow 0.3s,
+    opacity 0.16s,
+    visibility 0.16s,
+    transform 0.25s var(--settle);
+}
+.mic[data-line='on'] {
+  background: rgb(var(--shade) / 0.05);
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
+.mic::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+  opacity: 0;
+}
+.mic[data-line='on'][data-turn='hears']::before {
+  animation: goes 1.3s ease-out infinite;
+}
+@keyframes goes {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--press);
+  margin-top: 10px;
+  gap: 4px;
+  color: var(--soft);
+}
+.count {
+  min-width: 3.4em;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .place {
+    top: 11svh;
+    width: min(23svh, 50vw);
+  }
+  .words {
+    margin-top: calc(11svh + min(23svh, 50vw) + 5.5svh - var(--head));
+  }
+  .words[data-size='large'] {
+    --size: 36px;
+    --line: 41px;
+  }
+  .words[data-size='middle'] {
+    --size: 27px;
+    --line: 33px;
+  }
+  .words[data-size='small'] {
+    --size: 21px;
+    --line: 28px;
+  }
+  .words:not([data-size='large']) .question {
+    font-size: 27px;
+    line-height: 33px;
+  }
+}
+@media (max-height: 740px) {
+  .place {
+    top: 9svh;
+    width: min(23svh, 50vw);
+  }
+  .words {
+    margin-top: calc(9svh + min(23svh, 50vw) + 5svh - var(--head));
+  }
+}

@@ -12,7 +12,6 @@ import { cx } from '@/ui/cx'
 import { useAwake } from '../../use-media'
 import { headOf, type View } from '../calendar/grid'
 import type { Sight } from '../calendar/sight'
-import cal from '../calendar/calendar.module.css'
 import { between, cellOf, cellSays, isMeant, isOne, leftText, type Choice, type Idea, type Result } from './view'
 import s from './prices.module.css'
 
@@ -227,6 +226,7 @@ export function Table({ look, sight, view, choice, result, proposed, onChoose, o
   return (
     <div
       ref={board}
+      data-guide="work"
       className={s.board}
       data-view={view ?? undefined}
       style={{ '--len': longest, '--types': types.length } as CSSProperties}
@@ -261,7 +261,7 @@ export function Table({ look, sight, view, choice, result, proposed, onChoose, o
         onBlur={() => onPoint(null)}
       >
         <div role="row" aria-rowindex={1} className={s.heads}>
-          <div role="columnheader" aria-colindex={1} data-corner="" className={cal.corner}>
+          <div role="columnheader" aria-colindex={1} data-corner="" className={s.corner}>
             <span className="sr">Room type</span>
           </div>
           {days.map(d => {
@@ -269,12 +269,12 @@ export function Table({ look, sight, view, choice, result, proposed, onChoose, o
             const here = cursor.type === null && cursor.day === d
             const week = h.week === 'Tonight' ? headOf(look, d + WEEK).week : h.week
             return (
-              <div key={d} role="columnheader" aria-colindex={d - origin + 2} aria-label={h.says} data-head={d} data-at={here ? '' : undefined} tabIndex={here ? 0 : -1} style={{ '--from': d } as CSSProperties} className={cx(cal.head, d === today && cal.today, d < today && cal.before, choice && isMeant(choice, d) && cal.chosen)}>
-                <span className={cal.week}>{h.week}</span>
-                <span className={cal.short}>{week}</span>
-                <span className={cx(cal.letter, h.month && cal.first)}>{h.month || week[0]}</span>
-                <span className={cal.date}>{h.date}</span>
-                {h.month && <span className={cal.month}>{h.month}</span>}
+              <div key={d} role="columnheader" aria-colindex={d - origin + 2} aria-label={h.says} data-head={d} data-at={here ? '' : undefined} tabIndex={here ? 0 : -1} style={{ '--from': d } as CSSProperties} className={cx(s.head, d === today && s.today, d < today && s.before, choice && isMeant(choice, d) && s.meant)}>
+                <span className={s.week}>{h.week}</span>
+                <span className={s.short}>{week}</span>
+                <span className={cx(s.letter, h.month && s.first)}>{h.month || week[0]}</span>
+                <span className={s.date}>{h.date}</span>
+                {h.month && <span className={s.month}>{h.month}</span>}
               </div>
             )
           })}

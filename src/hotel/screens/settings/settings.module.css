@@ -69,9 +69,7 @@
 }
 .lines [role='listitem'] > button > :first-child {
   padding-right: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .shut {
   display: grid;
@@ -91,7 +89,7 @@
 /* A button without a surface begins where the words begin. */
 .add > button,
 .section > button,
-.settings[data-part='building'] > header button {
+.settings:is([data-part='building'], [data-part='taxes'], [data-part='extras'], [data-part='move']) > header button {
   margin-left: -12px;
 }
 .left > :first-child {
@@ -99,6 +97,11 @@
 }
 .left {
   margin-top: 0;
+}
+.edge {
+  justify-self: start;
+  margin-left: -14px;
+  color: var(--soft);
 }
 .about {
   display: grid;

@@ -39,6 +39,19 @@
   padding-top: 8px;
   transition: opacity 0.2s;
 }
+/* While they are being counted */
+.soon {
+  display: grid;
+  align-content: center;
+  gap: 11px;
+  height: 64px;
+}
+.few > div {
+  grid-template-columns: 1fr 48px 60px;
+}
+.few i:nth-child(n + 4) {
+  display: none;
+}
 .figures button {
   position: relative;
   display: grid;

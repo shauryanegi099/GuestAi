@@ -2,27 +2,36 @@
 import { z } from 'zod'
 import { fromIso, iso, weekday, type Day } from '@/core/days'
 import { JOBS, jobOf, type JobName, type Step } from '@/core/jobs'
+import { taxesNow } from '@/core/jobs/costs'
 import { FACTS } from '@/core/jobs/hotel'
 import type { Look } from '@/core/look'
 import { unitOf } from '@/core/money'
-import { readMoney, readPercent } from '@/core/read'
+import { readMoney, readPercent, readRate } from '@/core/read'
+import { taxText } from '@/core/tax'
 import type { Id, Role } from '@/core/types'
-import { list, searchKey } from '@/core/words'
+import { list, sameName, searchKey } from '@/core/words'
 
 /** Claude named something that is not there or cannot be read. The message goes back to Claude. */
 export class Unclear extends Error {}
 
 type Json = Record<string, unknown>
-type Kind = 'booking' | 'guest' | 'room' | 'type' | 'staff' | 'day' | 'money' | 'time'
+type Kind = 'booking' | 'guest' | 'room' | 'type' | 'staff' | 'tax' | 'extra' | 'day' | 'money' | 'rate' | 'time'
 /** What a detail of a job is, by its name. Details with a fixed list of words, such as clean.to, are left alone. */
 const KIND: Record<string, Kind> = {
-  booking: 'booking', a: 'booking', b: 'booking', guest: 'guest', room: 'room', type: 'type', staff: 'staff', from: 'day', to: 'day',
-  cents: 'money', fee: 'money', price: 'money', eta: 'time', leaveBy: 'time', checkInFrom: 'time', checkOutBy: 'time', cleanFrom: 'time', cleanUntil: 'time',
+  booking: 'booking', a: 'booking', b: 'booking', guest: 'guest', room: 'room', type: 'type', staff: 'staff', tax: 'tax', extra: 'extra', from: 'day', to: 'day', until: 'day',
+  cents: 'money', fee: 'money', price: 'money', amount: 'rate', eta: 'time', leaveBy: 'time', checkInFrom: 'time', checkOutBy: 'time', cleanFrom: 'time', cleanUntil: 'time',
 }
 const HOW: Record<Kind, string> = {
   booking: 'Booking number', guest: 'Number of a booking of this guest',
   room: 'Room number', type: 'Name of the room type', staff: 'Name of the colleague',
+  tax: 'Name of the tax or fee, as this hotel calls it', extra: 'Name of the extra, as this hotel calls it',
   day: 'YYYY-MM-DD', money: 'Amount in the currency of the hotel, like 112.50', time: 'HH:MM, 24 hours',
+  rate: 'With per percent the percentage, like 8.875. Otherwise an amount in the currency of the hotel, like 3.50',
+}
+/** A fee is money when a booking is cancelled, and yes or no when it is about a tax. */
+const kindOf = (name: JobName, key: string, p: Json): Kind | undefined => {
+  const { main } = partsOf(p)
+  return SPECIAL[name] || main['enum'] || main['type'] === 'boolean' ? undefined : KIND[key]
 }
 
 /** Details that Claude passes on as it got them. */
@@ -55,6 +64,22 @@ function staffBy(l: Look, text: string) {
   if (!s || other) throw new Unclear(other ? `More than one colleague is called ${text}.` : `Nobody called ${text} works here.`)
   return s
 }
+/** One that was changed for later nights is there twice. Then the newer one is meant. */
+function taxBy(l: Look, text: string) {
+  const t = taxesNow(l).findLast(t => sameName(t.name, text) || searchKey(taxText(t, l.hotel.currency)) === searchKey(text))
+  if (!t) throw new Unclear(`There is no tax or fee "${text}". ${taxesNow(l).length ? `There is ${list([...new Set(taxesNow(l).map(t => t.name))])}.` : 'None is set up.'}`)
+  return t
+}
+function extraBy(l: Look, text: string) {
+  const x = l.hotel.extras.find(x => sameName(x.name, text))
+  if (!x) throw new Unclear(`"${text}" is not on the list of extras. ${l.hotel.extras.length ? `There is ${list(l.hotel.extras.map(x => x.name))}.` : 'The list is empty.'}`)
+  return x
+}
+function rateBy(text: string) {
+  const p = readRate(text)
+  if (!p.ok) throw new Unclear(p.error)
+  return p.value
+}
 export function dayBy(l: Look, text: string): Day {
   const d = fromIso(text.trim())
   if (d === null) throw new Unclear(`${text} is not a date. Write it like ${iso(l.today)}.`)
@@ -71,7 +96,9 @@ function timeBy(text: string) {
   if (!(minutes < 1440 && Number(m) < 60)) throw new Unclear(`${text} is not a time. Write it like 14:30.`)
   return minutes
 }
-function valueOf(l: Look, key: string, kind: Kind, value: unknown): unknown {
+/** When somebody arrives. Half past midnight belongs to the evening before. */
+export const etaBy = (l: Look, text: string) => (t => (t < l.hotel.dayStarts ? t + 1440 : t))(timeBy(text))
+function valueOf(l: Look, key: string, kind: Kind, value: unknown, all: Json = {}): unknown {
   if (typeof value === 'number') value = String(value)
   if (typeof value !== 'string') throw new Unclear(`${key}: ${HOW[kind]}.`)
   const made = kind === 'booking' || kind === 'guest' ? link(value) : undefined
@@ -82,13 +109,12 @@ function valueOf(l: Look, key: string, kind: Kind, value: unknown): unknown {
     case 'room': return roomBy(l, value).id
     case 'type': return typeBy(l, value).id
     case 'staff': return staffBy(l, value).id
+    case 'tax': return taxBy(l, value).id
+    case 'extra': return extraBy(l, value).id
+    case 'rate': return all['per'] === 'percent' ? rateBy(value) : moneyBy(l, value, 1)
     case 'day': return dayBy(l, value)
     case 'money': return moneyBy(l, value, key === 'fee' ? 0 : 1)
-    case 'time': {
-      const t = timeBy(value)
-      // Half past midnight belongs to the evening before.
-      return key === 'eta' && t < l.hotel.dayStarts ? t + 1440 : t
-    }
+    case 'time': return key === 'eta' ? etaBy(l, value) : timeBy(value)
   }
 }
 
@@ -175,7 +201,7 @@ const partsOf = (p: Json) => {
 /** One detail of a job, for Claude: short, and in the words above. */
 function detail(name: JobName, key: string, p: Json): Json {
   const { main, empty } = partsOf(p)
-  const kind = !SPECIAL[name] && !main['enum'] ? KIND[key] : undefined
+  const kind = kindOf(name, key, p)
   const says = [kind ? HOW[kind] : !SPECIAL[name] && Object.hasOwn(IDS, key) ? IDS[key] : key === 'facts' ? `Only the ones that change, by these names: ${Object.keys(FACTS).join(', ')}. An empty text removes one.` : ((p['description'] ?? main['description']) as string | undefined), p['default'] !== undefined && p['default'] !== '' && p['default'] !== null ? `Usually ${JSON.stringify(p['default'])}.` : ''].filter(Boolean).join(' ')
   const type = kind ? 'string' : main['type']
   return {
@@ -212,9 +238,9 @@ export function toStep(l: Look, role: Role, raw: { job: string; args: Json }): S
     return { job: name, args: other.turn(l, a.data) } as Step
   }
   const args = Object.entries(raw.args).map(([key, value]) => {
-    const kind = partsOf(properties[key]!).main['enum'] ? undefined : KIND[key]
+    const kind = kindOf(name, key, properties[key]!)
     if (kind === 'guest' && name !== 'newBooking' && typeof value === 'string' && link(value)) throw new Unclear('Give the details of a new guest in newBooking itself.')
-    return [key, value === null || value === undefined || !kind ? value : valueOf(l, key, kind, value)] as const
+    return [key, value === null || value === undefined || !kind ? value : valueOf(l, key, kind, value, raw.args)] as const
   })
   return { job: name, args: Object.fromEntries(args) } as Step
 }

@@ -5,7 +5,8 @@ import type { HotelState } from './state'
 import { selling, sparing } from './place'
 import { findIn } from './find'
 import { roomsByNumber } from './read'
-import { STATUS, type Booking, type Guest, type Hotel, type Id, type Line, type Notice, type Room, type RoomState, type RoomType, type Staff, type Stay, type Thread } from './types'
+import { chargedTo, NOTHING, onTopOf, sumUp, taxesOn, type Charge, type With } from './tax'
+import { STATUS, type Booking, type Guest, type Hotel, type Id, type Line, type Notice, type Room, type RoomState, type RoomType, type Staff, type Stay, type Tax, type Thread } from './types'
 import { count, lowerFirst, nameKey, natural, sameName } from './words'
 
 export interface Moment {
@@ -30,8 +31,14 @@ export interface BillRow {
 export interface Bill {
   /** The room for all nights. */
   room: Cents
-  /** used false: the guest gave this night up, and it stays on the bill. */
-  nights: { day: Day; cents: Cents; used: boolean }[]
+  /** used false: the guest gave this night up, and it stays on the bill. onTop: what taxes and fees add to it. */
+  nights: { day: Day; cents: Cents; onTop: Cents; used: boolean }[]
+  /** The nights, with what comes on top of them. Everything else on the bill was sold or taken off by somebody. */
+  stay: Cents
+  /** Taxes and fees, in the order of the settings. Some of them are in the prices already. */
+  taxes: Charge[]
+  /** What comes off the prices because this guest pays no taxes, and there are some in them. */
+  spared: Cents
   /** Everything else, oldest first. */
   rows: BillRow[]
   charged: Cents
@@ -86,7 +93,16 @@ export const rateId = (typeId: Id, day: Day) => `${typeId}:${day}`
 export const ended = (text: string) => (/[.!?…。！？]["'”’)]?$/u.test(text) ? text : `${text}.`)
 const meets = (s: Stay, from: Day, to: Day) => s.from < s.to && s.from < to && from < s.to
 /** The balance of a booking that is over. It only changes with one of its lines. */
-const balances = new WeakMap<Booking, { lines: readonly Line[]; due: Cents }>()
+const balances = new WeakMap<Booking, { lines: readonly Line[]; taxes: readonly Tax[]; due: Cents }>()
+/** The hotel day on which something was written on a bill. Reading a clock takes a while. */
+const written = new WeakMap<Line, Day>()
+/** Most hotels change their taxes once a year, and every other change of the hotel brings the same ones again. */
+export const sameTaxes = (a: readonly Tax[], b: readonly Tax[]) => a === b || (a.length === b.length && a.every((t, i) => t === b[i] || JSON.stringify(t) === JSON.stringify(b[i])))
+/** " with taxes" behind a sum that has more in it than the price. */
+const withWhat = (all: readonly Charge[]) => {
+  const own = all.filter(c => !c.tax.included && c.cents)
+  return !own.length ? '' : own.every(c => c.tax.fee) ? ' with fees' : own.some(c => c.tax.fee) ? ' with taxes and fees' : ' with taxes'
+}
 
 export class Look implements Moment {
   readonly now: number
@@ -449,21 +465,73 @@ export class Look implements Moment {
   }
 
   // ---- the bill
-  bill(b: Booking): Bill {
+  /** taxes: others than the ones of today, to see what they would do. */
+  bill(b: Booking, taxes = this.hotel.taxes): Bill {
     const lines = this.h.by('lines', 'booking', b.id)
-    const nights = billed(b).map((cents, i) => ({ day: b.from + i, cents, used: b.from + i < b.to }))
+    const all: (readonly Charge[])[] = []
+    /** Keeps them, and says how much of it is not in the price. */
+    const count = (one: With) => {
+      if (one.all.length) all.push(one.all)
+      if (b.taxFree && one.inside) spared += one.all.reduce((n, c) => n - (c.tax.included ? c.cents : 0), one.inside)
+      return one.onTop
+    }
+    let spared = 0
+    const nights = billed(b).map((cents, i) => ({ day: b.from + i, cents, onTop: count(this.taxesOfNight(b, i, cents, taxes)), used: b.from + i < b.to }))
     const room = nights.reduce((n, x) => n + x.cents, 0)
-    let charged = room
+    const stay = nights.reduce((n, x) => n + x.onTop, room)
+    const rows = standing(lines)
+    let charged = stay
     let paid = 0
     for (const l of lines) l.kind === 'payment' || l.kind === 'refund' ? (paid -= l.cents) : (charged += l.cents)
-    return { room, nights, rows: standing(lines), charged, paid, due: charged - paid }
+    if (taxes.length) for (const r of rows) if (!r.gone) charged += count(this.taxesOfLine(b, r.line, taxes))
+    return { room, nights, stay, taxes: all.length ? sumUp(taxes, all) : [], spared, rows, charged, paid, due: charged - paid }
+  }
+  /** place: which night of the booking, counted from 0. Whoever has left pays what was charged when they were here, also for the nights they did not use. */
+  taxesOfNight(b: Booking, place: number, cents: Cents, taxes = this.hotel.taxes): With {
+    if (!taxes.length || place < b.taxedNights) return NOTHING
+    const day = b.from + place
+    return chargedTo(taxesOn(taxes, cents, b.status === 'out' ? Math.min(day, b.to - 1) : day, { people: b.people, place }), !!b.taxFree)
+  }
+  taxesOfLine(b: Booking, line: Line, taxes = this.hotel.taxes): With {
+    if (!taxes.length || !line.taxed) return NOTHING
+    let day = written.get(line)
+    if (day === undefined) written.set(line, (day = momentAt(this.hotel, line.at).today))
+    return chargedTo(taxesOn(taxes, line.cents, day, null), !!b.taxFree)
+  }
+  /** What of the taxes on a bill is left when money was taken off it: the same share as of everything else. */
+  taxShare({ charged, rows }: Bill): number {
+    const off = rows.reduce((n, r) => n + (r.gone || r.line.cents >= 0 || r.line.kind === 'payment' ? 0 : -r.line.cents), 0)
+    return off ? Math.max(0, charged) / (Math.max(0, charged) + off) : 1
+  }
+  /** What nights cost somebody who has not booked them yet. */
+  quote(typeId: Id, from: Day, to: Day, people: number): { room: Cents; onTop: Cents; total: Cents; taxes: Charge[] } {
+    const prices = this.prices(typeId, from, to)
+    const taxes = this.hotel.taxes.length ? sumUp(this.hotel.taxes, prices.map((cents, place) => taxesOn(this.hotel.taxes, cents, from + place, { people, place }))) : []
+    const [room, onTop] = [prices.reduce((a, c) => a + c, 0), onTopOf(taxes)]
+    return { room, onTop, total: room + onTop, taxes }
+  }
+  /** "$326.34 with taxes", or only the price where nothing comes on top. people null: nobody has said how many, so "$294.00 plus taxes". */
+  costs(typeId: Id, from: Day, to: Day, people: number | null, short = false): string {
+    const { room, total, taxes } = this.quote(typeId, from, to, people ?? 1)
+    return people === null ? `${this.money(room, short)}${withWhat(taxes).replace(' with', ' plus')}` : `${this.money(total, short)}${withWhat(taxes)}`
+  }
+  /** "$326.34 with taxes", or "$294.00 in total" */
+  inAll(typeId: Id, from: Day, to: Day, people: number | null, short = false): string {
+    const text = this.costs(typeId, from, to, people, short)
+    return text.includes(' ') ? text : `${text} in total`
+  }
+  /** What one night costs with everything that comes with it: the fee when somebody does not come. */
+  firstNight(b: Booking): Cents {
+    const [n] = this.bill(b).nights
+    return n ? n.cents + n.onTop : (b.prices[0] ?? 0)
   }
   /** Bookings that are over but not settled: the guest still owes money, or the hotel does. The largest amounts first. */
   unsettled(): { booking: Booking; due: Cents }[] {
+    const { taxes } = this.hotel
     return (['out', 'cancelled', 'noshow'] as const).flatMap(s => this.h.by('bookings', 'status', s)).flatMap(booking => {
       const lines = this.h.by('lines', 'booking', booking.id)
       let known = balances.get(booking)
-      if (known?.lines !== lines) balances.set(booking, (known = { lines, due: this.bill(booking).due }))
+      if (known?.lines !== lines || !sameTaxes(known.taxes, taxes)) balances.set(booking, (known = { lines, taxes, due: this.bill(booking).due }))
       return known.due ? [{ booking, due: known.due }] : []
     }).sort((a, b) => Math.abs(b.due) - Math.abs(a.due) || a.booking.ref - b.booking.ref)
   }
@@ -812,7 +880,11 @@ export class Look implements Moment {
   }
   /** The room to give a new booking of this type, or null. */
   pickRoom(typeId: Id, from: Day, to: Day): Room | null {
-    return this.freeRooms(typeId, from, to).filter(r => this.spare(r, from, to)).sort((a, b) => this.bad(a, from) - this.bad(b, from) || this.wait(a, from) - this.wait(b, from) || this.waste(a.id, from, to) - this.waste(b.id, from, to) || natural(a.number, b.number))[0] ?? null
+    return this.roomsToPick(typeId, from, to)[0] ?? null
+  }
+  /** All rooms that a new booking of this type can have, the best one first. */
+  roomsToPick(typeId: Id, from: Day, to: Day): Room[] {
+    return this.freeRooms(typeId, from, to).filter(r => this.spare(r, from, to)).sort((a, b) => this.bad(a, from) - this.bad(b, from) || this.wait(a, from) - this.wait(b, from) || this.waste(a.id, from, to) - this.waste(b.id, from, to) || natural(a.number, b.number))
   }
 
   // ---- prices

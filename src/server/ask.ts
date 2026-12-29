@@ -2,6 +2,7 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
 import { Broken, Stuck, talk, type Desk, type Piece, type Send, type Turn } from '@/ai/claude/talk'
+import type { Attached } from '@/ai/list'
 import type { Context, Reply } from '@/ai/types'
 import { Look } from '@/core/look'
 import { HotelState } from '@/core/state'
@@ -12,8 +13,9 @@ import { readHotel, readLog } from './hotel'
 import { Busy, inPace } from './pace'
 import { claudeIsOn, find, reportFor } from './read'
 
-/** One person waits for this, so it ends after a minute, whatever happens. */
+/** One person waits for this, so it ends after a minute, whatever happens. A list of a hundred guests takes longer to read. Vercel stops everything after five minutes. */
 const LONGEST = 60_000
+const WITH_FILE = 240_000
 const PER_MINUTE = 12
 /** For one hotel, and for all demo hotels together, because anybody can open many of those. 0 means none. */
 const perDay = () => {
@@ -32,7 +34,7 @@ function state() {
   return s
 }
 /** Finds the key or the sign-in by itself. */
-const client = () => (state().client ??= new Anthropic({ timeout: LONGEST, maxRetries: 2 }))
+export const client = () => (state().client ??= new Anthropic({ timeout: WITH_FILE, maxRetries: 2 }))
 
 /** Whether this hotel may ask something more today. Counts the question. It stands in the database, so that a restart or a second server does not begin again. */
 export async function mayAsk(me: Me, now = Date.now()): Promise<boolean> {
@@ -63,6 +65,7 @@ export interface Question {
   text: string
   context: Context
   before: Turn[]
+  file?: Attached | undefined
 }
 /** null when the hotel is gone. */
 export async function answer(me: Me, q: Question, tell: (p: Piece) => void, send: Send, now = Date.now()): Promise<Reply | null> {
@@ -78,9 +81,10 @@ export async function answer(me: Me, q: Question, tell: (p: Piece) => void, send
       return more.length ? Look.at(mine.with(more), now) : desk.look
     },
     report: (from, to) => reportFor(me, from, to),
+    ...(q.file && me.role !== 'cleaner' && { file: q.file }),
   }
   // Nothing of the hotel goes out for somebody who was removed in the meantime, not to Claude and not to them.
-  const reply = await talk({ desk, ...q, tell, send: async (p, onText) => {
+  const reply = await talk({ desk, text: q.text, context: q.context, before: q.before, tell, send: async (p, onText) => {
     await stillIn(me)
     return send(p, onText)
   } })
@@ -103,7 +107,7 @@ const said = (e: unknown) => (e instanceof SignedOut ? { error: 'You are signed 
 
 const HEADERS = { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' }
 /** Answers piece by piece, one JSON object in each line: { doing }, { text }, { again }, and at the end { reply } or { error }. */
-export function streamAnswer(me: Me, q: Question, request: Request, sendFor: (signal: AbortSignal) => Send = sendWith, longest = LONGEST): Response {
+export function streamAnswer(me: Me, q: Question, request: Request, sendFor: (signal: AbortSignal) => Send = sendWith, longest = q.file ? WITH_FILE : LONGEST): Response {
   const here = new AbortController()
   const { open } = state()
   const late = AbortSignal.timeout(longest)

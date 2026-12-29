@@ -38,9 +38,9 @@ function large(): HotelState {
       const [id, at] = [`b${n}`, NOW - 86_400_000 * 30]
       guests.push({ id: `g${n}`, name: `Guest${n % 900} Family${n}`, email: `g${n}@example.com`, phone: '', forgotten: false })
       const prices = Array.from({ length: to - from }, () => 12_000)
-      bookings.push({ id, ref: 5000 + n, guestId: `g${n}`, status, typeId: r.typeId, from, to, people: 2, eta: 960, source: 'Phone', prices, idSeen: status !== 'booked', madeAt: at, inAt: status === 'booked' ? null : at, outAt: status === 'out' ? at : null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null })
+      bookings.push({ id, ref: 5000 + n, guestId: `g${n}`, status, typeId: r.typeId, from, to, people: 2, eta: 960, source: 'Phone', prices, idSeen: status !== 'booked', madeAt: at, inAt: status === 'booked' ? null : at, outAt: status === 'out' ? at : null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null, outside: null, leadId: null, taxedNights: 0, taxFree: '' })
       stays.push({ id: `s${n}`, roomId: r.id, bookingId: id, from, to, reason: '' })
-      if (status === 'out') lines.push({ id: `l${n}`, bookingId: id, kind: 'payment', text: 'Card', cents: -12_000 * (to - from), at, by: 'Lena', voids: null, of: null })
+      if (status === 'out') lines.push({ id: `l${n}`, bookingId: id, kind: 'payment', text: 'Card', cents: -12_000 * (to - from), at, by: 'Lena', voids: null, of: null, taxed: false })
       if (n % 9 === 0) {
         threads.push({ id: `t${n}`, guestId: `g${n}`, name: `Guest${n % 900} Family${n}`, via: 'Email', open: n % 90 === 0, enquiry: null, at, forgotten: false })
         messages.push({ id: `m${n}`, threadId: `t${n}`, from: 'guest', text: 'When is breakfast?', at, by: 'Guest' })

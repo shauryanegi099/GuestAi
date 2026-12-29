@@ -144,6 +144,13 @@ test('a snapshot does not see what is saved while it reads', async () => {
   await expect(snapshot(sql => sql.query(`update counters set n = 3 where id = 'calm'`))).rejects.toMatchObject({ code: '25006' })
 })
 
+test('the time limits hold inside a transaction, and stay behind with nobody', async () => {
+  const limits = async (sql: { query: typeof query }) =>
+    Object.values((await sql.query<Record<string, string>>(`select current_setting('statement_timeout') as a, current_setting('lock_timeout') as b, current_setting('idle_in_transaction_session_timeout') as c`)).rows[0]!)
+  expect(await tx(limits)).toEqual(['20s', '10s', '20s'])
+  expect(await limits({ query })).toEqual(['0', '0', '0'])
+})
+
 test('a connection that breaks in the middle ends that transaction and nothing else', async () => {
   const broken = tx(async sql => {
     const { rows } = await sql.query<{ pid: number }>(`insert into counters values ('broken', 1) returning pg_backend_pid() as pid`)

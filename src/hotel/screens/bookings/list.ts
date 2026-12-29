@@ -1,8 +1,8 @@
 // The list of bookings as plain data: who is in it, in which order, who comes first because they need something, and what a line says. Pure.
 import { dayOf, partsOf, shortDate, weekdayName, type Day } from '@/core/days'
-import { isOpen, type Look } from '@/core/look'
+import { isOpen, sameTaxes, type Look } from '@/core/look'
 import type { Cents } from '@/core/money'
-import { STATUS, type Booking, type Id, type Line } from '@/core/types'
+import { STATUS, type Booking, type Id, type Line, type Tax } from '@/core/types'
 import { count, natural, people } from '@/core/words'
 import { BACK } from '../../parts/past'
 import { isUsual, type Column, type Filter, type Time } from './filter'
@@ -20,14 +20,15 @@ export type Item =
 type Row = Extract<Item, { kind: 'booking' }>
 
 // ---- money
-const known = new WeakMap<Booking, { lines: readonly Line[]; charged: Cents; due: Cents }>()
-/** What a booking costs and what is open. It only changes with the booking or one of its lines, so it is worked out once. */
+const known = new WeakMap<Booking, { lines: readonly Line[]; taxes: readonly Tax[]; charged: Cents; due: Cents }>()
+/** What a booking costs and what is open. It only changes with the booking, one of its lines or the taxes, so it is worked out once. */
 export function sums(l: Look, b: Booking): { charged: Cents; due: Cents } {
   const lines = l.h.by('lines', 'booking', b.id)
+  const { taxes } = l.hotel
   let now = known.get(b)
-  if (now?.lines !== lines) {
+  if (now?.lines !== lines || !sameTaxes(now.taxes, taxes)) {
     const { charged, due } = l.bill(b)
-    known.set(b, (now = { lines, charged, due }))
+    known.set(b, (now = { lines, taxes, charged, due }))
   }
   return now
 }

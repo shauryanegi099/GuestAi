@@ -1,7 +1,7 @@
 // Questions about numbers: how full the hotel is, what it earns, where guests come from, and what a night costs.
 import type { Day } from '@/core/days'
 import { isLive, type Look } from '@/core/look'
-import { report, shifted, totals, type Report, type Slice } from '@/core/report'
+import { report, shifted, taxesTogether, totals, type Report, type Slice } from '@/core/report'
 import type { Booking, RoomType } from '@/core/types'
 import { count, list, percent, upperFirst, whole } from '@/core/words'
 import type { Reply } from '../types'
@@ -108,7 +108,7 @@ function counted(l: Look, p: Period): Report {
     const is = money.get(m.text)
     money.set(m.text, is ? { text: m.text, cents: is.cents + m.cents, count: is.count + m.count } : m)
   }
-  return { from: p.from, to: p.to, days: runs.flatMap(r => r.days), sources: slices('sources'), types: slices('types'), money: [...money.values()].sort((a, b) => b.cents - a.cents) }
+  return { from: p.from, to: p.to, days: runs.flatMap(r => r.days), sources: slices('sources'), types: slices('types'), ...taxesTogether(runs), money: [...money.values()].sort((a, b) => b.cents - a.cents) }
 }
 function earned(t: Talk, f: Fit): Reply {
   onlyDesk(t)
@@ -172,11 +172,24 @@ function byType(t: Talk, f: Fit): Reply {
   const top = order[0]!
   return say(`${name(top.key)} ${money ? 'brought' : 'sold'} the ${least ? 'least' : 'most'} ${p.dates}${so}: ${money ? l.money(top.cents) : count(top.nights, 'night')}, ${percent(of(top) / sum)} of all.`, { ...rows(order, s => ({ text: name(s.key), sub: about(s) })), ...look })
 }
-/** Nobody writes the costs down here, and no taxes. */
+/** What of all the money belongs to an office. The fees of the hotel are counted beside it. */
+function taxesOf(t: Talk, f: Fit): Reply {
+  const l = t.look
+  if (!l.hotel.taxes.length) return say('Taxes are not set up here. All amounts are before tax.', { show: { screen: 'reports' } })
+  const p = nights(t, f, true)
+  const old = tooOld(t, p)
+  if (old) return old
+  const { taxes, free } = counted(l, p)
+  const look = inReports(p, 'Bills')
+  const sum = taxes.filter(x => !x.fee).reduce((n, x) => n + x.cents, 0)
+  const without = free.nights ? ` ${count(free.nights, 'night')} had no taxes.` : ''
+  return say(`${l.money(sum)} of taxes ${p.dates}${p.to > l.today && p.from < l.today ? ' so far' : ''}.${without}`, { ...rows(taxes, x => ({ text: `${x.name} ${x.rate}`, sub: `${l.money(x.cents)}${x.fee ? ', stays with the hotel' : ` on ${l.money(x.on)}`}` })), ...look })
+}
+/** Nobody writes the costs down here. */
 function unknown(t: Talk, f: Fit): Reply {
   onlyDesk(t)
-  const tax = f.said(t, 'tax', 'taxes', 'vat')
-  return say(tax ? 'Taxes are not set up here. All amounts are before tax.' : 'Costs are not kept here, so nobody can see the profit. The reports show what the rooms brought.', { show: { screen: 'reports' } })
+  if (f.said(t, 'tax', 'taxes', 'vat')) return taxesOf(t, f)
+  return say('Costs are not kept here, so nobody can see the profit. The reports show what the rooms brought.', { show: { screen: 'reports' } })
 }
 /** The files are made on the page. */
 function file(t: Talk, f: Fit): Reply {
@@ -287,8 +300,9 @@ const inPrices = (p: { from: Day; to: Day }, ...looked: string[]) => ({ show: { 
 function costs(l: Look, x: RoomType, p: Period): string {
   const each = p.days.map(d => l.price(x.id, d))
   const [low, high] = [Math.min(...each), Math.max(...each)]
-  if (each.length === 1) return l.money(low)
-  const together = p.days.length === p.to - p.from && p.days.length < 32 ? `, ${l.money(l.cost(x.id, p.from, p.to))} together` : ''
+  if (each.length === 1) return l.costs(x.id, p.days[0]!, p.days[0]! + 1, null)
+  const plus = l.costs(x.id, p.days[0]!, p.days[0]! + 1, null).split(' ').slice(1).join(' ')
+  const together = `${p.days.length === p.to - p.from && p.days.length < 32 ? `, ${l.money(l.cost(x.id, p.from, p.to))} together` : ''}${plus && `, ${plus}`}`
   return `${low === high ? l.money(low) : `${l.money(low)} to ${l.money(high)}`} a night${together}`
 }
 function price(t: Talk, f: Fit): Reply {
@@ -486,7 +500,7 @@ export const numberQuestions: Rule[] = [
   `, (f, t) => howLong(t, f)),
   question(`
     [what (is|was)] [our] [net|gross|total] (profit|profits|margin) [(in|on|for|of|from)] ${PAST}
-    how much (profit|tax|vat) (do|did|have|will) we (make|made|owe|pay|collect|collected) ${PAST}
+    how much (profit|tax|taxes|vat) (do|did|have|will) we (make|made|owe|pay|collect|collected) ${PAST}
     how much (is|was) [our] (profit|tax|vat) ${PAST}
     [what (is|are)] [our] (tax|taxes|vat) [(in|on|for|of|from)] ${PAST}
   `, (f, t) => unknown(t, f)),

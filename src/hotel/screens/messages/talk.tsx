@@ -12,6 +12,7 @@ import { Lit } from '@/ui/lit'
 import { useApp, useLook } from '../../app'
 import { messagesOf } from '../../open/booking/lines'
 import { moment } from '../../open/booking/notes'
+import { useChanged } from '../../parts/changed'
 import { Act } from '../../parts/act'
 import { Write } from '../../parts/write'
 import { Home, useFall } from '../../theatre/hall'
@@ -44,6 +45,7 @@ export function Talk({ thread, booking, kind, beside, scene, others, next, onNex
   const el = useRef<HTMLElement>(null)
   const said = useRef<HTMLDivElement>(null)
   const [all, setAll] = useState<Id | null>(null)
+  const comes = useChanged(thread.id)
   const lit = thread.open && !beside
   const room = booking && (booking.status === 'in' || booking.status === 'booked') ? look.roomOf(booking) : null
   useFall(el, lit ? (room?.id ?? null) : null)
@@ -112,14 +114,14 @@ export function Talk({ thread, booking, kind, beside, scene, others, next, onNex
     )
   }
   return (
-    <Lit ref={el} on={lit} className={s.talk} aria-labelledby="talk-name" data-talk={lit ? 'lit' : ''}>
+    <Lit ref={el} on={lit} data-guide="talk" className={s.talk} aria-labelledby="talk-name" data-talk={lit ? 'lit' : ''}>
       {scene && <Home className={s.near} scene={scene} />}
       <Button kind="bare" className={s.back} onClick={() => places.out({ t: null })}>
         <Icon name="back" />
         {others > 0 ? `${others} more waiting` : 'All messages'}
       </Button>
       <div className={s.inner} data-inner="">
-        <div key={thread.id} className={s.words}>
+        <div key={thread.id} className={cx(s.words, comes && s.comes)}>
           <header className={s.who}>
             <div className={s.name}>
               <h2 id="talk-name" className="name" tabIndex={-1}>

@@ -15,7 +15,8 @@ export function Held({ hand }: { hand: Hand }) {
     held &&
     createPortal(
       <div ref={shows} className={cx(s.held, is !== 'held' && s.lands)} aria-hidden="true">
-        {held.bar.text}
+        <i className={s.shape} />
+        <span>{held.bar.text}</span>
       </div>,
       document.body,
     )

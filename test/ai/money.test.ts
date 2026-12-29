@@ -82,7 +82,8 @@ test('charges', () => {
   expect(wrong(`
     charge elena $24 for the minibar => asks: Add $24.00 for Minibar to the bill of Elena Ruiz
     charge 109 $12.50 for laundry => asks: Add $12.50 for Laundry to the bill of Elena Ruiz
-    charge Elena for breakfast => chooses: How much is the breakfast? [$29.00: Like last time]
+    charge Elena for lunch => says: How much is the lunch?
+    charge Elena for breakfast => asks: Add Breakfast, 4 × $14, $56.00, to the bill of Elena Ruiz / That is for 2 people and 2 nights. [Only one: $14.00] [Only 2, for one night: $28.00]
     charge elena $20 => chooses: What are the $20.00 for? [Breakfast] [Minibar] [Parking]
     charge elena twenty dollars for parking => asks: Add $20.00 for Parking to the bill of Elena Ruiz
     add breakfast for $15 to elena's bill => asks: Add $15.00 for Breakfast to the bill of Elena Ruiz

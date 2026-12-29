@@ -159,6 +159,8 @@
   min-height: 104px;
   display: flex;
   flex-direction: column;
+}
+.comes {
   animation: come 0.2s;
 }
 @keyframes come {

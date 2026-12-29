@@ -10,6 +10,7 @@ import type { Me } from './accounts'
 import { query, snapshot } from './db'
 import { readHotel, readLog, type Answer } from './hotel'
 import { BACK, findOlder, loadOlder, loadPeriod } from './rows'
+import { sleeps } from './where'
 
 export interface Start {
   /** Without the fingerprint of the session. */
@@ -20,6 +21,8 @@ export interface Start {
   entries: Entry[]
   /** Sentences that the reader in the browser cannot work out may go to Claude. */
   claude: boolean
+  /** The server cannot call this browser, so it has to ask. */
+  asks: boolean
 }
 
 /** Closed until whoever runs this server opens it. Until then nothing goes to Claude, and nothing costs money. */
@@ -33,7 +36,7 @@ export async function startFor(me: Me, older: readonly Id[] = []): Promise<Start
   const more = missing.length ? (await snapshot(sql => loadOlder(sql, me.hotelId, missing))).filter(c => !h.get(c.t, c.id)) : []
   const entries = await readLog({ query }, me.hotelId, { most: 60, role: me.role })
   const { session: _, oldCookie: __, ...you } = me
-  return { me: you, version: h.version, data: pack(dataFor(me.role, (more.length ? h.with(more) : h).data())), now: Date.now(), entries: entriesFor(me.role, entries.filter(e => e.version <= h.version)), claude: claudeIsOn() }
+  return { me: you, version: h.version, data: pack(dataFor(me.role, (more.length ? h.with(more) : h).data())), now: Date.now(), entries: entriesFor(me.role, entries.filter(e => e.version <= h.version)), claude: claudeIsOn(), asks: sleeps() }
 }
 
 /** With our own time, because the clock of a browser can be wrong. */

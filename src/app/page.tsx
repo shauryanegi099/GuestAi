@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { whoHas } from '@/server/accounts'
+import { voiceIsOn } from '@/server/voice'
 import { tokenFor } from '@/server/web'
 import { siteOf } from './public/site'
 import { Public } from './public/public'
@@ -14,5 +15,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-  return <Public story={story()} inside={!!(await whoHas(tokenFor(await headers(), false), false))} />
+  return <Public story={story()} inside={!!(await whoHas(tokenFor(await headers(), false), false))} cloud={voiceIsOn()} />
 }

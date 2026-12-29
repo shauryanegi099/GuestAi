@@ -4,7 +4,7 @@ import { REMOVED } from './jobs/forget'
 import { dropFees } from './jobs/guests'
 import { hotelError, inCurrency, placeKey } from './jobs/hotel'
 import { giveToCleaner, retyped, same, sentences as together, serveWaiting, squash, turnLine, Work } from './jobs/kit'
-import { billed, isLive, isOpen, Look, momentAt, standing } from './look'
+import { billed, isLive, isOpen, Look, momentAt, sameTaxes, standing } from './look'
 import { promise, promiseHolds } from './place'
 import { roomsByNumber } from './read'
 import type { HotelState } from './state'
@@ -143,6 +143,8 @@ function broken(was: Look, is: Look, changes: readonly Change[]): string {
       for (const b of [c.was, c.now]) if (b) sold(b.typeId, b.from, b.to)
     }
     if (c.t === 'lines') bookings.add((c.now ?? c.was)!.bookingId)
+    // Less tax makes bills smaller. More may have been taken off one of them than is left on it then.
+    if (c.t === 'hotel' && c.was && c.now && !sameTaxes(c.was.taxes, c.now.taxes)) for (const s of ['in', 'booked'] as const) for (const b of is.h.by('bookings', 'status', s)) if (is.bill(b).charged < 0) bookings.add(b.id)
     if (c.t === 'rooms') rooms.add(c.id)
     if (c.t === 'rooms' && (!c.was || !c.now || c.was.typeId !== c.now.typeId || c.was.retired !== c.now.retired)) for (const r of [c.was, c.now]) if (r) sold(r.typeId, is.today, Math.max(is.today + 1, ...is.unplaced().map(b => b.to)))
   }

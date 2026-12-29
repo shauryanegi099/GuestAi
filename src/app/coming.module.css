@@ -1,0 +1,14 @@
+/* Over everything, because the page below it is over. */
+.coming {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  overflow: clip;
+  background: var(--ground);
+  animation: come 0.16s;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}

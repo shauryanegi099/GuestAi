@@ -272,6 +272,9 @@
 .list:empty + .over {
   margin-top: 14px;
 }
+.more {
+  margin-top: 14px;
+}
 .fresh {
   position: sticky;
   z-index: 4;

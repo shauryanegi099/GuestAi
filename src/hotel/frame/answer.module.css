@@ -37,6 +37,15 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.asked > span {
+  display: block;
+}
+.file {
+  color: var(--soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .body {
   display: grid;
   gap: 12px;

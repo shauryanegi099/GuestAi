@@ -70,7 +70,13 @@ export function anyStep(l: Look, d: Dice): Step {
     case 'note': return step(job, { booking: booking(), text: d.one(['Hello', '', 'x'.repeat(501)]) })
     case 'editBooking': return step(job, { booking: booking(), people: d.int(0, 5), eta: d.one([null, 900, 1200]), ...(d.maybe(0.4) && { leaveBy: d.one([null, 720, 840, 960]) }) })
     case 'editGuest': return step(job, { guest: any(l.h.all('guests')), name: d.one(NAMES), email: d.one(['', 'a@b.co', 'bad']) })
-    case 'charge': return step(job, { booking: booking(), text: 'Minibar', cents: cents() })
+    case 'charge': return step(job, { booking: booking(), text: 'Minibar', cents: cents(), taxed: d.maybe(0.3) })
+    case 'sell': return step(job, { booking: booking(), extra: any(l.hotel.extras), count: d.one([1, 1, 2, 6, 0]) })
+    case 'exempt': return step(job, { booking: booking(), why: d.one([null, 'Certificate 4', 'A school', '.']) })
+    case 'setTax': return step(job, { tax: d.maybe(0.4) ? any(l.hotel.taxes) : null, name: d.one(['Sales tax', 'City tax', 'Resort fee', 'VAT']), per: d.one(['percent', 'percent', 'night', 'person', 'stay']), amount: d.one([6000, 8875, 200, 1500, 150_000]), included: d.maybe(0.3), fee: d.maybe(0.3), rooms: d.maybe(0.9), extras: d.maybe(0.5), most: d.one([null, null, 2]), from: l.today + d.int(-1, 3) })
+    case 'endTax': return step(job, { tax: any(l.hotel.taxes), until: l.today + d.int(-1, 3) })
+    case 'setExtra': return step(job, { extra: d.maybe(0.4) ? any(l.hotel.extras) : null, name: d.one(['Breakfast', 'Parking', 'Dog', '']), price: cents(), per: d.one(['once', 'night', 'person', 'both']), taxed: d.maybe(0.7), online: d.maybe(0.5) })
+    case 'dropExtra': return step(job, { extra: any(l.hotel.extras) })
     case 'pay': return step(job, { booking: b?.id ?? 'nothing', cents: b && d.maybe(0.7) ? Math.max(1, l.bill(b).due) : cents(), how: d.one(['card', 'cash', 'bank', 'other']) })
     case 'refund': return step(job, { booking: b?.id ?? 'nothing', cents: b && d.maybe(0.5) ? Math.max(1, l.bill(b).paid) : cents(), why: 'a mistake' })
     case 'discount': return step(job, { booking: booking(), cents: cents(), why: 'the noise' })
@@ -106,6 +112,18 @@ export function anyStep(l: Look, d: Dice): Step {
     case 'addStaff': return step(job, { name: d.one(['Mira', 'Omar', 'Amira']), role: d.one(['manager', 'desk', 'cleaner']) })
     case 'setStaff': return step(job, { staff: d.maybe(0.2) ? any(l.h.all('staff')) : any(l.h.all('staff').filter(s => !['amira', 'joel'].includes(s.id))), role: d.one(['manager', 'desk', 'cleaner']), active: d.maybe(0.7) })
     case 'newDay': return step(job, {})
+    case 'bring': {
+      const old = d.maybe(0.2) ? l.h.all('bookings').find(b => b.outside) : undefined
+      return step(job, { from: 'Cloudbeds', settle: d.maybe(0.3), bookings: Array.from({ length: d.int(1, 3) }, (_, n) => {
+        const [from, prices] = [d.maybe(0.6) ? day() : l.today - d.int(5, 90), d.int(1, 4)]
+        const rooms = Array.from({ length: d.int(1, 3) }, (_, i) => {
+          const r = d.maybe(0.7) ? l.h.get('rooms', room()) : undefined
+          const start = from + (d.maybe(0.3) ? i * prices : 0)
+          return { id: `${n}-${i}`, type: r?.typeId ?? type(), room: r?.id ?? null, from: start, to: start + prices, status: d.one(['booked', 'booked', 'in', 'out', 'out', 'cancelled', 'noshow'] as const), people: d.int(0, 5), prices: Array.from({ length: d.int(0, prices) }, () => cents()), guest: d.one(['', '', 'Bo Ek']) }
+        })
+        return { id: old && !n ? old.outside!.split(' ')[1]! : String(d.int(100_000, 999_999)), name: d.one([...NAMES, '', '4111 1111 1111 1111']), email: d.one(['', 'a@b.co', 'bad']), phone: d.one(['', '555 0101 22', 'ask']), source: d.one(['Booking.com', 'Direct', 'Uncle Bob']), made: Math.max(0, l.now - d.int(0, 90) * 86_400_000), ended: d.one([null, Math.max(0, l.now - d.int(0, 60) * 86_400_000)]), eta: d.one([null, 960]), rooms, total: d.one([0, 9800, 40_000]), paid: d.one([0, 9800, 50_000]), notes: d.one([[], ['Likes tea']]) }
+      }) })
+    }
   }
 }
 

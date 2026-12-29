@@ -15,6 +15,23 @@
     gap: 4px;
     margin: 0 -8px;
   }
+  /* With a drawing of its own there are six, and none of them stands alone. */
+  .six {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  @media (min-width: 1000px) {
+    .six {
+      grid-template-columns: repeat(6, 1fr);
+    }
+  }
+  .credit {
+    display: block;
+    width: fit-content;
+    margin-top: 10px;
+    color: var(--soft);
+    font-size: 12px;
+    line-height: 18px;
+  }
   .shape {
     position: relative;
     display: grid;

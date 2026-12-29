@@ -137,6 +137,11 @@
     line-height: 78px;
   }
 }
+/* ---- Get started: the page goes up and away while its lit window becomes the golden ball */
+.next {
+  position: fixed;
+  visibility: hidden;
+}
 /* Without JavaScript nothing would ever turn the light on. */
 @media (scripting: none) {
   .words [data-pool] {

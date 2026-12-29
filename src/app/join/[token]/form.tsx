@@ -2,12 +2,13 @@
 import { useState } from 'react'
 import { Button } from '@/ui/button'
 import { Field } from '@/ui/field'
+import { leaveFor } from '@/ui/goes'
 import { Code } from '../../public/code'
 import { Title } from '../../public/entry'
 import { useForm } from '../../public/form'
 import s from '../../public/entry.module.css'
 
-const enter = () => location.replace('/today')
+const enter = () => leaveFor('/today')
 
 /** other: who is signed in with this browser now. */
 export function Join({ token, hotel, name, email: known, other }: { token: string; hotel: string; name: string; email: string; other: string | null }) {

@@ -5,6 +5,7 @@ import { iso, type Day } from '@/core/days'
 import type { Look } from '@/core/look'
 import { totals, type DayNumbers, type Report } from '@/core/report'
 import { percent } from '@/core/words'
+import { Bone, Bones, Lines } from '@/ui/bones'
 import { Button, buttonClass } from '@/ui/button'
 import { cx } from '@/ui/cx'
 import { Menu } from '@/ui/float'
@@ -12,6 +13,7 @@ import { Icon } from '@/ui/icon'
 import { Acts, Say } from '@/ui/say'
 import { useApp, useDark, useHotel, useKept, useLook, useNights, usePlace } from '../../app'
 import { Go } from '../../frame/go'
+import { saveFile } from '../../parts/file'
 import { BACK } from '../../parts/past'
 import { Says, Work } from '../../parts/work'
 import type { Params } from '../../place'
@@ -21,22 +23,13 @@ import { Chart } from './chart'
 import { useNumbers } from './numbers'
 import { PeriodButtons } from './period'
 import { NightTable, nothingSold, Origins } from './tables'
-import { answerOf, barsOf, beforeText, beginsAt, datesOf, figuresOf, fileOf, FILES, isNight, paramsOf, readPeriod, shifted, standsOut, tenseOf, whyNot, type Bar, type Figure, type FileKind, type Period, type Preset } from './view'
+import { answerOf, barsOf, beforeText, beginsAt, datesOf, figuresOf, fileOf, filesOf, isNight, paramsOf, readPeriod, shifted, standsOut, tenseOf, whyNot, type Bar, type Figure, type FileKind, type Period, type Preset } from './view'
 import s from './reports.module.css'
 
 /** The hotel at the top follows when the pointer rests a moment, not on every night it crosses. */
 const RESTS = 80
 /** The nights as they look while nothing is known about them. */
-const unknown = (p: Period): DayNumbers[] => Array.from({ length: p.to - p.from }, (_, i) => ({ day: p.from + i, rooms: 0, sold: 0, closed: 0, room: 0, unused: 0, other: 0, received: 0 }))
-
-function download({ name, text }: { name: string; text: string }) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
+const unknown = (p: Period): DayNumbers[] => Array.from({ length: p.to - p.from }, (_, i) => ({ day: p.from + i, rooms: 0, sold: 0, closed: 0, room: 0, unused: 0, other: 0, taxes: 0, received: 0 }))
 
 export function Reports() {
   const { places } = useApp()
@@ -107,7 +100,7 @@ export function Reports() {
   const save = (kind: FileKind) => {
     if (!shown) return
     const file = fileOf(look, shown.report, kind)
-    download(file)
+    saveFile(file, 'text/csv;charset=utf-8')
     setSaved(file.name)
   }
   const seen = useMemo(() => (shown && !waits ? standsOut(look, days, p) : null), [look, shown, waits, days, p])
@@ -182,12 +175,21 @@ export function Reports() {
     >
       {nothing ? (
         !fresh && <p className={cx('say', s.nothing)}>{all.rooms > 0 && all.full === null ? 'All rooms are closed in these nights.' : nothingSold(tenseOf(p, today) === 'over', p.to - p.from)}</p>
+      ) : !shown ? (
+        <Bones className={s.figures}>
+          {[96, 74, 82, 104].map(w => (
+            <span key={w} className={s.soon}>
+              <Bone w={w} h={22} />
+              <Bone w={Math.round(w * 1.2)} h={11} />
+            </span>
+          ))}
+        </Bones>
       ) : (
         <Figures all={figures} before={beforeText(then, today)} waits={!!waits} asked={asked} onAsk={setAsked} />
       )}
       {!fresh && (
         <div className={s.line}>
-          <p role="status">{nothing ? '' : (figures.find(f => f.key === asked)?.how ?? 'Press a number to see how it comes about. All money is before tax, because taxes are not set up.')}</p>
+          <p role="status">{nothing ? '' : (figures.find(f => f.key === asked)?.how ?? `Press a number to see how it comes about. ${look.hotel.taxes.length ? 'What the rooms brought is without the taxes and fees on it.' : 'No taxes are set up, so all money is as it stands on the bills.'}`)}</p>
           <div>
             <Button kind="bare" size="low" onClick={() => setTable(!table)}>
               {table ? 'Show as picture' : 'Show as table'}
@@ -201,7 +203,7 @@ export function Reports() {
                   <Icon name="down" />
                 </Button>
               }
-              actions={FILES.map(f => ({ key: f.key, text: f.text, second: f.second, why: shown ? null : 'The numbers are not here yet.', onPick: () => save(f.key) }))}
+              actions={filesOf(shown?.report ?? null).map(f => ({ key: f.key, text: f.text, second: f.second, why: shown ? null : 'The numbers are not here yet.', onPick: () => save(f.key) }))}
             />
           </div>
         </div>
@@ -222,6 +224,13 @@ export function Reports() {
             if (!whyNot(look, chosen, by)) goTo(shifted(chosen, by))
           }}
         />
+      )}
+      {!shown && waits !== ' ' && (
+        <Bones className={s.origins}>
+          {[0, 1, 2].map(i => (
+            <Lines key={i} many={4} className={s.few} />
+          ))}
+        </Bones>
       )}
       {shown && !nothing && (
         <div className={cx(waits && s.waits)}>

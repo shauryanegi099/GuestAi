@@ -315,7 +315,7 @@ function Types({ look, f, onChange }: { look: Look; f: Form; onChange(type: stri
   const few = f.types.length <= FEW + 1 || all ? f.types : (works.length ? works : f.types).slice(0, FEW)
   const own = f.types.find(t => t.type === f.type)
   const shown = own && !few.includes(own) ? [...few, own] : few
-  const words = (t: TypeLine) => [t.type.beds, t.cost === null ? 'for a night' : !t.why && `${t.left} left`, t.each !== null && !t.why && `${look.money(t.each)} a night`].filter(Boolean).join(', ')
+  const words = (t: TypeLine) => [t.type.beds, t.cost === null ? 'for a night' : !t.why && `${t.left} left`, t.each !== null && !t.why && `${look.money(t.each)} a night${t.plus ? ' plus taxes' : ''}`].filter(Boolean).join(', ')
   return (
     <>
       <Choice

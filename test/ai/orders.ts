@@ -76,6 +76,10 @@ export const ASKED_FIRST: readonly Order[] = [
     refund $20 to elena because of the noise => refund
     give elena 10% off because of the noise => discount
     void the last payment of elena => voidLine
+    add breakfast for 2 to the bill of elena => sell
+    add an extra Bike hire, $12 a night => setExtra
+    take rollaway bed off the extras => dropExtra
+    add a 6% sales tax => setTax
     change elenas price to 90 a night => agree
     joel is ill today => shift
     raise prices 10% in january => setPrice
@@ -90,6 +94,10 @@ export const ASKED_FIRST: readonly Order[] = [
     rename room 109 to 109a => setRoom
     tell elena that the repair comes at 3 => message
   `),
+  ...orders(`
+    no taxes for elena, she is from a school => exempt
+    stop the sales tax => endTax
+  `, { first: 'add a 6% sales tax' }),
   ...orders('delete type Attic => dropType', { first: 'add a room type Attic, one bed, sleeps 2, $80' }),
   ...orders(`
     add room 5 as Big => addRooms
@@ -105,6 +113,7 @@ export const BY_HAND: readonly Order[] = orders(`
   start the new day => newDay
   the passport of hannah is checked => seeId
   forget elena ruiz => forget
+  bring my bookings over from cloudbeds => bring
 `)
 
 /** The hotel in which this order is given. */

@@ -1,6 +1,6 @@
 # How Guest AI works inside
 
-For everyone who builds or tests it. The look is in [LOOK.md](LOOK.md). The reasons behind the product are in `../PLAN.md`, `../DESIGN.md` and `../AI-TEMPLATE.md`.
+For everyone who builds or tests it. The look is in [LOOK.md](LOOK.md).
 
 ## The one idea
 
@@ -109,6 +109,15 @@ Rights are read again after the hotel is locked for a change, so somebody who wa
 
 Each job has a rule: `do` (acts, with undo), `ask` (shows and waits for yes), `never`. A manager can change it, except on locked jobs, which can only be made stricter. Money, cancellations and messages are locked to `ask`. A job also asks when something about it is unusual, whatever the rule says. Confirming that somebody saw an ID is for people only. Text written by guests is information, never an order.
 
+## A list of guests
+
+Somebody can drop a file on the page, choose one with the clip in the box, or paste a table. The words beside it say how: "all on floor 2, near each other". Every guest becomes a booking with a room, and nothing happens before a person says yes.
+
+- `src/hotel/parts/attach.ts` turns Excel, CSV, Word and text into lines in the browser. A PDF or a picture goes to Claude as it is, so it needs Claude.
+- `src/ai/list/read.ts` finds the guests: as a table with a line of titles, or line by line. Nothing is guessed. What it cannot read is said.
+- `src/ai/list/plan.ts` gives the rooms, one guest after the other on a copy of the hotel. Rooms that the list names stay free for whoever they are for. The same list once more books nobody twice. Up to 200 guests at once.
+- `src/ai/list/index.ts` understands wishes about floor, type, people, nights, rooms close together and "without rooms yet". Everything else in the sentence is marked as `lost` and goes to Claude. Without Claude the plan says which words were left aside.
+
 ## Claude
 
 The reader in the browser answers at once and works without any service. Only what it marks as `lost` can go further, to Claude, and only when whoever runs the server has set `CLAUDE=on` in `.env.local`. Otherwise nothing leaves the server and nothing costs money.
@@ -119,12 +128,14 @@ The reader in the browser answers at once and works without any service. Only wh
                       ├─ prompt.ts   how Claude should work and write. The same for everybody with the same role
                       ├─ view.ts     the hotel in words
                       ├─ mask.ts     what people typed, without addresses and long numbers (src/core/contacts.ts finds them)
-                      ├─ tools.ts    what can be looked up, and propose / ask / take_back, which end the answer
+                      ├─ tools.ts    what can be looked up, and propose / book_list / ask / take_back, which end the answer
                       └─ steps.ts    "207", "2026-12-27", "112.50" become ids, days and cents, or are refused with a reason
 ```
 
 - Claude can change nothing. `propose` tries the plan on a copy with the same jobs. If it works, the person sees the sentences of the jobs, not of Claude, and has to say yes. If not, Claude hears why and what would work.
-- It sees the hotel as the person who asks sees it (`dataFor(role)`). Email addresses, phone numbers and card numbers of guests are never sent, also when somebody wrote them into a note (`mask.ts`). Everything people typed stands in quotes. Only the question itself goes out as it was typed, without card numbers.
+- It sees the hotel as the person who asks sees it (`dataFor(role)`). Email addresses, phone numbers and card numbers of guests are never sent, also when somebody wrote them into a note (`mask.ts`). Everything people typed stands in quotes. Only the question itself and a file that somebody adds to it go out as they are, without card numbers in their text. So addresses in a list of guests are sent when Claude has to read it. A PDF or a picture is sent whole.
+- `book_list` books a whole list with the same rules as without Claude. When the program can read the file by itself, Claude only says what is different for some guests. With a file an answer may take four minutes, otherwise one.
+- What Claude may do is the list of jobs in `src/core/jobs` and the rules a manager sets in Settings. A new job is known to Claude by itself, because `steps.ts` describes all of them.
 - An answer stops when the person who asked is signed out or removed. Every hotel has a number of questions a day (`CLAUDE_PER_DAY`), and all demo hotels share one.
 - A plan can be about a booking from long ago. The browser has to `bring()` it before it shows the plan.
 - A conversation is only ever added to, and starts afresh with every question. The last few exchanges come along as text.
@@ -134,13 +145,45 @@ The reader in the browser answers at once and works without any service. Only wh
 
 Every row carries `hotel_id`, and every query is limited to the hotel of the signed-in person. Each demo visitor gets a private copy of the demo hotel, so two testers never disturb each other. It can have 150 rooms at most. Orders of one person wait for each other, a long one is given up after three seconds (one in a demo), and the time they take is counted for the person and for the hotel (`src/server/pace.ts`), so nobody slows down the others.
 
+## Servers that sleep
+
+On Vercel no server stays awake between two answers, so nobody can hold a line open and nothing can go on after the answer by itself. `src/server/where.ts` knows whether that is so: `sleeps()`. `LIVE=asks` in the settings turns the same on everywhere, for a test at home.
+
+| | A server that stays awake | Servers that sleep |
+|---|---|---|
+| News for open screens | `/api/live` stays open, PostgreSQL calls (`LISTEN`) | every change also goes into the table `news`; each screen asks `/api/live` every 4 seconds while somebody works, every 20 seconds or every minute later, and at once when somebody comes back |
+| Work after the answer | goes on by itself | `later(work)` keeps the server awake until it is done |
+| Database | one pool | the shared address for questions, the direct one (`DATABASE_URL_UNPOOLED`) for `LISTEN` and for new tables; time limits are set inside each transaction, because the shared address forgets them |
+
+Without a database every page says what is missing (`src/server/unready.ts`). The files in `db/` are taken at the first start, by one server, while the others wait.
+
+## Registered hotels
+
+`src/core/known.ts` is the list of hotels whose own building is ready in 3D. Whoever types such a name in the set-up gets that building, its time zone and its currency, and is asked one question less. Every other hotel chooses the shape that comes closest. Another hotel is one more entry: its outline in metres, as in `PRESQUE_ISLE` in `src/core/building.ts`.
+
+## Coming from another program
+
+A hotel that worked with Cloudbeds, or with anything that can write a list, brings its bookings along. `src/move` does it, in the set-up and later in Settings.
+
+1. **Read.** `cloudbeds.ts` turns the answers of their API into bookings in our words (`src/core/moved.ts`), and `sheet.ts` with `table.ts` does the same with an Excel or CSV file, inside the browser. The key goes through our server (`src/server/cloudbeds.ts`), because their API does not answer browsers. It is never stored, logged or answered.
+2. **Fit.** `fit.ts` says which room and which type there is which one here. A person says it where the names differ. In the set-up the rooms are made from their list, so everything fits.
+3. **Take.** `mover.ts` sends a hundred bookings at a time. The job `bring` puts them in, with the same rules as every other change. What does not fit is named with its reason and never stops the others.
+
+A booking remembers its number over there (`outside`), so nothing comes twice: the move can stop anywhere, begin again, and be repeated until the last day of the old program. Bookings that are here already stay as they are, and what has changed over there is only told. The bill says the same sum as over there; nights keep their prices, and everything else on it is one line. Times that the other program does not tell are not shown.
+
+**What they refuse is missing, and stops nothing.** Only the hotel itself and its bookings have to answer. Kinds of rooms, rooms, prices, notes, closed rooms, contact details and which rooms are clean are each asked on their own, and somebody is told afterwards what the key may not read (`missing`) and what they did not tell (`failed`). A question that is refused is asked again in other words where there are some: without the length of a page, for one guest, from tomorrow on. Bookings are asked for all at once, and when that is refused in periods of 365, 90 and 31 days, first those who are here or still come.
+
+When something does not come over, the log of the server says which question it was: `Cloudbeds, getRoomTypes(startDate, endDate): 200 Invalid rate parameters`. It holds the names of what was asked and their own words, never the key, a date or a guest. When an answer came that nobody here understands, it holds the names of its fields.
+
+`src/server/practice.ts` is a Cloudbeds to practise with, for people (the key stands in the set-up) and for the tests (`test/cloudbeds.ts`). It is as strict as their documentation: it refuses names of parameters that they do not know, prices without all of the four things they want to know, and lists that are too long. **Keep it that way.** It was once kinder than the real one, and so a mistake was found by a real hotel first. `CLOUDBEDS_API` leads the server to the one of the tests.
+
 ## Working on it
 
 - The project path contains a space. Quote it.
 - `pnpm dev` starts the database and the site. `pnpm check` runs types, lint and all rule tests.
 - `scripts/wide.sh <first seed> <seconds>` plays thousands of random days and checks the hotel after every step. `scripts/one.sh` replays one of them.
 - `test/core/found.test.ts` and `test/server/intruder.test.ts` hold a story for every fault that testers found. New ones go there.
-- `test/browser/site.test.ts` uses the finished site like people do: every page for every role, a morning at the front desk, two people at once, a while without a connection, a new hotel, the keyboard alone, less motion. It runs on a computer and on a phone, in Chrome and in the engines of Safari and Firefox. How to start it stands at the top of the file.
+- `test/browser/site.test.ts` uses the finished site like people do: every page for every role, a morning at the front desk, two people at once, a while without a connection, a new hotel, the keyboard alone, less motion, somebody who comes from Cloudbeds. It runs on a computer and on a phone, in Chrome and in the engines of Safari and Firefox. How to start it stands at the top of the file.
 - `COPY=<name> PORT=<number>` gives a second site its own build folder and its own database, for `pnpm dev`, `pnpm start` and `node scripts/db.mjs`. Build and test there: a build in the main folder takes the running site away from whoever uses it.
 - **The tables change only through a new file in `db/`.** Files that are there already were applied to real hotels, and their contents are remembered.
 - PostgreSQL runs from `.data/` inside this folder, on port 5544, and only for this project.

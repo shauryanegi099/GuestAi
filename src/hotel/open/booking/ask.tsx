@@ -2,17 +2,24 @@
 // What one press cannot answer: how they paid, what happens to nights they do not use, what stays with the hotel. It unfolds above the buttons, and its own buttons take their place.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { step, type Step } from '@/core/jobs'
+import { extraCosts } from '@/core/jobs/costs'
 import { leaving } from '@/core/jobs/guests'
-import { readReason } from '@/core/read'
+import { isLive } from '@/core/look'
+import { readCount, readReason } from '@/core/read'
+import { extraRate, howMany } from '@/core/tax'
 import type { Booking } from '@/core/types'
 import { count } from '@/core/words'
+import { CountField } from '@/ui/amount'
 import { Button } from '@/ui/button'
 import { Choice } from '@/ui/choice'
-import { Field } from '@/ui/field'
+import { Field, TextArea } from '@/ui/field'
+import { Pick } from '@/ui/pick'
 import { useTyped } from '@/ui/typed'
-import { useDark, useLook, useMe } from '../../app'
+import { useDark, useKept, useLook, useMe } from '../../app'
+import { Go } from '../../frame/go'
 import { Act } from '../../parts/act'
 import { useAmount } from '../../parts/amount'
+import { PaperBill, printIt } from '../../parts/paper'
 import { InFoot } from '../foot'
 import { after, giveBack, howBack, type Question } from './next'
 import { earlyOf, keepWays, lessOf, more, readShare, REASONS, usuals, type Keep } from './sums'
@@ -32,6 +39,8 @@ export function Ask({ what, ...rest }: Props & { what: Question }) {
     case 'add': return <Add {...rest} />
     case 'less': return <TakeOff {...rest} />
     case 'price': return <Price {...rest} />
+    case 'free': return <Free {...rest} />
+    case 'print': return <Print {...rest} />
   }
 }
 
@@ -213,30 +222,116 @@ function useFor(usual: readonly string[], max: number, what?: string) {
   }
 }
 
+/** So many words still stand in rows. More of them are a list. */
+const FEW = 9
 function Add({ b, onClose }: Props) {
   const look = useLook()
   const go = useDark('open')
+  // The extras of the hotel first: they have a price. A booking that is over only gets fees.
+  const extras = useMemo(() => (isLive(b) ? look.hotel.extras : []), [look, b])
   const usual = useMemo(() => usuals(look), [look])
-  const what = useFor(usual.map(u => u.text), 80, 'What it is for')
+  const what = useFor([...extras, ...usual].map(u => ('text' in u ? u.text : u.name)), 80, 'What it is for')
+  const extra = extras.find(x => x.name === what.pick)
   const price = usual.find(u => u.text === what.pick)?.cents ?? null
   const [missing, setMissing] = useState('')
   const amount = useAmount(price)
+  const nights = Math.max(1, b.to - Math.max(b.from, look.today))
+  const many = useTyped('', t => readCount(t, 1, 9999, 'The number'))
+  /** How many it is, as long as nobody has typed: breakfast for everybody and every morning that is left. */
+  const first = extra ? howMany(extra, nights, b.people) : 1
+  const typed = many.bind.value === '' ? String(first) : many.bind.value
+  const n = many.bind.value === '' ? first : many.value
+  const all = extra ? (n === null ? null : extraCosts(look, b, extra, n)) : amount.value
+  const pick = (k: string) => {
+    what.setPick(k)
+    many.bind.onChange('')
+    setMissing('')
+  }
   const ready = () => {
     const said = what.show()
     setMissing(what.pick === null ? 'Choose what it is for.' : '')
-    return amount.show() && said
+    return (extra ? n !== null || many.show() : amount.show()) && said
+  }
+  const words = { label: 'What is it for?', value: what.pick, options: what.options, error: missing || null }
+  return (
+    <>
+      {what.options.length > FEW ? <Pick {...words} onChange={pick} /> : <Choice kind="pills" {...words} onChange={pick} />}
+      {extra ? (
+        <div className={s.money}>
+          <CountField label="How many" what="The number" min={1} max={9999} className={s.amount} value={typed} onChange={many.bind.onChange} error={many.bind.error} />
+          <p className={s.beside}>
+            {extraRate(extra, look.hotel.currency)}
+            {all !== null && n !== null && all !== n * extra.price && `, ${look.money(all)} with taxes`}
+          </p>
+        </div>
+      ) : (
+        <div className={s.money}>
+          {what.pick === ELSE && <Field label="What it is" className={s.wide} autoFocus {...what.own.bind} />}
+          <Field label="How much" className={s.amount} {...amount.field} />
+        </div>
+      )}
+      <InFoot>
+        <Act kind={go} steps={() => [extra ? step('sell', { booking: b.id, extra: extra.id, count: n ?? 1 }) : step('charge', { booking: b.id, text: what.text, cents: amount.value ?? 0 })]} onDone={onClose} ready={ready}>
+          {all === null ? 'Add to the bill' : `Add ${look.money(all)} to the bill`}
+        </Act>
+        <Button onClick={onClose}>Not now</Button>
+      </InFoot>
+    </>
+  )
+}
+
+const FREE = ['Government', 'School', 'Charity', 'They stay long'] as const
+/** Somebody with a certificate, or an office. The fees of the hotel stay. */
+function Free({ b, onClose }: Props) {
+  const look = useLook()
+  const me = useMe()
+  const go = useDark('open')
+  const why = useFor(FREE, 120)
+  const [missing, setMissing] = useState('')
+  const o = after(look, [step('exempt', { booking: b.id, why: 'x' })], me)
+  const less = o.ok ? look.bill(b).charged - o.look.bill(o.look.booking(b.id)!).charged : 0
+  const ready = () => {
+    const said = why.show()
+    setMissing(why.pick === null ? 'Choose a reason.' : '')
+    return said
   }
   return (
     <>
-      <Choice label="What is it for?" kind="pills" value={what.pick} options={what.options} onChange={k => (what.setPick(k), setMissing(''))} error={missing || null} />
-      <div className={s.money}>
-        {what.pick === ELSE && <Field label="What it is" className={s.wide} autoFocus {...what.own.bind} />}
-        <Field label="How much" className={s.amount} {...amount.field} />
-      </div>
+      <Choice label="Why do they pay no taxes?" kind="pills" value={why.pick} options={why.options} onChange={k => (why.setPick(k), setMissing(''))} error={missing || null} />
+      {why.pick === ELSE && <Field label="The reason" quiet autoFocus {...why.own.bind} />}
+      <p className="soft">Keep a copy of their certificate. It stands on the bill, and Reports counts these nights apart.</p>
       <InFoot>
-        <Act kind={go} steps={() => [step('charge', { booking: b.id, text: what.text, cents: amount.value ?? 0 })]} onDone={onClose} ready={ready}>
-          {amount.value === null ? 'Add to the bill' : `Add ${look.money(amount.value)} to the bill`}
+        <Act kind={go} steps={() => [step('exempt', { booking: b.id, why: why.text })]} onDone={onClose} ready={ready}>
+          {less ? `Take ${look.money(less)} of taxes off` : 'Charge no taxes'}
         </Act>
+        <Button onClick={onClose}>Not now</Button>
+      </InFoot>
+    </>
+  )
+}
+
+/** On paper, or as a file: every computer can save instead of printing. */
+function Print({ b, onClose }: Props) {
+  const look = useLook()
+  const go = useDark('open')
+  // Companies need their address on it. It stays for as long as this page does, for the case that they print it twice.
+  const [to, setTo] = useKept(`bill to ${b.id}`, look.person(b))
+  return (
+    <>
+      <TextArea label="Who is it for?" letters={400} least={2} value={to} onChange={setTo} hint="Add a company, an address or a tax number if they need one." />
+      {!look.hotel.contact.address && (
+        <p className="soft">
+          Your own address is not on it yet.{' '}
+          <Go to="settings" params={{ at: 'contact' }} className={s.link}>
+            Write it down once
+          </Go>
+        </p>
+      )}
+      <PaperBill look={look} b={b} to={to.trim() || look.person(b)} />
+      <InFoot says={<p className="small soft">Your computer can also save it as a file.</p>}>
+        <Button kind={go} data-first="" onClick={() => printIt(`Bill ${b.ref}, ${look.hotel.name}`, onClose)}>
+          Print the bill
+        </Button>
         <Button onClick={onClose}>Not now</Button>
       </InFoot>
     </>
@@ -248,7 +343,7 @@ function TakeOff({ b, onClose }: Props) {
   const look = useLook()
   const me = useMe()
   const go = useDark('open')
-  const { charged } = look.bill(b)
+  const { charged, taxes } = look.bill(b)
   const { currency } = look.hotel
   const amount = useAmount(null, t => readShare(t, charged, currency))
   const why = useFor(REASONS, 120)
@@ -268,6 +363,7 @@ function TakeOff({ b, onClose }: Props) {
       </div>
       <Choice label="Why?" kind="pills" value={why.pick} options={why.options} onChange={k => (why.setPick(k), setMissing(''))} error={missing || null} />
       {why.pick === ELSE && <Field label="The reason" quiet autoFocus {...why.own.bind} />}
+      {taxes.some(c => !c.tax.fee && c.tax.per === 'percent') && <p className="soft">The taxes stay as they are. If the nights should cost less, choose Another price: then the taxes are less too.</p>}
       <InFoot>
         <Act kind={go} steps={() => lessOf(look, b, amount.value ?? 0, why.text).steps} onDone={onClose} ready={ready}>
           {less ? less.button : 'Take it off'}
@@ -295,7 +391,7 @@ function Price({ b, onClose }: Props) {
     <>
       <div className={s.money}>
         <Field label="Price for a night" className={s.amount} autoFocus data-first="" {...amount.field} error={amount.field.error ?? (o && !o.ok && !same ? o.error : null)} />
-        <p className={s.beside}>{o?.ok ? (diff ? `This ${diff > 0 ? 'adds' : 'takes off'} ${look.money(Math.abs(diff))}.` : 'The bill stays the same.') : `The hotel asks ${look.money(look.type(b.typeId).price)} for ${look.type(b.typeId).name}.`}</p>
+        <p className={s.beside}>{o?.ok ? (diff ? `This ${diff > 0 ? 'adds' : 'takes off'} ${look.money(Math.abs(diff))}.` : 'The bill stays the same.') : `The hotel asks ${look.money(look.type(b.typeId).price)} for ${look.type(b.typeId).name}${look.bill(b).nights.some(n => n.onTop > 0) ? ', and taxes come on top' : ''}.`}</p>
       </div>
       {slept > 0 && rest.length > 0 && (
         <Choice

@@ -1,7 +1,9 @@
 'use client'
 import { createContext, use, useEffect, useEffectEvent, useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react'
 import type { BindOptions, StageEvents } from '@/stage/types'
+import { useStore } from 'zustand'
 import type { Id } from '@/core/types'
+import { Bones, Rooms } from '@/ui/bones'
 import { cx } from '@/ui/cx'
 import type { Light } from './light'
 import type { Scene, Theatre } from './theatre'
@@ -79,8 +81,10 @@ export interface HomeProps extends ComponentProps<'div'> {
   onRoom?(room: Id): void
   /** Somebody has pressed something: a room, only a floor, or nothing. */
   onPick?(what: StageEvents['pick']): void
+  /** Quiet rooms stand here until the living hotel is there. For places that nothing else fills in the meantime. */
+  waits?: boolean
 }
-export function Home({ scene, bind, onRoom, onPick, className, ...rest }: HomeProps) {
+export function Home({ scene, bind, onRoom, onPick, waits, className, ...rest }: HomeProps) {
   const { theatre } = useHall()
   const el = useRef<HTMLDivElement>(null)
   const put = useRef<ReturnType<typeof theatre.put>>(null)
@@ -111,7 +115,19 @@ export function Home({ scene, bind, onRoom, onPick, className, ...rest }: HomePr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theatre, hover, pick, turn, zoom])
   useLayoutEffect(() => put.current?.show(JSON.parse(now) as Scene), [now])
-  return <div {...rest} ref={el} className={cx(s.home, className)} aria-hidden="true" />
+  return (
+    <div {...rest} ref={el} className={cx(s.home, className)} aria-hidden="true">
+      {waits && <Waits />}
+    </div>
+  )
+}
+function Waits() {
+  const here = useStore(useHall().theatre.state, x => x.ready || x.off)
+  return (
+    <Bones className={cx(s.waits, here && s.here)}>
+      <Rooms />
+    </Bones>
+  )
 }
 
 /** Light falls from a room onto this element. */

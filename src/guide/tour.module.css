@@ -1,0 +1,102 @@
+.tour {
+  position: fixed;
+  z-index: 61;
+  inset: 0;
+  pointer-events: none;
+}
+/* Everything but this place steps back. */
+.light {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 26px;
+  opacity: 0;
+  box-shadow:
+    0 0 0 200vmax rgb(56 38 50 / 0.17),
+    0 0 0 2px var(--light),
+    0 0 46px 10px rgb(255 244 222 / 0.9);
+}
+.card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  gap: 0 18px;
+  width: min(400px, calc(100vw - 32px));
+  padding: 20px 22px 10px 20px;
+  border-radius: 26px;
+  background: var(--sheet);
+  box-shadow: var(--menu);
+  pointer-events: auto;
+  animation: come 0.7s 0.1s var(--settle) backwards;
+}
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+.place {
+  width: 62px;
+  height: 62px;
+}
+.words {
+  min-height: 92px;
+}
+.fresh {
+  animation: fresh 0.5s var(--settle) backwards;
+}
+@keyframes fresh {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.title {
+  margin-bottom: 6px;
+  font-weight: 300;
+  font-size: 21px;
+  line-height: 26px;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.words p {
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.acts {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.count {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 13px;
+}
+.foot {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  margin: 6px -12px 0;
+  color: var(--soft);
+}
+.foot button {
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .card {
+    grid-template-columns: 50px 1fr;
+    gap: 0 14px;
+    padding: 16px 16px 6px;
+  }
+  .place {
+    width: 50px;
+    height: 50px;
+  }
+  .words {
+    min-height: 0;
+  }
+}

@@ -2,7 +2,7 @@ import type { Saved } from '@/core/types'
 import { savedFor } from '@/core/view'
 import { whoHas } from '@/server/accounts'
 import { query } from '@/server/db'
-import { live, type Gate } from '@/server/live'
+import { live, news, type Gate } from '@/server/live'
 import { inDemo, tokenIn } from '@/server/web'
 
 /** Who is asking, how far their hotel is, and what they may see of a change. */
@@ -13,6 +13,7 @@ const gate: Gate = async request => {
   return hotel ? { hotel: me.hotelId, version: hotel.version, person: me.id, session: me.session, kind: me.role, view: body => savedFor(me.role, body as Saved) } : null
 }
 
-export const GET = (request: Request) => live(request, gate)
+/** A browser that asks wants an answer. One that listens wants a line that stays open. */
+export const GET = (request: Request) => (request.headers.get('accept')?.includes('application/json') ? news(request, gate) : live(request, gate))
 // Otherwise Next answers it with GET, and nobody reads that line.
 export const HEAD = GET

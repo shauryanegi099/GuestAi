@@ -4,6 +4,7 @@ import type { Booking, Line } from '@/core/types'
 import { lowerFirst } from '@/core/words'
 import type { Choice, Reply } from '../types'
 import type { Amount, Share } from './amounts'
+import { extraIn, sell } from './costs'
 import { isFiller, type Caught, type Fit } from './grammar'
 import { bookingOf, cents, cut, first, noted, plan, say, showing, stop, unique, whose, withText } from './help'
 import { unquoted } from './letters'
@@ -502,6 +503,10 @@ export const billRules: Rule[] = [
     (add|put|book) TEXT (to|on|onto) (bill|account|tab) (of|for) GUEST
     (charge|bill) TEXT to GUEST
   `, (f, t) => {
+    // What stands on the list of extras has a price already.
+    const c = f.where('TEXT')!
+    const known = extraIn(t, t.raw(c.from, c.to))
+    if (known) return sell(t, whose(f), known)
     const text = plainWords(t, f)
     return text ? howMuch(t, whose(f), text) : null
   }),
@@ -533,6 +538,8 @@ export const billRules: Rule[] = [
   `, (f, t) => {
     const who = f.where('GUEST')
     const thing = who && t.raw(who.to, f.to).replace(/^(the|a|an|some)\s+/i, '')
+    const known = thing && extraIn(t, thing)
+    if (known) return sell(t, f.the('GUEST'), known)
     if (thing && !f.said(t, 'something')) return howMuch(t, f.the('GUEST'), noted(thing))
     const b = bookingOf(t, whose(f), open)
     return say(`What should I add to the bill of ${t.look.person(b)}, and how much is it?`, showing(t, b, 'bill'))

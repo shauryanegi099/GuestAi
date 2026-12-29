@@ -1,5 +1,6 @@
 // Questions about one guest: where they are, when they come and go, what they pay, what is missing, what was written.
 import { sayTime } from '@/core/days'
+import { onlyDay } from '@/core/moved'
 import { STATUS, type Booking, type Thread } from '@/core/types'
 import { count, list, lowerFirst, people, upperFirst } from '@/core/words'
 import type { Reply } from '../types'
@@ -121,7 +122,7 @@ function arrives(t: Talk, who: Who, past = false): Reply {
   const l = t.look
   const b = past ? staying(t, who) : coming(t, who)
   if (b.waitingSince !== null) return tell(t, b, `${guestName(t, b)} is here already, since ${sayTime(l.clock(b.waitingSince).minutes)}, and waits for ${l.roomOf(b)?.number ?? 'a room'}.`)
-  if (b.status === 'in' || b.status === 'out') return tell(t, b, `${guestName(t, b)} arrived ${onDay(t, b.from)}${b.inAt === null ? '' : ` at ${sayTime(l.clock(b.inAt).minutes)}`}.`)
+  if (b.status === 'in' || b.status === 'out') return tell(t, b, `${guestName(t, b)} arrived ${onDay(t, b.from)}${b.inAt === null || onlyDay(b, b.inAt) ? '' : ` at ${sayTime(l.clock(b.inAt).minutes)}`}.`)
   return tell(t, b, b.from < l.today ? summary(t, b) : `${guestName(t, b)} arrives ${onDay(t, b.from)}${b.eta === null ? '' : ` at ${sayTime(b.eta)}`} for ${l.nights(b)}.`)
 }
 function leaves(t: Talk, who: Who, time: boolean): Reply {
@@ -387,7 +388,8 @@ export const guestQuestions: Rule[] = [
     GUEST (wants|needs|asks for|would like) [(his|her|their)] (bill|invoice|receipt)
   `, (f, t) => {
     const r = bill(t, whose(f))
-    return { ...r, say: `I cannot print a bill. ${r.say}` }
+    // The browser asks which printer, so a person presses it.
+    return { ...r, say: `Press Print below the bill to print it, or to save it as a PDF. ${r.say}` }
   }),
   question(`
     (which|what) room (is|does|has|did|was|gets) GUEST [in|have|get|staying in]

@@ -140,7 +140,7 @@ export function figuresOf(t: Totals, was: Totals | null, code: string): Figure[]
       value: sum(t.room, code),
       text: 'from rooms',
       was: there ? sum(was.room, code) : null,
-      how: `What these nights cost on all bills, paid or not. Extras such as breakfast are not in it.${t.unused ? ` ${sum(t.unused, code)} of it is for nights that were paid and not slept.` : ''}`,
+      how: `What these nights cost on all bills, paid or not. Extras such as breakfast ${t.taxes ? 'and taxes ' : ''}are not in it.${t.unused ? ` ${sum(t.unused, code)} of it is for nights that were paid and not slept.` : ''}`,
     },
     {
       key: 'perSold',
@@ -281,24 +281,37 @@ const written = (c: Cell): string => {
   return /[",;\t\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 /** Every spreadsheet reads this, also the letters that English does not have. */
+/** "Presque Isle Hotel, every night, 2026-12-01 to 2026-12-31.csv", without anything that a computer does not take in a name. */
+export function fileNamed(hotel: string, what: string, p: Period): string {
+  const name = hotel.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim() || 'Hotel'
+  return `${name}, ${what.toLowerCase()}, ${iso(p.from)} to ${iso(p.to - 1)}.csv`
+}
 export const csv = (rows: readonly (readonly Cell[])[]) => `\uFEFF${rows.map(r => r.map(written).join(',')).join('\r\n')}\r\n`
 
-export type FileKind = 'nights' | 'types' | 'sources'
-export const FILES: readonly { key: FileKind; text: string; second: string }[] = [
+export type FileKind = 'nights' | 'types' | 'sources' | 'taxes'
+const FILES: readonly { key: FileKind; text: string; second: string }[] = [
   { key: 'nights', text: 'Every night', second: 'Sold, free, closed, from rooms' },
   { key: 'types', text: 'Room types', second: 'Nights, from rooms, average' },
   { key: 'sources', text: 'Where bookings came from', second: 'Nights, from rooms, average' },
+  { key: 'taxes', text: 'Taxes and fees', second: 'What they were charged on, amount' },
 ]
+/** A hotel without taxes has no file about them. */
+export const filesOf = (r: Report | null) => FILES.filter(f => f.key !== 'taxes' || !!r?.taxes.length)
 export function fileOf(l: Look, r: Report, kind: FileKind): { name: string; text: string } {
   const { currency: code, name } = l.hotel
   // A number stays a number: no sign, and a dot in front of the cents.
   const amount = (cents: Cents) => Number(amountText(cents, code))
   const what = FILES.find(f => f.key === kind)!.text
-  const hotel = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim() || 'Hotel'
-  const file = `${hotel}, ${what.toLowerCase()}, ${iso(r.from)} to ${iso(r.to - 1)}.csv`
+  const file = fileNamed(name, what, r)
   if (kind === 'nights') {
-    const rows = r.days.map(d => [iso(d.day), d.sold, Math.max(0, d.rooms - d.closed - d.sold), d.closed, amount(d.room), amount(d.unused), amount(d.other), amount(d.received)])
-    return { name: file, text: csv([['Night', 'Sold', 'Free', 'Closed', `From rooms, ${code}`, `Of that paid and not slept, ${code}`, `Other on the bills, ${code}`, `Money that came in, ${code}`], ...rows]) }
+    const taxed = r.taxes.some(t => !t.fee)
+    const rows = r.days.map(d => [iso(d.day), d.sold, Math.max(0, d.rooms - d.closed - d.sold), d.closed, amount(d.room), amount(d.unused), amount(d.other), ...(taxed ? [amount(d.taxes)] : []), amount(d.received)])
+    return { name: file, text: csv([['Night', 'Sold', 'Free', 'Closed', `From rooms, ${code}`, `Of that paid and not slept, ${code}`, `Other on the bills, ${code}`, ...(taxed ? [`Taxes, ${code}`] : []), `Money that came in, ${code}`], ...rows]) }
+  }
+  if (kind === 'taxes') {
+    const rows: Cell[][] = r.taxes.map(t => [t.name, t.rate, t.fee ? 'Fee' : 'Tax', t.times, amount(t.on), amount(t.cents)])
+    if (r.free.nights) rows.push(['Guests who pay no taxes', '', '', r.free.nights, amount(r.free.cents), 0])
+    return { name: file, text: csv([['Name', 'Rate', 'Kind', 'Times', `Charged on, ${code}`, `Amount, ${code}`], ...rows]) }
   }
   const { rows, unused } = partsFrom(kind === 'types' ? r.types : r.sources, kind === 'types' ? typeName(l) : key => key)
   const lines: Cell[][] = rows.map(p => [p.name, p.nights, amount(p.cents), p.average === null ? '' : amount(p.average)])

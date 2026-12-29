@@ -1,0 +1,54 @@
+/* Only for paper. The margins of the sheet stand in ui/base.css. */
+.paper {
+  display: none;
+}
+@media print {
+  .paper {
+    display: grid;
+    gap: 28px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .paper header {
+    display: flex;
+    justify-content: space-between;
+    gap: 40px;
+  }
+  .name {
+    margin-bottom: 6px;
+    font-size: 22px;
+    line-height: 28px;
+  }
+  .right {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .to {
+    margin-top: 16px;
+    white-space: pre-line;
+  }
+  .paper table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .paper td,
+  .paper th {
+    padding: 5px 0;
+    font-weight: 400;
+    text-align: left;
+    vertical-align: top;
+  }
+  .paper td:last-child {
+    padding-left: 24px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .paper tr {
+    break-inside: avoid;
+  }
+  .paper .sum > * {
+    padding-top: 12px;
+    border-top: 1px solid rgb(var(--shade) / 0.35);
+    font-weight: 600;
+  }
+}

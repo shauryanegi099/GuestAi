@@ -422,6 +422,20 @@ export function readPercent(text: string, max = 100): Read<number> {
   return good(n)
 }
 
+/** The rate of a tax in thousandths of a percent, because there are some of 8.875%. That is 8875. */
+export function readRate(text: string): Read<number> {
+  if (huge(text)) return bad('A percentage has only digits, for example 6 or 8.875.')
+  const v = unended(text).replace(/ ?(%|percent|per cent)$/i, '').replace(',', '.')
+  if (!v) return bad('Enter a percentage.')
+  if (/^-/.test(v)) return bad('Enter the percentage without a minus.')
+  const [, whole, rest = ''] = /^\+?(\d{1,4})(?:\.(\d*))?$/.exec(v) ?? []
+  if (whole === undefined) return bad('A percentage has only digits, for example 6 or 8.875.')
+  if (/[1-9]/.test(rest.slice(3))) return bad('Use at most three digits after the point.')
+  const n = Number(whole) * 1000 + Number(rest.slice(0, 3).padEnd(3, '0'))
+  if (n <= 0) return bad('Enter a percentage above zero.')
+  return n > 100_000 ? bad('The most is 100%.') : good(n)
+}
+
 const ROOM = 'A room number has up to 8 letters, digits, spaces or dashes.'
 // "10²" would become 102.
 const SMALL = /[²³¹\u2070-\u209f]/

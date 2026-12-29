@@ -1,12 +1,12 @@
 'use client'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/ui/button'
 import { copyText } from '@/ui/clipboard'
 import { Title } from './entry'
 import s from './entry.module.css'
 
-/** A manager sees the recovery code once, right after choosing a password. Also for the end of a set-up. */
-export function Code({ code, onGo }: { code: string; onGo(): void }) {
+/** A manager sees the recovery code once, right after choosing a password. Also for the end of a set-up. children: something that happens meanwhile. wait: why they cannot go on yet. */
+export function Code({ code, onGo, wait, children }: { code: string; onGo(): void; wait?: string | null; children?: ReactNode }) {
   const [copied, setCopied] = useState<'' | 'Copied' | 'The browser does not allow it. Write it down instead.'>('')
   return (
     <>
@@ -17,6 +17,7 @@ export function Code({ code, onGo }: { code: string; onGo(): void }) {
       <p role="status" className={copied === 'Copied' ? 'sr' : 'small'}>
         {copied}
       </p>
+      {children}
       <div className={s.acts}>
         <Button
           size="tall"
@@ -24,7 +25,7 @@ export function Code({ code, onGo }: { code: string; onGo(): void }) {
         >
           {copied === 'Copied' ? 'Copied' : 'Copy the code'}
         </Button>
-        <Button kind="go" size="tall" onClick={onGo}>
+        <Button kind="go" size="tall" why={wait} onClick={onGo}>
           Go to the hotel
         </Button>
       </div>

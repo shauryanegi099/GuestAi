@@ -66,6 +66,89 @@
 .board[data-down] .heads::after {
   opacity: 1;
 }
+.corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: var(--lead);
+  height: 54px;
+  background: linear-gradient(90deg, var(--ground) calc(100% - 6px), rgb(227 222 225 / 0));
+}
+.head {
+  position: absolute;
+  top: 0;
+  left: calc(var(--lead) + (var(--from) - var(--origin)) * var(--col));
+  width: var(--col);
+  height: 50px;
+  padding: 17px 0 0 var(--pad);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.head:focus-visible {
+  outline-offset: -2px;
+}
+/* "Tonight" where there is space for it, the weekday where there is not, and only its first letter where a whole month stands side by side. */
+.week,
+.short,
+.letter,
+.month {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--soft);
+}
+.week,
+.short,
+.letter {
+  position: absolute;
+  top: 0;
+  left: var(--pad);
+  overflow: hidden;
+}
+.week {
+  width: clamp(0px, calc((var(--col) - 54.5px) * 999), 60px);
+}
+.short {
+  width: min(clamp(0px, calc((54.5px - var(--col)) * 999), 40px), clamp(0px, calc((var(--col) - 36.5px) * 999), 40px));
+}
+.letter {
+  width: clamp(0px, calc((36.5px - var(--col)) * 999), 40px);
+}
+.letter.first {
+  color: var(--ink);
+  font-size: 12px;
+}
+.month {
+  display: inline-block;
+  width: clamp(0px, calc((var(--col) - 44.5px) * 999), 40px);
+  margin-left: 4px;
+  /* It cuts without moving the line on which the word stands. */
+  clip-path: inset(0);
+}
+.date {
+  font-weight: 250;
+  font-size: clamp(15px, calc(var(--col) * 0.6), 28px);
+  line-height: 30px;
+  letter-spacing: -0.03em;
+}
+.today .week,
+.today .short,
+.today .letter {
+  color: var(--ink);
+  font-weight: 600;
+}
+.before .date {
+  color: var(--soft);
+}
+.meant .date {
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .head:hover .week,
+  .head:hover .short,
+  .head:hover .letter {
+    color: var(--ink);
+  }
+}
 
 /* ---- one type */
 .types {

@@ -160,8 +160,7 @@ export function Calendar() {
         moment: night === null ? null : night === today ? 'Tonight' : `Night of ${look.day(night)}`,
       }}
     >
-      <Board ref={board} look={look} sight={sight} hand={hand} view={view} only={only} night={night} onNight={press} since={since} offer={card?.steps ?? null} />
-      <span className={s.edge} aria-hidden="true" />
+      <Board ref={board} look={look} sight={sight} hand={hand} view={view} only={only} night={night} onNight={press} since={since} waits={past.state === 'coming'} offer={card?.steps ?? null} />
       <Voice look={look} hand={hand} night={night !== null && night >= since ? night : null} onNight={setNight} nobody={nobody} onEverybody={() => setOnly('all')} past={past} began={measured && first === sight.origin && first < today ? first : null} card={card} />
       <Held hand={hand} />
     </Work>

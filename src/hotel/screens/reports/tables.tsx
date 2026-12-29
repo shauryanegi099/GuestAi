@@ -131,11 +131,60 @@ function Money({ report: r, all, code }: { report: Report; all: Totals; code: st
           {all.other !== 0 && (
             <tr className={s.other}>
               <th scope="row" colSpan={2}>
-                Extras on the bills, less discounts
+                {r.taxes.some(t => t.fee) ? 'Extras and fees' : 'Extras'} on the bills, less discounts
               </th>
               <td>{sum(all.other, code)}</td>
             </tr>
           )}
+        </tfoot>
+      )}
+    </table>
+  )
+}
+
+/** What an office asks for: every tax, what it was charged on, and what it comes to. */
+function Taxes({ report: { taxes, free }, all, code }: { report: Report; all: Totals; code: string }) {
+  return (
+    <table className={cx(s.table, s.parts)}>
+      <caption>{taxes.some(t => t.fee) ? 'Taxes and fees' : 'Taxes'}</caption>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="sr">Name</span>
+          </th>
+          <th scope="col">Times</th>
+          <th scope="col">Charged on</th>
+          <th scope="col">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {taxes.map(t => (
+          <tr key={`${t.id} ${t.rate}`} className={s.plain}>
+            <th scope="row">
+              {t.name} <span className="soft">{t.rate}</span>
+            </th>
+            <td>{whole(t.times)}</td>
+            <td>{money(t.on, code)}</td>
+            <td>{money(t.cents, code)}</td>
+          </tr>
+        ))}
+        {free.nights > 0 && (
+          <tr className={cx('soft', s.plain)}>
+            <th scope="row">Guests who pay no taxes</th>
+            <td>{whole(free.nights)}</td>
+            <td>{money(free.cents, code)}</td>
+            <td />
+          </tr>
+        )}
+      </tbody>
+      {taxes.filter(t => !t.fee).length > 1 && (
+        <tfoot>
+          <tr>
+            <th scope="row" colSpan={3}>
+              All taxes
+            </th>
+            <td>{money(all.taxes, code)}</td>
+          </tr>
         </tfoot>
       )}
     </table>
@@ -149,6 +198,7 @@ export function Origins({ look, report: r, all, code }: { look: Look; report: Re
       <Parts title="Room types" code={code} {...types} />
       <Parts title="Where bookings came from" code={code} {...sources} />
       <Money report={r} all={all} code={code} />
+      {(r.taxes.length > 0 || r.free.nights > 0) && <Taxes report={r} all={all} code={code} />}
     </div>
   )
 }

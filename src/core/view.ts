@@ -13,7 +13,7 @@ function forCleaner<T extends Table>(t: T, row: Tables[T]): Tables[T] | null {
     bookings: b => ({ ...b, prices: b.prices.map(() => 0), source: '' }),
     types: r => ({ ...r, price: 0 }),
     staff: s => ({ ...s, email: '' }),
-    hotel: h => ({ ...h, facts: {} }),
+    hotel: h => ({ ...h, facts: {}, taxes: [], extras: [], contact: {} }),
   }
   const f = less[t] as ((r: Tables[T]) => Tables[T]) | undefined
   return f ? f(row) : row

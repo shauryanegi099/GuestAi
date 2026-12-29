@@ -2,6 +2,7 @@
 // What somebody is asked about a building. The large hotel beside it answers at once.
 import { useId, useMemo, useState } from 'react'
 import { FORMS, MOST_FLOORS, placesOf, SHARED_PARTS, type Building, type Form, type NumberStyle } from '@/core/building'
+import { knownAs } from '@/core/known'
 import { readCount } from '@/core/read'
 import { CountField } from '@/ui/amount'
 import { Checks, Choice } from '@/ui/choice'
@@ -27,7 +28,7 @@ export function Model({ of, className = s.model }: { of: Drawing; className?: st
 }
 
 /** Five small white models, and the drawing of this very hotel if it has one. */
-export function Shapes({ answers, onChange, own, label, quiet }: AsksProps & { own?: Building | null; label: string; quiet?: boolean }) {
+export function Shapes({ answers, onChange, own, ownName = FORM_NAMES.own, label, quiet }: AsksProps & { own?: Building | null; ownName?: string; label: string; quiet?: boolean }) {
   const id = useId()
   const forms: (Form | 'own')[] = own ? ['own', ...FORMS] : [...FORMS]
   return (
@@ -35,16 +36,21 @@ export function Shapes({ answers, onChange, own, label, quiet }: AsksProps & { o
       <p id={id} className={quiet ? 'sr' : s.label}>
         {label}
       </p>
-      <div role="radiogroup" aria-labelledby={id} className={s.shapes}>
+      <div role="radiogroup" aria-labelledby={id} className={cx(s.shapes, own && s.six)}>
         {forms.map(form => (
           <label key={form} className={s.shape}>
             <input type="radio" name={id} checked={answers.form === form} onChange={() => onChange({ ...answers, form })} />
             <i />
             <Model of={form === 'own' ? drawingOf(own!) : sampleOf(form)} />
-            <span data-text={FORM_NAMES[form]}>{FORM_NAMES[form]}</span>
+            <span data-text={form === 'own' ? ownName : FORM_NAMES[form]}>{form === 'own' ? ownName : FORM_NAMES[form]}</span>
           </label>
         ))}
       </div>
+      {own && answers.form === 'own' && knownAs(own) && (
+        <a className={s.credit} href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
+          Building outline © OpenStreetMap contributors
+        </a>
+      )}
     </div>
   )
 }
@@ -78,7 +84,7 @@ export function Size({ answers, onChange, autoFocus }: AsksProps & { autoFocus?:
   return (
     <div className={s.size}>
       <Count label="Floors with rooms" what="Floors" value={answers.floors} max={MOST_FLOORS} autoFocus={autoFocus} onChange={floors => onChange({ ...answers, floors })} />
-      {answers.form !== 'own' && <Count label="Rooms on each floor" what="Rooms on each floor" value={answers.perFloor} max={MOST_ON_FLOOR} onChange={perFloor => onChange({ ...answers, perFloor })} />}
+      <Count label="Rooms on each floor" what="Rooms on each floor" value={answers.perFloor} max={MOST_ON_FLOOR} onChange={perFloor => onChange({ ...answers, perFloor })} />
     </div>
   )
 }

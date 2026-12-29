@@ -50,6 +50,12 @@ const SHORT: Short = {
   discount: (a, l) => `Take off ${l.money(a.cents)}`,
   agree: () => 'Change the price',
   voidLine: () => 'Take the line back',
+  sell: (a, l) => (x => (x ? `Add ${x.name}` : 'Add it'))(l.hotel.extras.find(e => e.id === a.extra)),
+  exempt: a => (a.why === null ? 'Charge taxes again' : 'Charge no taxes'),
+  setTax: a => (a.tax ? 'Change the tax' : `Add ${a.name.trim() || 'the tax'}`),
+  endTax: () => 'Stop the tax',
+  setExtra: a => (a.extra ? 'Change the extra' : `Add ${a.name.trim() || 'the extra'}`),
+  dropExtra: () => 'Remove the extra',
   block: (a, l) => `Close ${number(l, a.room)}`,
   openOn: (a, l) => `Open ${number(l, a.room)} on ${shortDay(a.to, l.today)}`,
   unblock: (a, l) => `Open ${number(l, a.room)}`,
@@ -76,6 +82,7 @@ const SHORT: Short = {
   addStaff: a => `Add ${firstName(a.name) || 'them'}`,
   setStaff: () => 'Change the colleague',
   newDay: () => 'Start the new day',
+  bring: () => 'Bring the bookings over',
 }
 /** The same thing for several at once. */
 const MANY: Partial<Record<JobName, (n: number) => string>> = {

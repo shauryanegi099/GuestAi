@@ -1,9 +1,11 @@
 // Runs before every page and writes its content security policy: only scripts that carry the number of this one visit may run, so text that a guest wrote can never become code.
 import { NextResponse, type NextRequest } from 'next/server'
+import { hasDatabase, UNREADY } from './server/unready'
 
 const dev = process.env.NODE_ENV === 'development'
 
 export function proxy(request: NextRequest) {
+  if (!hasDatabase()) return new NextResponse(UNREADY, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } })
   const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64')
   const secure = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https'
   const policy = [

@@ -1,20 +1,25 @@
 // What Settings says, worked out without a browser.
 import { placesOf, type RoomPlace } from '@/core/building'
-import { sayTime, zones } from '@/core/days'
+import { sayTime, zones, type Day } from '@/core/days'
 import { JOBS } from '@/core/jobs'
 import { FACTS, placeKey } from '@/core/jobs/hotel'
 import type { Look } from '@/core/look'
 import { CURRENCIES, currencyNames } from '@/core/money'
-import type { Actor, Hotel, Id, Role, Room, RoomType, Staff } from '@/core/types'
-import { count, list, natural, upperFirst } from '@/core/words'
+import { taxesNow } from '@/core/jobs/costs'
+import { extraRate, onTopOf, taxesOn, taxRate } from '@/core/tax'
+import type { Actor, Contact, Extra, Hotel, Id, Role, Room, RoomType, Staff, Tax } from '@/core/types'
+import { count, list, natural, people, upperFirst } from '@/core/words'
 import { answersOf, buildingOf, differs, numbersText, roomsIn, type Answers, type Planned } from '../../building/plan'
 
 export const PARTS = ['hotel', 'rooms', 'people', 'ai', 'you'] as const
 export type Part = (typeof PARTS)[number]
 export const PART: Record<Part, string> = { hotel: 'Hotel', rooms: 'Rooms', people: 'People', ai: 'Guest AI', you: 'You' }
-/** building: the questions about the building. They belong to the rooms. */
-export type Shown = Part | 'building'
-export const shownIn = (params: Readonly<Record<string, string>>): Shown => [...PARTS, 'building' as const].find(p => p === params['part']) ?? 'hotel'
+/** Pages of their own, which belong to one of the parts. building: the questions about the building. move: everything from the program they used before. */
+export const INNER = { building: { of: 'rooms', title: 'The building' }, taxes: { of: 'hotel', title: 'Taxes and fees' }, extras: { of: 'hotel', title: 'Extras' }, move: { of: 'hotel', title: 'Bring bookings over' } } as const satisfies Record<string, { of: Part; title: string }>
+export type Inner = keyof typeof INNER
+export type Shown = Part | Inner
+export const isInner = (shown: Shown): shown is Inner => shown in INNER
+export const shownIn = (params: Readonly<Record<string, string>>): Shown => [...PARTS, ...(Object.keys(INNER) as Inner[])].find(p => p === params['part']) ?? 'hotel'
 
 /** Who can do what this person cannot: "Only a manager can change this. Ask Lena Ortiz." */
 export function askWhom(look: Look): string {
@@ -37,6 +42,45 @@ export const currencyStays = (look: Look, me: Actor) => {
   const other = CURRENCIES.find(c => c.code !== look.hotel.currency)!.code
   const why = JOBS.setHotel.check(look, { currency: other }, me)
   return /^The currency|^This hotel had/.test(why) ? why : ''
+}
+
+// ---- how to reach it, and what it charges besides the rooms
+export const contactText = ({ contact: c }: Hotel): string => [c.address?.replaceAll('\n', ', '), c.phone, c.email].filter(Boolean)[0] ?? 'Not written down yet'
+export const CONTACT_FIELDS: readonly { key: keyof Contact; label: string; hint?: string }[] = [
+  { key: 'address', label: 'Address' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'email', label: 'Email' },
+  { key: 'taxNumber', label: 'Tax number', hint: 'Only if it has to stand on a bill.' },
+]
+/** When a tax counts, if that is not simply now. */
+const span = (l: Look, t: Tax) => (t.from > l.today ? `from ${l.day(t.from)}` : t.until !== null ? `until ${l.day(t.until - 1)}` : '')
+export const taxRow = (l: Look, t: Tax): string => {
+  const on = t.rooms && t.extras ? 'rooms and extras' : t.rooms ? 'rooms' : 'extras'
+  return [
+    taxRate(t, l.hotel.currency),
+    t.per === 'percent' ? (t.included ? `in the price of ${on}` : `on top of ${on}`) : t.included ? 'in the price' : '',
+    t.most === null ? '' : `the first ${count(t.most, 'night')}`,
+    span(l, t),
+  ].filter(Boolean).join(', ')
+}
+/** "Sales tax 6% and City tax $2.00 a night" */
+export const taxesText = (l: Look): string => {
+  const all = taxesNow(l).filter(t => t.from <= l.today)
+  const some = all.length ? all : taxesNow(l)
+  return some.length ? list(some.slice(0, 4).map(t => `${t.name} ${taxRate(t, l.hotel.currency)}`)) : 'None yet'
+}
+export const extraRow = (l: Look, x: Extra) => extraRate(x, l.hotel.currency)
+export const extrasText = (h: Hotel): string => (!h.extras.length ? 'None yet' : h.extras.length > 4 ? `${h.extras.slice(0, 3).map(x => x.name).join(', ')} and ${h.extras.length - 3} more` : list(h.extras.map(x => x.name)))
+/** What a night costs with these taxes, for the first type of room: "A King tonight is $98.00. With $5.88 on top, that is $103.88." */
+export function example(l: Look, taxes: readonly Tax[], day: Day): string {
+  const [type] = l.types
+  if (!type) return ''
+  const price = l.price(type.id, day)
+  const all = taxesOn(taxes, price, day, { people: Math.min(2, type.sleeps), place: 0 })
+  const [top, inside] = [onTopOf(all), all.reduce((n, c) => n + (c.tax.included ? c.cents : 0), 0)]
+  const what = `${type.name} ${day === l.today ? 'tonight' : `on ${l.day(day)}`} for ${people(Math.min(2, type.sleeps))}`
+  if (top) return `${what} is ${l.money(price)}. With ${l.money(top)} on top, that is ${l.money(price + top)}.${inside ? ` ${l.money(inside)} is in the price already.` : ''}`
+  return inside ? `${what} is ${l.money(price)}, and ${l.money(inside)} of it is ${taxes.length > 1 ? 'taxes and fees' : 'this'}.` : ''
 }
 
 // ---- what guests ask

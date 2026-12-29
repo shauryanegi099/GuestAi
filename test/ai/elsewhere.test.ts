@@ -279,7 +279,7 @@ test('Dune Inn: everyday questions', () => {
     what is the name of the hotel => says: Dune Inn.
     is there a minimum stay => says: One night is enough tonight.
     what do i do next => says: You have no rooms to clean.
-    what needs a yes => says: I do 18 kinds of work at once. 23 wait for a yes, and 7 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Add to a bill: After your yes Record a payment: After your yes +15
+    what needs a yes => says: I do 18 kinds of work at once. 29 wait for a yes, and 8 only a person can do. Take back a check-in: After your yes Make a booking: After your yes Change dates: After your yes Cancel a booking: After your yes Mark as did not come: After your yes Bring a booking back: After your yes Add to a bill: After your yes Record a payment: After your yes +21
   `, { h: dune(), by: SALMA })).toEqual([])
 })
 

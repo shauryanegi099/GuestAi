@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GET as works, POST as ask } from '@/app/api/ask/route'
 import { POST as demo } from '@/app/api/demo/route'
 import { POST as demoAs } from '@/app/api/demo/as/route'
+import { iso } from '@/core/days'
 import { Look } from '@/core/look'
 import { askClaude, type Heard, type Progress } from '@/hotel/ask'
 import { type Me } from '@/server/accounts'
@@ -142,6 +143,17 @@ describe('Claude, through the server', () => {
     const { heard } = await visit('She likes tea', as)
     expect(heard).toMatchObject({ reply: { unsure: true, steps: [{ job: 'note', args: { booking: b.id, text: 'Likes tea' } }] } })
     expect((await readHotel(me.hotelId))!.version).toBe(h.version)
+  })
+  it('takes a file along, and books everybody in it', async () => {
+    const as = await open()
+    const me = (await whoHas(as))!
+    const l = Look.at((await readHotel(me.hotelId))!, Date.now())
+    const file = { name: 'group.pdf', type: 'application/pdf' as const, data: Buffer.from('%PDF-1.4 '.repeat(60_000)).toString('base64') }
+    answers = [says([{ tool: 'book_list', input: JSON.stringify({ guests: [{ name: 'Anna Keller' }, { name: 'Bo Ek' }], from: iso(l.today + 40), to: iso(l.today + 42), people: 2 }) }], { stop: 'tool_use' })]
+    const heard = await askClaude({ text: 'Book them', file }, () => {}, new AbortController().signal, (_, o) => send(ask, JSON.parse(o!.body as string), as, o!.signal!))
+    expect(heard).toMatchObject({ reply: { unsure: true, steps: [{ job: 'newBooking' }, { job: 'newBooking' }] } })
+    expect(asked[0]!.body.messages[0]!.content).toMatchObject([{ type: 'document', source: { data: file.data } }, { type: 'text' }])
+    for (const bad of [{ ...file, type: 'text/html' }, { ...file, data: 'not base64!' }, { name: 'x' }]) expect((await send(ask, { text: 'Hi', file: bad }, as)).status).toBe(400)
   })
   it('finds a guest from years ago', async () => {
     const as = await open()

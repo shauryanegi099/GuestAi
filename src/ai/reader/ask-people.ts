@@ -4,8 +4,8 @@ import type { Booking } from '@/core/types'
 import { count, lowerFirst, people, upperFirst } from '@/core/words'
 import type { Reply, Row } from '../types'
 import type { Fit } from './grammar'
-import { bookingRow, now, onDay, onlyDesk, rows, say, stop } from './help'
-import { inTheDay } from './period'
+import { bookingRow, now, onDay, onlyDesk, open, rows, say, stop } from './help'
+import { inTheDay, nights } from './period'
 import { question, type Rule } from './rule'
 import { catchers } from './slots'
 import type { Talk } from './talk'
@@ -383,6 +383,14 @@ export const peopleQuestions: Rule[] = [
     ${SHOW} [all] PASTDAY [cash|card|bank] payments
     ${WHO} [has|have] paid ${BY}
   `, (f, t) => paidOn(t, f, daysOf(t, f.get('PASTDAY')).from)),
+  question(`
+    ${SHOW} [all|the|our] payments (of|from|in|for) (PASTNIGHTS|NIGHTS)
+    ${SHOW} [all|the|our] PASTNIGHTS payments
+  `, (f, t) => {
+    onlyDesk(t)
+    const { from, to, dates } = nights(t, f, true)
+    return open(say(`The payments ${dates}.`, { show: { screen: 'payments', from, to: Math.min(to, Math.max(from, t.look.today) + 1) }, looked: ['Bills'] }))
+  }),
   question(`${WHO} [has|have] [already] paid [everything|already]`, (_, t) => paid(t)),
   question(`
     [(what|which|any|are there [any]|do we have [any]|show|show me)] [special] (requests|wishes|notes) [are there] [(for|from|of) (arrivals|guests|DAY arrivals|DAY guests)] [(for|of|)] [today]

@@ -1,0 +1,57 @@
+@layer base, simple, parts;
+
+@layer parts {
+  /* What is still coming, in the shape that it will have. One light passes over all of it together, and it stands still for whoever wants no movement. */
+  .bones {
+    position: relative;
+    overflow: clip;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .bones::after {
+    content: '';
+    position: absolute;
+    z-index: 3;
+    inset: 0 auto 0 0;
+    width: 46%;
+    background: linear-gradient(100deg, rgb(255 252 249 / 0), rgb(255 252 249 / 0.5) 50%, rgb(255 252 249 / 0));
+    transform: translateX(-100%);
+    animation: pass 1.9s 0.1s var(--glide) infinite;
+  }
+  @keyframes pass {
+    70%,
+    to {
+      transform: translateX(320%);
+    }
+  }
+  .bone {
+    display: block;
+    flex: none;
+    border-radius: 6px;
+    background: rgb(var(--shade) / 0.085);
+  }
+  .lines > div {
+    display: grid;
+    grid-template-columns: 2fr 1.4fr 1.2fr 1.2fr 60px;
+    align-items: center;
+  }
+  @media (max-width: 720px) {
+    .lines > div {
+      grid-template-columns: 1fr auto;
+    }
+    .lines i:nth-child(n + 3) {
+      display: none;
+    }
+  }
+  .rooms {
+    display: block;
+    overflow: visible;
+    fill: rgb(var(--shade));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bones::after {
+      content: none;
+    }
+  }
+}

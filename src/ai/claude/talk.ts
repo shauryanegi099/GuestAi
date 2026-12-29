@@ -45,9 +45,13 @@ export async function talk({ desk, text, context, before, send, tell }: { desk: 
   const tools = toolsFor(desk.by.role)
   const looked: string[] = []
   // Only ever added to. Claude's own thoughts in it belong to exactly this conversation.
-  const messages: Beta.BetaMessageParam[] = [{ role: 'user', content: question(desk.look, desk.by, text, context, before) }]
+  const words = question(desk.look, desk.by, text, context, before, desk.file)
+  const { data, type } = desk.file ?? {}
+  // A picture or a PDF stands before the words about it.
+  const seen: Beta.BetaContentBlockParam[] = !data ? [] : type === 'application/pdf' ? [{ type: 'document', source: { type: 'base64', media_type: type, data } }] : [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } }]
+  const messages: Beta.BetaMessageParam[] = [{ role: 'user', content: seen.length ? [...seen, { type: 'text', text: words }] : words }]
   const params: Params = {
-    model: MODEL, max_tokens: 16_000, output_config: { effort: 'medium' },
+    model: MODEL, max_tokens: desk.file ? 40_000 : 16_000, output_config: { effort: 'medium' },
     // If a safety check stops the model by mistake, another one answers.
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     system: [{ type: 'text', text: instructions(desk.by.role), cache_control: { type: 'ephemeral' } }],

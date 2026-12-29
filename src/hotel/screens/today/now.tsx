@@ -15,6 +15,7 @@ import { Go } from '../../frame/go'
 import { Act } from '../../parts/act'
 import { roomDay } from '../../parts/day'
 import { canCheckIn, checkIn, missing, readyText, sentence } from '../../parts/guest'
+import { useChanged } from '../../parts/changed'
 import { useMark } from '../../parts/mark'
 import { useUnder } from '../../parts/under'
 import { useOffer } from '../../parts/use-cards'
@@ -32,6 +33,7 @@ export function Now({ card, more, guest, room, to, onLater }: { card: Card | nul
   const arrives = booking && booking.status === 'booked' && booking.from === look.today && !card?.show.thread
   const who = card ? (arrives ? booking : null) : guest
   const what = card?.id ?? guest?.id ?? 'nothing'
+  const comes = useChanged(what)
 
   // Whoever works with the keyboard goes on with the next card: the cursor stays on the dark button.
   const inside = useRef(false)
@@ -42,6 +44,7 @@ export function Now({ card, more, guest, room, to, onLater }: { card: Card | nul
     <Lit
       ref={el}
       id="now"
+      data-guide="first"
       className={cx(s.now, !who && s.matter)}
       aria-label="Needs you now"
       onFocus={() => {
@@ -51,7 +54,7 @@ export function Now({ card, more, guest, room, to, onLater }: { card: Card | nul
         inside.current = e.currentTarget.contains(e.relatedTarget)
       }}
     >
-      <div key={what} className={s.what}>
+      <div key={what} className={cx(s.what, comes && s.comes)}>
         {who ? <Guest b={who} to={to} /> : card ? <Matter card={card} says={offer.says} /> : <p className="name">Nothing needs you right now.</p>}
       </div>
       <div ref={acts} data-aim className={s.offer} data-under={under ? '' : undefined}>

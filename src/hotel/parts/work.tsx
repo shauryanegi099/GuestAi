@@ -40,7 +40,7 @@ export function Work({ title, controls, strip, says, head, own, memory, classNam
         {controls && <div className={s.controls}>{controls}</div>}
         {strip && (
           <Go to={strip.to ?? 'rooms'} params={strip.params ?? {}} className={s.strip} aria-label={strip.label}>
-            <Home scene={strip.scene} className={s.hotel} />
+            <Home scene={strip.scene} className={s.hotel} waits />
             {strip.moment && <span className={s.moment}>{strip.moment}</span>}
           </Go>
         )}
@@ -67,6 +67,7 @@ function Scrolls({ head, memory, children }: { head: ReactNode; memory: string; 
   return (
     <div
       ref={el}
+      data-guide="work"
       className={s.scrolls}
       onScroll={e => {
         if (e.target === el.current) el.current!.toggleAttribute('data-down', el.current!.scrollTop > 2)

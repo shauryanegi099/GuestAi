@@ -111,9 +111,9 @@ export function large(now = NOW): HotelState {
       const at = now - 30 * 86_400_000
       const prices = Array.from({ length: to - from }, () => 12_000)
       guests.push({ id: `g${n}`, name: nameOf(n), email: `g${n}@example.com`, phone: '', forgotten: false })
-      bookings.push({ id, ref: 5000 + n, guestId: `g${n}`, status, typeId: r.typeId, from, to, people: 2, eta: 960, source: 'Phone', prices, idSeen: status !== 'booked', madeAt: at, inAt: status === 'booked' ? null : at, outAt: status === 'out' ? at : null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null })
+      bookings.push({ id, ref: 5000 + n, guestId: `g${n}`, status, typeId: r.typeId, from, to, people: 2, eta: 960, source: 'Phone', prices, idSeen: status !== 'booked', madeAt: at, inAt: status === 'booked' ? null : at, outAt: status === 'out' ? at : null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null, outside: null, leadId: null, taxedNights: 0, taxFree: '' })
       stays.push({ id: `s${n}`, roomId: r.id, bookingId: id, from, to, reason: '' })
-      if (status === 'out') lines.push({ id: `l${n}`, bookingId: id, kind: 'payment', text: 'Card', cents: -12_000 * (to - from), at, by: 'Lena', voids: null, of: null })
+      if (status === 'out') lines.push({ id: `l${n}`, bookingId: id, kind: 'payment', text: 'Card', cents: -12_000 * (to - from), at, by: 'Lena', voids: null, of: null, taxed: false })
       from = to + (n % 5 ? 0 : 2)
     }
   })

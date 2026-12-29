@@ -36,6 +36,8 @@ export interface Start {
   entries: Entry[]
   /** Whether Claude may be asked, see ask.ts. */
   claude: boolean
+  /** The server cannot call: ask it. */
+  asks?: boolean
 }
 /** What the server says to an order. ask: the hotel changed in the meantime, and this is what would happen now. */
 export type Answer = { ok: true; saved: Saved[] } | { ok: false; error: string; ask?: string[]; newer?: Entry }
@@ -395,6 +397,7 @@ export class HotelStore {
     const line = this.io.live({
       hotel: this.me.hotelId,
       who: `${this.me.id} ${this.me.role}`,
+      asks: this.start.asks,
       version: () => this.base.version,
       change: e => this.apply(e.body as Saved),
       refresh: () => this.refresh(),

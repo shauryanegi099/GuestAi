@@ -1,8 +1,10 @@
 // Brings the database up to date: runs every file in db/ once, in the order of their names.
 // Both the server and the command line use it, and Node runs it as it is, so it imports nothing of ours. ('server-only' would refuse the command line. The imports below keep it out of the browser anyway.)
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import pg from 'pg'
 
 /** Any number will do, as long as nothing else locks it. */
@@ -35,11 +37,38 @@ export async function prepare() {
   try {
     const url = process.env.DATABASE_URL
     if (!url) throw new Error('DATABASE_URL is not set. Start the site with "pnpm dev" or "pnpm start", which also start the database.')
-    const done = await migrate(url, path.join(process.cwd(), 'db'))
+    const dir = path.join(process.cwd(), 'db')
+    // On Vercel a site is cut into parts, and a part without this folder does not look after the tables.
+    if (process.env.VERCEL && !existsSync(dir)) return console.warn('The folder db is not in this part of the site.')
+    if (await isReady(url, dir)) return
+    // A migration locks the database for itself, which only a connection of its own can do.
+    const direct = process.env.DATABASE_URL_UNPOOLED || url
+    // A database far away can need a moment to wake up.
+    const done = await migrate(direct, dir).catch(async (e: unknown) => {
+      if (!process.env.VERCEL) throw e
+      await wait(1500)
+      return migrate(direct, dir)
+    })
     if (done.length) console.log(`Database: applied ${done.join(', ')}`)
   } catch (e) {
     console.error(`The site cannot start, because its database is not ready. ${(e as Error).message}`)
     process.exit(1)
+  }
+}
+
+/** Usually there is nothing to do, and one look is enough. Where a server sleeps and wakes up all day, somebody is waiting for this. */
+async function isReady(url: string, dir: string): Promise<boolean> {
+  const db = new pg.Client({ connectionString: url, connectionTimeoutMillis: 10_000, application_name: 'guest-ai migrate' })
+  db.on('error', () => {})
+  try {
+    await db.connect()
+    const [files, { rows }] = [await read(dir), await db.query<{ name: string; hash: string }>('select name, hash from migrations order by name')]
+    return files.length === rows.length && files.every((f, i) => f.name === rows[i]!.name && f.hash === rows[i]!.hash)
+  } catch {
+    // Whatever it is, migrate() finds it too, and says it better.
+    return false
+  } finally {
+    await db.end().catch(() => {})
   }
 }
 

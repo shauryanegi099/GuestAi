@@ -1,11 +1,11 @@
 // Hotels for tests, and an inspector that does not trust the code it inspects.
 import { demoHotel } from '@/core/demo'
 import { step, type ArgsOf, type JobName, type Step } from '@/core/jobs'
-import { Look } from '@/core/look'
+import { Look, momentAt } from '@/core/look'
 import { promise } from '@/core/place'
 import { run, undo, type Outcome, type Past } from '@/core/run'
 import { HotelState } from '@/core/state'
-import { TABLES, type Actor, type Table } from '@/core/types'
+import { TABLES, type Actor, type Table, type Tax } from '@/core/types'
 import { nameKey, searchKey } from '@/core/words'
 
 export const LENA: Actor = { id: 'lena', name: 'Lena Ortiz', role: 'manager' }
@@ -32,7 +32,7 @@ export function tiny(now = NOW): HotelState {
   const h = demo(now).hotel
   const { today } = Look.at(demo(now), now)
   return HotelState.from({
-    hotel: [{ ...h, id: 'tiny', name: 'Tiny', nextRef: 1001, demo: false, clockShift: 0, rules: {}, facts: {}, serviceEvery: 1, openDay: today }],
+    hotel: [{ ...h, id: 'tiny', name: 'Tiny', nextRef: 1001, demo: false, clockShift: 0, rules: {}, facts: {}, taxes: [], extras: [], contact: {}, serviceEvery: 1, openDay: today }],
     types: [{ id: 'a', name: 'Small', beds: 'One bed', sleeps: 2, price: 100_00, cleanMinutes: 30, position: 1 }, { id: 'b', name: 'Big', beds: 'Two beds', sleeps: 4, price: 150_00, cleanMinutes: 45, position: 2 }],
     rooms: ['1', '2', '3', '4'].map((number, i) => ({ id: `r${number}`, number, floor: i < 2 ? 1 : 2, typeId: i < 2 ? 'a' : 'b', wing: 'main', side: 'south' as const, slot: i % 2, clean: 'clean' as const, cleanSince: null, cleanedBy: null, cleanerId: null, cleanOrder: 0, dnd: false, dndSince: null, since: today - 400, retired: false, until: null })),
     staff: [{ id: 'lena', name: 'Lena Ortiz', role: 'manager', email: 'lena@example.com', active: true, awayOn: null }, { id: 'amira', name: 'Amira', role: 'cleaner', email: '', active: true, awayOn: null }, { id: 'joel', name: 'Joel', role: 'cleaner', email: '', active: true, awayOn: null }],
@@ -74,6 +74,28 @@ export function lively(now = NOW): HotelState {
 }
 
 /** Everything that must always be true. Returns the first thing that is not. */
+/** What taxes and fees add to one price, worked out again without asking the program. night: null for an extra. free: they pay no taxes, so what is in the price comes off it. */
+function onTop(taxes: readonly Tax[], free: boolean, price: number, day: number, night: { people: number; place: number } | null): number {
+  if (price <= 0) return 0
+  const some = taxes.filter(t => day >= t.from && (t.until === null || day < t.until) && (night ? t.rooms && (t.most === null || night.place < t.most) && (t.per !== 'stay' || !night.place) : t.extras && t.per === 'percent'))
+  const all = some.filter(t => !t.included && (t.fee || !free))
+  const of = (t: Tax, base: number) => (t.per === 'percent' ? Math.round((base * t.amount) / 100_000) : t.per === 'person' ? t.amount * night!.people : t.amount)
+  const fees = all.reduce((n, t) => n + (t.fee ? of(t, price) : 0), 0)
+  let off = 0
+  if (free) {
+    let left = price
+    for (const t of some) if (t.included && t.per !== 'percent') {
+      const sum = Math.min(left, of(t, 0))
+      left -= sum
+      if (!t.fee) off += sum
+    }
+    const inside = (fee: boolean) => some.filter(t => t.included && t.per === 'percent' && t.fee === fee)
+    const rate = (all: readonly Tax[]) => 1 + all.reduce((n, t) => n + t.amount, 0) / 100_000
+    for (const t of inside(false)) off += Math.round(((left / rate(inside(false))) * t.amount) / 100_000)
+  }
+  return fees - off + all.reduce((n, t) => n + (t.fee ? 0 : of(t, price + fees)), 0)
+}
+
 export function inspect(h: HotelState, now = NOW, before?: HotelState): string {
   const l = Look.at(h, now)
   const has = (t: Table, id: string | null) => id === null || !!h.get(t, id)
@@ -115,7 +137,10 @@ export function inspect(h: HotelState, now = NOW, before?: HotelState): string {
   if (new Set(team.map(s => searchKey(s.name))).size !== team.length) return 'two people on the team have the same name'
   if (!team.some(s => s.role === 'manager')) return 'nobody manages the hotel'
   if (new Set(h.all('types').map(t => searchKey(t.name))).size !== h.all('types').length) return 'two room types have the same name'
+  const outside = h.all('bookings').flatMap(b => b.outside ?? [])
+  if (new Set(outside).size !== outside.length) return 'two bookings have the same number of the other program'
   for (const b of h.all('bookings')) {
+    if (b.leadId !== null && h.get('bookings', b.leadId)?.leadId !== b.leadId) return `booking ${b.id} belongs to a party that nobody booked`
     if (!has('guests', b.guestId) || !has('types', b.typeId)) return `booking ${b.id} points to nothing`
     if (b.to < b.from) return `booking ${b.id} ends before it begins`
     if ((b.status === 'booked' || b.status === 'in') && b.prices.length < b.to - b.from) return `booking ${b.id} has ${b.prices.length} prices for ${b.to - b.from} nights`
@@ -136,7 +161,9 @@ export function inspect(h: HotelState, now = NOW, before?: HotelState): string {
       if (s[0]!.from > Math.max(b.from, l.today)) return `booking ${b.id} has no room for its first night`
     }
     let paid = 0
-    let charged = b.status === 'cancelled' || b.status === 'noshow' ? 0 : b.prices.filter((_, i) => !b.letOff || b.from + i < b.to).reduce((x, y) => x + y, 0)
+    const { taxes } = h.hotel
+    const night = (i: number) => (i < b.taxedNights ? 0 : onTop(taxes, !!b.taxFree, b.prices[i]!, b.status === 'out' ? Math.min(b.from + i, b.to - 1) : b.from + i, { people: b.people, place: i }))
+    let charged = b.status === 'cancelled' || b.status === 'noshow' ? 0 : b.prices.reduce((x, y, i) => (b.letOff && b.from + i >= b.to ? x : x + y + night(i)), 0)
     for (const x of linesOf.get(b.id) ?? []) {
       if (x.kind === 'payment' || x.kind === 'refund') paid -= x.cents
       else charged += x.cents
@@ -144,6 +171,7 @@ export function inspect(h: HotelState, now = NOW, before?: HotelState): string {
     const taken = new Map((linesOf.get(b.id) ?? []).flatMap(x => (x.voids ? [[x.voids, x.id] as const] : [])))
     const counts = (id: string): boolean => !(taken.has(id) && counts(taken.get(id)!))
     const fees = (linesOf.get(b.id) ?? []).filter(x => x.kind === 'fee' && !x.voids && counts(x.id)).length
+    for (const x of linesOf.get(b.id) ?? []) if (x.taxed && !x.voids && counts(x.id)) charged += onTop(taxes, !!b.taxFree, x.cents, momentAt(h.hotel, x.at).today, null)
     for (const { line, gone } of l.bill(b).rows) if (gone === counts(line.id)) return `line ${line.id} of ${b.id} is shown ${gone ? 'as taken back' : 'as it is'}, which is wrong`
     if (fees && b.status !== 'cancelled' && b.status !== 'noshow') return `booking ${b.id} is ${b.status}, but has the fee of a cancellation`
     if (paid < 0) return `booking ${b.id} got more back than it paid`

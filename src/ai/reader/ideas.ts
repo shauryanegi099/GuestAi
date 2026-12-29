@@ -54,6 +54,7 @@ export function ideas(l: Look, screen: Screen, by: Actor): string[] {
     housekeeping: [c.busy && `${c.busy} is clean`, c.dirty && c.other && `Give ${c.dirty} to ${c.other}`, c.dirty && `Clean ${c.dirty} first`, c.cleaner && `When is ${c.cleaner} done?`, 'Which rooms are dirty?', 'What has to be cleaned today?', 'Which rooms are ready?'],
     messages: ['Who is waiting for an answer?', c.comes && door && 'Text everyone arriving today about the door', c.guest && `Tell ${c.guest} that breakfast starts at 8 tomorrow`, c.owes && `Remind ${c.owes} to pay`, 'What do we tell guests about parking?', 'When is breakfast?'],
     prices: ['Raise weekend prices 10% next month', `How much is a ${c.type} tomorrow?`, 'Any price ideas?', `Set ${c.type} to ${c.price} tomorrow`, 'What is the shortest stay next weekend?', 'What are the prices next weekend?'],
+    payments: ['How much money came in today?', 'Who still owes us money?', 'How much did guests pay by card yesterday?', 'Show me the payments of last week'],
     reports: ['How full were we last week?', 'How much did we earn yesterday?', 'Where do our bookings come from?', 'How much money came in today?', 'How full are we next month?'],
     record: ['What did Guest AI do today?', 'What happened yesterday?', 'What did I do today?', 'Undo my last change'],
     settings: ['Breakfast is from 7 to 11 am', 'Check-out is until 11 am', parking ? 'Is there parking?' : 'Parking is free', `${c.type} sleeps ${(l.types[0]?.sleeps ?? 2) + 1} now`, 'What room types do we have?', 'When is check-in?'],

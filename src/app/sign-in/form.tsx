@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { Route } from 'next'
 import { Button, buttonClass } from '@/ui/button'
 import { Field } from '@/ui/field'
+import { leaveFor } from '@/ui/goes'
 import { Code } from '../public/code'
 import { Title } from '../public/entry'
 import { useForm } from '../public/form'
@@ -13,7 +14,7 @@ import s from '../public/entry.module.css'
 const EMAIL = 'Type your email address.'
 
 /** A whole new page, so that nothing of the time before signing in is left. */
-const enter = (to: string) => location.replace(to)
+const enter = (to: string) => leaveFor(to)
 const withTo = (path: string, to: string) => (to === '/today' ? path : `${path}?to=${encodeURIComponent(to)}`) as Route
 
 export function SignIn({ to }: { to: string }) {

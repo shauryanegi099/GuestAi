@@ -5,7 +5,8 @@ export interface Recognition {
   lang: string
   continuous: boolean
   interimResults: boolean
-  start(): void
+  /** track: newer browsers take the sound that a page gives them. The others open the microphone by themselves. */
+  start(track?: MediaStreamTrack): void
   stop(): void
   abort(): void
   onstart: (() => void) | null
@@ -40,6 +41,13 @@ const WHY: Record<string, string> = {
   'no-speech': 'I did not hear anything.',
 }
 const NOT_HERE = 'The microphone is not available here. You can type instead.'
+
+/** What a browser writes when it does not know what hotels talk about. */
+const MEANT: readonly (readonly [RegExp, string])[] = [
+  [/\b(who|guests?) (?:lives?|leads?|leafs?|lifts?|lips)(?= (?:today|tonight|tomorrow|this|next|on|early|late|before|after|at \d))/gi, '$1 leaves'],
+  [/\b(?:guess|guest|gas) (?:ai|eye|a\.? ?i\.?|high|i)\b(?=$|[ ,.?!])/gi, 'Guest AI'],
+]
+export const asMeant = (text: string) => MEANT.reduce((t, [wrong, right]) => t.replace(wrong, right), text)
 
 /** One sentence out of all parts. Some phones say everything again with every part, and then the longest one counts. */
 export function joined(parts: readonly string[]): string {

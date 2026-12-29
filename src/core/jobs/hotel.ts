@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import { placesOf, type Building } from '../building'
 import { isTimezone, longDay, sayTime, zoneName } from '../days'
-import { isLive, momentAt, type Look } from '../look'
+import { isLive, isOpen, momentAt, sameTaxes, type Look } from '../look'
 import { isCurrency, money, mostOf, unitOf, type Cents } from '../money'
 import { readBuilding } from '../plan'
-import { readEmail, readName, readRoomNumber, readText, roomsByNumber, tidy, tidyLines, type Read } from '../read'
-import { ROLE, RULE, type Booking, type Change, type Id, type Role, type Room, type Staff } from '../types'
+import { readEmail, readName, readPhone, readRoomNumber, readText, roomsByNumber, tidy, tidyLines, type Read } from '../read'
+import { ROLE, RULE, type Booking, type Change, type Contact, type Hotel, type Id, type Role, type Room, type Staff, type Tax } from '../types'
 import { count, list, sameName } from '../words'
 import { andTakes, giveOut, job, joins, MANAGER, retyped, same, sentences, shareOut, tooMuch, zCents, zId, zText, type Job } from './kit'
 
@@ -81,6 +81,17 @@ export const hotelName = (text: string) => readName(text, 'The hotel name', 80, 
 const factsWith = (l: Look, facts: Record<string, string>) => Object.fromEntries(Object.keys(FACTS).map(k => [k, tidyLines(facts[k] ?? l.hotel.facts[k] ?? '')] as const).filter(([, v]) => v))
 const sameFacts = (l: Look, facts: Record<string, string>) => JSON.stringify(factsWith(l, facts)) === JSON.stringify(factsWith(l, {}))
 
+/** How to reach the hotel, as it stands on a bill. */
+export const CONTACT: { [K in keyof Contact]: { what: string; read(text: string): Read<string> } } = {
+  address: { what: 'the address', read: t => readText(t.split('\n').map(tidy).filter(Boolean).join('\n'), 300, 'The address') },
+  phone: { what: 'the phone number', read: t => readPhone(t) },
+  email: { what: 'the email address', read: t => readEmail(t) },
+  taxNumber: { what: 'the tax number', read: t => readText(tidy(t), 40, 'The tax number') },
+}
+/** An empty one takes it away. */
+const contactWith = (h: Hotel, more: { [K in keyof Contact]?: string | undefined }): Partial<Contact> =>
+  Object.fromEntries((Object.keys(CONTACT) as (keyof Contact)[]).flatMap(k => (t => (t ? [[k, t]] : []))(more[k] === undefined ? h.contact[k] : ok(CONTACT[k].read(more[k])))))
+
 /** Why the currency has to stay, or empty. Bookings from more than two months ago are not in memory, but the counter has moved if there ever was one. In a hotel that is younger than that they were all taken back. */
 const booked = (l: Look) =>
   l.h.all('bookings').length ? 'The currency cannot change once there are bookings.'
@@ -100,6 +111,20 @@ export const inCurrency = (changes: readonly Change[], to: string): readonly Cha
   })
 /** What costs something: every type, and the nights with a price of their own. */
 const priced = (l: Look) => [...l.types, ...l.h.all('rates').flatMap(r => (r.price === null ? [] : [{ id: r.id, name: l.type(r.typeId).name, price: r.price }]))]
+/** Extras, and the taxes that are a sum of money. */
+const sums = (h: Hotel) => [...h.extras.map(x => ({ id: h.id, name: x.name, price: x.price })), ...h.taxes.flatMap(t => (t.per === 'percent' ? [] : [{ id: h.id, name: t.name, price: t.amount }]))]
+/** Why the taxes cannot be these, or empty. Nights that are over keep theirs, and nobody who has left gets another bill. */
+function taxesError(is: Look, changes: readonly Change[]): string {
+  const c = changes.find(x => x.t === 'hotel' && x.was && x.now && !sameTaxes(x.was.taxes, x.now.taxes))
+  if (c?.t !== 'hotel' || !c.was || !c.now) return ''
+  const before = (all: readonly Tax[]) => all.flatMap(t => (t.from < is.today ? [{ ...t, name: '', until: t.until !== null && t.until < is.today ? t.until : null }] : []))
+  if (!same(before(c.was.taxes), before(c.now.taxes))) return 'That tax was charged for nights that are over. Change it from tonight on instead.'
+  for (const id of new Set(is.h.all('lines').flatMap(x => (x.taxed && x.at > is.now - 172_800_000 ? [x.bookingId] : [])))) {
+    const b = is.booking(id)
+    if (b && !isOpen(b) && is.bill(b).charged !== is.bill(b, c.was.taxes).charged) return `That would change the bill of ${is.person(b)}, who is not here any more. Let it count from ${is.day(is.today + 1)} on.`
+  }
+  return ''
+}
 const HOURS = 'Cleaning has to end after it begins.'
 const ONE_ROOM = 'A hotel needs at least one room.'
 /** Nights that are over stay with the type they were sold as. */
@@ -110,6 +135,8 @@ export function hotelError(is: Look, changes: readonly Change[]): string {
   const h = is.hotel
   if (h.cleanFrom >= h.cleanUntil) return HOURS
   if (!is.rooms.length && changes.some(c => c.t === 'rooms')) return ONE_ROOM
+  const taxes = taxesError(is, changes)
+  if (taxes) return taxes
   const gone = changes.flatMap(c => (c.t === 'types' && c.was && !c.now && inPast(is, c.id) ? [c.was.name] : []))[0]
   if (gone) return staysAs(gone)
   const done = new Set(changes.map(c => c.id))
@@ -190,8 +217,8 @@ const named = <T extends { timezone?: string | undefined }>(a: T): T => (a.timez
 export const hotelJobs = {
   setHotel: job({
     name: 'Change hotel details', group: 'Hotel', rule: 'ask', who: MANAGER, needs: 'what to change',
-    help: 'Changes the name, the check-in and check-out times, between which hours rooms are cleaned (cleanFrom, cleanUntil), how often rooms are cleaned during a stay (serviceEvery: every so many days, 0 for only when asked), whether a clean room needs a second look before a guest gets it (secondLook), or the facts that guests may be told.',
-    args: z.object({ name: zText.optional(), checkInFrom: zMinutes.optional(), checkOutBy: zMinutes.optional(), cleanFrom: zMinutes.optional(), cleanUntil: zMinutes.optional(), timezone: zText.optional(), currency: zText.optional(), serviceEvery: z.number().int().optional(), secondLook: z.boolean().optional(), facts: z.record(zText, zText).optional() }),
+    help: 'Changes the name, the check-in and check-out times, between which hours rooms are cleaned (cleanFrom, cleanUntil), how often rooms are cleaned during a stay (serviceEvery: every so many days, 0 for only when asked), whether a clean room needs a second look before a guest gets it (secondLook), the facts that guests may be told, or the address, phone, email and tax number that stand on a bill (contact).',
+    args: z.object({ name: zText.optional(), checkInFrom: zMinutes.optional(), checkOutBy: zMinutes.optional(), cleanFrom: zMinutes.optional(), cleanUntil: zMinutes.optional(), timezone: zText.optional(), currency: zText.optional(), serviceEvery: z.number().int().optional(), secondLook: z.boolean().optional(), facts: z.record(zText, zText).optional(), contact: z.object({ address: zText, phone: zText, email: zText, taxNumber: zText }).partial().optional() }),
     check(l, a) {
       const h = l.hotel
       if (a.name !== undefined) {
@@ -206,7 +233,7 @@ export const hotelJobs = {
         if (!isCurrency(to)) return 'Choose a currency from the list.'
         const why = booked(l)
         if (why) return why
-        const dear = priced(l).find(p => asIn(to, h.currency, p.price) > mostOf(to))
+        const dear = [...priced(l), ...sums(h)].find(p => asIn(to, h.currency, p.price) > mostOf(to))
         if (dear) return `${dear.name} costs ${l.money(dear.price)}, and the most in the new currency is ${money(mostOf(to), to)}. Change the price first.`
       }
       for (const [k, v] of Object.entries(a.facts ?? {})) {
@@ -214,8 +241,12 @@ export const hotelJobs = {
         const r = readText(v, 300, `The answer to "${FACTS[k]}"`)
         if (!r.ok && tidyLines(v)) return r.error
       }
-      const { name, facts, ...rest } = named(a)
-      return (name === undefined || ok(hotelName(name)) === h.name) && (!facts || sameFacts(l, facts)) && Object.entries(rest).every(([k, v]) => v === undefined || v === h[k as keyof typeof h]) ? 'Nothing changed.' : ''
+      for (const [k, v] of Object.entries(a.contact ?? {}) as [keyof Contact, string][]) {
+        const r = CONTACT[k].read(v)
+        if (!r.ok && tidyLines(v)) return r.error
+      }
+      const { name, facts, contact, ...rest } = named(a)
+      return (name === undefined || ok(hotelName(name)) === h.name) && (!facts || sameFacts(l, facts)) && (!contact || same(contactWith(h, contact), h.contact)) && Object.entries(rest).every(([k, v]) => v === undefined || v === h[k as keyof typeof h]) ? 'Nothing changed.' : ''
     },
     unusual(l, a) {
       const h = { ...l.hotel, ...(Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined)) as typeof a) }
@@ -241,16 +272,19 @@ export const hotelJobs = {
         a.serviceEvery !== undefined && a.serviceEvery !== h.serviceEvery ? `cleaning during a stay to ${a.serviceEvery === 0 ? 'only when somebody asks' : a.serviceEvery === 1 ? 'every day' : `every ${a.serviceEvery} days`}` : '',
         a.secondLook !== undefined && a.secondLook !== h.secondLook ? `the second look at clean rooms to ${a.secondLook ? 'on' : 'off'}` : '',
         a.facts && !sameFacts(l, a.facts) ? 'what guests are told' : '',
+        ...(a.contact ? (Object.keys(CONTACT) as (keyof Contact)[]).map(k => ((contactWith(h, a.contact!)[k] ?? '') === (h.contact[k] ?? '') ? '' : CONTACT[k].what)) : []),
       ].filter(Boolean)
       return [`Change ${list(parts)}`, `Changed ${list(parts)}`]
     },
     run(w, a, l) {
-      const { name, facts, ...rest } = named(a)
+      const { name, facts, contact, ...rest } = named(a)
       const [from, to] = [l.hotel.currency, a.currency ?? l.hotel.currency]
-      w.set('hotel', l.hotel.id, { ...rest, ...(name !== undefined && { name: ok(hotelName(name)) }), ...(facts && { facts: factsWith(l, facts) }) })
+      w.set('hotel', l.hotel.id, { ...rest, ...(name !== undefined && { name: ok(hotelName(name)) }), ...(facts && { facts: factsWith(l, facts) }), ...(contact && { contact: contactWith(l.hotel, contact) }) })
       if (from === to) return
       for (const t of l.types) w.set('types', t.id, { price: asIn(to, from, t.price) })
       for (const r of l.h.all('rates')) if (r.price !== null) w.set('rates', r.id, { price: asIn(to, from, r.price) })
+      const { taxes, extras } = l.hotel
+      if (taxes.length || extras.length) w.set('hotel', l.hotel.id, { taxes: taxes.map(t => (t.per === 'percent' ? t : { ...t, amount: asIn(to, from, t.amount) })), extras: extras.map(x => ({ ...x, price: asIn(to, from, x.price) })) })
     },
   }),
 

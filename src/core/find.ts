@@ -129,7 +129,9 @@ export function findIn(l: Look, text: string, most = 8): { rooms: Room[]; bookin
   if (!s.said) return { rooms: [], bookings: [], threads: [] }
   const all = l.h.all('bookings')
   const alone = l.h.all('threads').filter(t => t.guestId === null && !t.forgotten)
-  const number = (b: Booking) => (!s.ref || !String(b.ref).startsWith(s.ref) ? null : String(b.ref) === s.ref ? 0 : 2)
+  const like = (n: string) => (!s.ref || !n.startsWith(s.ref) ? null : n === s.ref ? 0 : 2)
+  // A guest who has booked in the program from before has the number of that one in their letter.
+  const number = (b: Booking) => like(String(b.ref)) ?? (b.outside && s.ref.length > 3 ? like(b.outside.slice(b.outside.lastIndexOf(' ') + 1)) : null)
   // How well each of them fits, as fit() says it.
   const [bookings, threads] = [new Map<Booking, number>(), new Map<Thread, number>()]
   /** Adds those who are not found yet. */

@@ -485,6 +485,15 @@ export function draftFrom(text: string, look: Look): Found {
     return { draft: { ...EMPTY }, missing: ['dates', 'type', 'people', 'name'], rest: [], source: null, eta: null, from: '', day: null, nights: null, thread: null }
   }
 }
+/** One line of a list of guests, or what an instruction says about all of them. Nobody types it any more, so every word counts. It never fails. */
+export function lineOf(text: string, look: Look): Found {
+  try {
+    const t = new Talk(text.slice(0, 600), { look, by: { id: '', name: '', role: 'desk' }, context: {}, entries: [] })
+    return read(t, 0, t.words.length)
+  } catch {
+    return { draft: { ...EMPTY }, missing: ['dates', 'type', 'people', 'name'], rest: [], source: null, eta: null, from: '', day: null, nights: null, thread: null }
+  }
+}
 /** What somebody asks for in a letter: which nights, for how many people, in which type, and the words that say something else. */
 export function askedFor(text: string, look: Look): { nights: { from: Day; to: Day } | null; day: Day | null; people: number | null; type: Id | null; rest: string[] } {
   const t = new Talk(text, { look, by: { id: '', name: '', role: 'desk' }, context: {}, entries: [] })
@@ -524,7 +533,7 @@ function ask(t: Talk, x: Found, end: number): Reply {
       if (!fit.length) return reply(`No room here sleeps ${d.people}. The largest sleeps ${Math.max(0, ...l.types.map(x => x.sleeps))}. Make one booking for each room.`)
       const free = fit.map(x => ({ x, n: l.canSell(x.id, d.from!, d.to!) })).filter(o => o.n > 0)
       if (!free.length) return none(t, x)
-      return reply('Which room type?', free.slice(0, 4).map(({ x: type, n }) => ({ text: type.name, sub: `${l.money(l.cost(type.id, d.from!, d.to!), true)} in total, ${n} free`, ask: more(type.name) })))
+      return reply('Which room type?', free.slice(0, 4).map(({ x: type, n }) => ({ text: type.name, sub: `${l.inAll(type.id, d.from!, d.to!, d.people, true)}, ${n} free`, ask: more(type.name) })))
     }
     case 'people': {
       const least = 1 + (x.children ?? 0)
@@ -544,12 +553,12 @@ function none(t: Talk, x: Found, error = ''): Reply {
   const n = to - from
   const people = d.people ?? 1
   const free = (type: Id, day: Day) => day >= l.today && l.canSell(type, day, day + n) > 0 && l.minStay(type, day) <= n
-  const choose: Choice[] = l.types.filter(y => y.id !== d.type && y.sleeps >= people && free(y.id, from)).slice(0, 2).map(y => ({ text: y.name, sub: `Same nights, ${l.money(l.cost(y.id, from, to), true)} in total`, ask: asWords(l, x, { type: y.id, room: null }) }))
+  const choose: Choice[] = l.types.filter(y => y.id !== d.type && y.sleeps >= people && free(y.id, from)).slice(0, 2).map(y => ({ text: y.name, sub: `Same nights, ${l.inAll(y.id, from, to, people, true)}`, ask: asWords(l, x, { type: y.id, room: null }) }))
   const types = d.type ? [l.type(d.type)] : l.types.filter(y => y.sleeps >= people)
   for (const by of [1, -1, 2, -2, 3, -3, 4, -4, 5, 6, 7]) {
     const y = types.find(y => y.sleeps >= people && free(y.id, from + by))
     if (choose.length > 2 || !y) continue
-    choose.push({ text: l.span(from + by, to + by), sub: `${y.name}, ${l.money(l.cost(y.id, from + by, to + by), true)} in total`, ask: asWords(l, x, { type: y.id, room: null, from: from + by, to: to + by }) })
+    choose.push({ text: l.span(from + by, to + by), sub: `${y.name}, ${l.inAll(y.id, from + by, to + by, people, true)}`, ask: asWords(l, x, { type: y.id, room: null, from: from + by, to: to + by }) })
   }
   return say(`${error || `No room for ${sayPeople(people)} is free for all those nights.`}${choose.length ? ' This would work.' : ''}`, { ...(choose.length && d.name && { choose }), draft: d, show: { from, to } })
 }
@@ -568,8 +577,8 @@ function quote(t: Talk, from: number, end: number): Reply | null {
   const r = book(t, from, end, false)
   const s = r?.steps?.[0]
   if (s?.job !== 'newBooking') return r
-  const { type, from: start, to } = s.args
-  return say(`${l.type(type).name} costs ${l.money(l.cost(type, start, to))} from ${l.span(start, to)}. I cannot send an offer, but I can book it.`, { choose: [{ text: 'Book it', ask: `book ${t.raw(from, end)}` }], show: { from: start, to } })
+  const { type, from: start, to, people } = s.args
+  return say(`${l.type(type).name} costs ${l.costs(type, start, to, people)} from ${l.span(start, to)}. I cannot send an offer, but I can book it.`, { choose: [{ text: 'Book it', ask: `book ${t.raw(from, end)}` }], show: { from: start, to } })
 }
 /** "3 rooms", "3 kings". But "2 queens" can be one room with two beds, and "for 2, king" is about two people. */
 const several = (t: Talk, from: number, end: number) => t.words.slice(from, end).some((_, k) => {
@@ -594,7 +603,7 @@ function book(t: Talk, from: number, end: number, walkIn: boolean): Reply | null
   const [start, to, type] = [d.from!, d.to!, l.type(d.type!)]
   if (type.sleeps < d.people!) {
     const bigger = l.types.filter(y => y.sleeps >= d.people! && l.canSell(y.id, start, to) > 0)
-    return say(`${type.name} sleeps ${type.sleeps}.`, { draft: d, choose: bigger.slice(0, 3).map(y => ({ text: y.name, sub: `Sleeps ${y.sleeps}, ${l.money(l.cost(y.id, start, to), true)} in total`, ask: asWords(l, x, { type: y.id, room: null }) })) })
+    return say(`${type.name} sleeps ${type.sleeps}.`, { draft: d, choose: bigger.slice(0, 3).map(y => ({ text: y.name, sub: `Sleeps ${y.sleeps}, ${l.inAll(y.id, start, to, d.people, true)}`, ask: asWords(l, x, { type: y.id, room: null }) })) })
   }
   const room = d.room ?? l.pickRoom(type.id, start, to)?.id ?? null
   const steps = [step('newBooking', { guest: d.guest, name: d.name, email: d.email, phone: d.phone, type: type.id, from: start, to, people: d.people!, room, source: x.source ?? 'Phone', eta: x.eta, note: d.note, ...(x.thread && { thread: x.thread }) })]

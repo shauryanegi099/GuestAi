@@ -9,7 +9,8 @@
 //   bye     { why }                   signed-out: nobody is signed in. restart: come back in a moment. busy: too many lines, so come back later.
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { listen, type Sql } from './db'
+import { listen, query, type Sql } from './db'
+import { sleeps } from './where'
 
 export interface LiveEvent {
   hotel: string
@@ -49,6 +50,7 @@ const MOST = { session: 8, hotel: 400, all: 20_000 }
  * Call it in the transaction that saves the change. PostgreSQL sends it when the transaction is saved, in the order in which transactions are saved, and never if it is not.
  */
 export async function announce(sql: Sql, { hotel, version, body }: LiveEvent) {
+  if (sleeps()) return note(sql, { hotel, version, body })
   let text = plain({ hotel, version, body })
   if (text.length > LARGEST) text = plain({ hotel, version })
   const id = randomUUID().slice(0, 8)
@@ -58,10 +60,47 @@ export async function announce(sql: Sql, { hotel, version, body }: LiveEvent) {
 }
 
 /** Call it in the transaction that ends somebody's session or changes what they may see. Their lines ask who they are before they hear anything else. */
-export const askAgain = (sql: Sql, hotel: string, person: string) => sql.query(`select pg_notify('${CHANNEL}', $1)`, [`${randomUUID().slice(0, 8)} 0 1 ${plain({ hotel, person })}`])
+export const askAgain = async (sql: Sql, hotel: string, person: string) => void (sleeps() || (await sql.query(`select pg_notify('${CHANNEL}', $1)`, [`${randomUUID().slice(0, 8)} 0 1 ${plain({ hotel, person })}`])))
 
 /** JSON in which every character is one byte. */
 const plain = (value: unknown) => JSON.stringify(value).replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
+// ---- Where the browsers ask
+//
+// A server that sleeps between two requests cannot call anybody. There the change is written down, and every browser asks every few seconds what is new.
+
+/** Whoever was away for longer than this loads the whole hotel. */
+const FRESH = 10 * 60_000
+/** And whoever has missed more than this. */
+const FEW = 40
+
+async function note(sql: Sql, { hotel, version, body }: LiveEvent) {
+  const now = Date.now()
+  // Only of this hotel. Its row is locked right now, so nobody else is at the same ones.
+  await sql.query('delete from news where hotel_id = $1 and at < $2', [hotel, now - FRESH])
+  const text = body === undefined ? '' : JSON.stringify(body)
+  // Without it the browser sees that it has missed something, and loads the hotel.
+  if (text && text.length <= LARGEST) await sql.query('insert into news (hotel_id, version, at, body) values ($1, $2, $3, $4) on conflict (hotel_id, version) do update set at = excluded.at, body = excluded.body', [hotel, version, now, text])
+}
+
+/** What a browser hears when it asks. */
+export interface News {
+  bye?: 'signed-out'
+  at?: { hotel: string; who: string; version: number; every: number; now: number }
+  changes?: LiveEvent[]
+}
+export async function news(request: Request, gate: Gate): Promise<Response> {
+  const say = (n: News) => Response.json(n, { headers: { 'Cache-Control': 'no-store' } })
+  const guest = await gate(request)
+  if (!guest) return say({ bye: 'signed-out' })
+  const from = Number(new URL(request.url).searchParams.get('from'))
+  const behind = guest.version - from
+  const rows = from > 0 && behind > 0 && behind <= FEW ? (await query<{ version: number; body: string }>('select version, body from news where hotel_id = $1 and version > $2 and version <= $3 order by version', [guest.hotel, from, guest.version])).rows : []
+  return say({
+    at: { hotel: guest.hotel, who: `${guest.person} ${guest.kind}`, version: guest.version, every: EVERY, now: Date.now() },
+    changes: rows.map(r => ({ hotel: guest.hotel, version: r.version, body: guest.view(JSON.parse(r.body)) })),
+  })
+}
 
 // ---- One per process
 

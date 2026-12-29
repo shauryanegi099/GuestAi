@@ -72,7 +72,7 @@ export function useGlide(board: RefObject<HTMLElement | null>, sight: Sight, now
         continue
       }
       if (!from) {
-        line.animate([{ clipPath: 'inset(0 100% 0 0 round 5px)' }, { clipPath: 'inset(0 0 0 0 round 5px)' }], { duration: COME, easing: EASE })
+        line.animate([{ clipPath: 'inset(0 100% 0 -20px)' }, { clipPath: 'inset(0 -20px 0 -20px)' }], { duration: COME, easing: EASE })
         continue
       }
       // The nights that were cut off have gone with the guest to the other room.

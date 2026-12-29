@@ -56,7 +56,7 @@ export function earlyOf(l: Look, b: Booking): Early {
 export type Keep = 'all' | 'night' | 'none'
 export function keepWays(l: Look, b: Booking): { key: Keep; text: string; fee: Cents | undefined }[] {
   const { paid } = l.bill(b)
-  const night = b.prices[0] ?? 0
+  const night = l.firstNight(b)
   return [
     { key: 'all', text: `Keep the ${l.money(paid)}`, fee: undefined },
     ...(night > 0 && night < paid ? [{ key: 'night' as const, text: `Keep one night, and give back ${l.money(paid - night)}`, fee: night }] : []),
@@ -77,8 +77,11 @@ export function usuals(l: Look): { text: string; cents: Cents | null }[] {
       if (x.at >= old.at) Object.assign(old, { at: x.at, cents: x.cents })
     }
   }
-  const own = [...many.values()].filter(x => x.n > 1).sort((a, b) => b.n - a.n || b.at - a.at)
-  const first = ['Breakfast', 'Minibar', 'Parking', 'Late check-out'].filter(t => !own.some(x => x.text.toLowerCase() === t.toLowerCase())).map(text => ({ text, cents: many.get(text.toLowerCase())?.cents ?? null }))
+  // What stands in the list of the hotel has its price there.
+  const listed = new Set(l.hotel.extras.map(x => x.name.toLowerCase()))
+  const is = (text: string) => listed.has(text.toLowerCase()) || l.hotel.extras.some(x => text.toLowerCase().startsWith(`${x.name.toLowerCase()}, `))
+  const own = [...many.values()].filter(x => x.n > 1 && !is(x.text)).sort((a, b) => b.n - a.n || b.at - a.at)
+  const first = ['Breakfast', 'Minibar', 'Parking', 'Late check-out'].filter(t => !is(t) && !own.some(x => x.text.toLowerCase() === t.toLowerCase())).map(text => ({ text, cents: many.get(text.toLowerCase())?.cents ?? null }))
   return [...own.map(({ text, cents }) => ({ text, cents })), ...first].slice(0, 4)
 }
 export const REASONS = ['Something was broken', 'Noise', 'Charged twice', 'To say sorry'] as const

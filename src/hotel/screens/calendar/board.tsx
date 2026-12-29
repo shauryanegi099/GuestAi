@@ -3,24 +3,25 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import type { Day } from '@/core/days'
+import { iso, type Day } from '@/core/days'
 import type { Step } from '@/core/jobs'
 import { Look } from '@/core/look'
-import { HORIZON, type Id, type RoomType } from '@/core/types'
+import { HORIZON, type Id } from '@/core/types'
 import { count } from '@/core/words'
 import { buttonClass } from '@/ui/button'
 import { cx } from '@/ui/cx'
-import { useApp, useMe, usePlace } from '../../app'
+import { useApp, useKept, useMe, usePlace } from '../../app'
 import { Go, isPlain } from '../../frame/go'
 import type { Hand } from './carry'
 import { End } from './end'
-import { barOn, barsIn, barsOf, DAYS, freeAround, isShown, nightAt, proposed, rowsOf, saysOf, walk, wordOf, type At, type Bar, type Only, type Row, type View } from './grid'
+import { barOn, barsIn, barsOf, DAYS, freeAround, ghostsOf, isShown, nightAt, proposed, rowsOf, saysOf, walk, wordOf, type At, type Bar, type Only, type Row, type View } from './grid'
 import { useGlide } from './glide'
-import { Heads, Rates } from './heads'
+import { Heads, Type, useWidest } from './heads'
 import { between, Line, placeOf } from './row'
 import type { Sight } from './sight'
 import { Tag, type TagHandle } from '../../parts/tag'
 import { useAwake } from '../../use-media'
+import { begunWith } from '../prices/view'
 import s from './calendar.module.css'
 
 const PASSED = 'That night has passed.'
@@ -41,10 +42,16 @@ interface BoardProps {
   onNight(day: Day): void
   /** From this night on everybody is known. What was before that is still on its way. */
   since: Day
+  /** The older ones are being asked for. */
+  waits: boolean
   /** What Guest AI would do here. It is drawn as an outline before anybody has said yes. */
   offer: readonly Step[] | null
   ref?: Ref<BoardHandle>
 }
+
+/** Presses here are about the page, not about an empty night. */
+const FRAME = '[data-bar], [data-room], [data-head], [data-corner], [data-kind]'
+const NONE: readonly Id[] = []
 
 /** An empty night, or several, that somebody is choosing. */
 interface Wish {
@@ -56,8 +63,8 @@ interface Wish {
   within: [Day, Day]
 }
 
-export function Board({ look: live, sight, hand, view, only, night, onNight, since, offer, ref }: BoardProps) {
-  const { places, theatre, store } = useApp()
+export function Board({ look: live, sight, hand, view, only, night, onNight, since, waits, offer, ref }: BoardProps) {
+  const { kept, places, theatre, store } = useApp()
   const { params } = usePlace()
   const board = useRef<HTMLDivElement>(null)
   const tag = useRef<TagHandle>(null)
@@ -68,7 +75,9 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   // While a guest is in the hand nothing else moves. What others did is there as soon as they are put down.
   const look = held && is !== 'lands' ? held.look : live
   const origin = awake ? sight.origin : first
-  const { rows, above, total } = useMemo(() => rowsOf(look, view === 'month' ? 5 : 2), [look, view])
+  /** Types whose rooms are folded away. */
+  const [folded, setFolded] = useKept('calendar folded', NONE)
+  const { rows, above, total } = useMemo(() => rowsOf(look, view === 'month' ? 5 : 2, new Set(folded)), [look, view, folded])
   const [at, setAt] = useState<At>({ row: DAYS, day: live.today })
   const [wish, setWish] = useState<Wish | null>(null)
   // Names are chosen anew when the page has come to rest, not while it moves.
@@ -82,6 +91,19 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     return () => off.forEach(f => f())
   }, [awake, store, sight, hand])
   useLayoutEffect(() => sight.measure(), [sight, view])
+  const fold = (id: Id) => {
+    const shut = folded.includes(id)
+    // Its line stays where it is seen, also when it hung below the days.
+    const i = rows.findIndex(r => r.key === id)
+    if (!shut && sight.isAbove(i)) sight.down(i, false)
+    setFolded(shut ? folded.filter(x => x !== id) : [...folded, id])
+  }
+  /** Somebody who is looked for is not hidden. */
+  const unfold = (b: Id) => {
+    const it = look.booking(b)
+    const id = it && (look.roomOf(it)?.typeId ?? it.typeId)
+    if (id && folded.includes(id)) setFolded(folded.filter(x => x !== id))
+  }
 
   // ---- where the keyboard is
   const line = useMemo(() => rows.findIndex(r => r.key === at.row), [rows, at.row])
@@ -122,7 +144,10 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   // ---- what is open
   const openId = params.b ? (look.bookingNumbered(params.b)?.id ?? null) : null
   /** So much of the page lies under what is open. */
-  const covered = () => ('b' in params || 'room' in params || 'new' in params ? (innerWidth > 720 ? Math.min(600, Math.max(460, innerWidth * 0.4)) : 0) : 0)
+  const covered = () => {
+    if (!('b' in params || 'room' in params || 'new' in params) || innerWidth <= 720) return 0
+    return Math.min(600, Math.max(460, innerWidth * 0.4)) - (innerWidth - (board.current?.getBoundingClientRect().right ?? innerWidth))
+  }
   /** Where a guest is to be found, and where they were last if they had several rooms. */
   const whereIs = (id: Id) => {
     const i = rows.findIndex(r => barsIn(look, r, sight.origin, sight.end).some(b => b.booking?.id === id))
@@ -143,14 +168,17 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   const [opened, setOpened] = useState<Id | null>(null)
   if (opened !== openId) {
     setOpened(openId)
+    if (openId) unfold(openId)
     const to = openId && whereIs(openId)
     const on = line < 0 || cursor.day === null ? null : barOn(barsIn(look, rows[line], cursor.day - 1, cursor.day + 2), cursor.day)
     if (to && on?.booking?.id !== openId) setAt({ row: rows[to.i]!.key, day: Math.min(to.bar.to - 1.5, Math.max(to.bar.from - 0.5, look.today)) })
   }
+  const shows = useEffectEvent(unfold)
   // Whoever types a name wants to see that guest. It waits until the name is written.
   const asked = marked?.bookings?.[0] ?? null
   useEffect(() => {
     if (!asked) return
+    shows(asked)
     const t = setTimeout(() => reveal(asked, true), 450)
     return () => clearTimeout(t)
   }, [asked])
@@ -166,12 +194,12 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     return () => clearTimeout(t)
   }, [place]) // eslint-disable-line react-hooks/exhaustive-deps
   /** The cursor was in here when something opened. */
-  const kept = useRef(false)
+  const inside = useRef(false)
   // It is closed again, and the cursor goes back to where it was, also when that was drawn anew.
   const closed = !('b' in params || 'room' in params || 'new' in params)
   useEffect(() => {
-    if (closed && kept.current && document.activeElement === document.body) board.current?.querySelector<HTMLElement>(CURSOR)?.focus({ preventScroll: true })
-    if (closed) kept.current = false
+    if (closed && inside.current && document.activeElement === document.body) board.current?.querySelector<HTMLElement>(CURSOR)?.focus({ preventScroll: true })
+    if (closed) inside.current = false
   }, [closed])
 
   useGlide(board, sight, { look, rows, above }, { off: !!held && is !== 'lands', skip: held && done ? done.b : null })
@@ -179,7 +207,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   // ---- pressing
   const own = (e: { metaKey: boolean; ctrlKey: boolean }) => e.metaKey || e.ctrlKey
   const openAll = (open: Record<string, string | number>, e?: { metaKey: boolean; ctrlKey: boolean; button?: number }) => {
-    kept.current = true
+    inside.current = true
     tag.current?.hide()
     hand.quiet()
     // As with every link: with Cmd, or with the wheel, it opens in a new tab.
@@ -211,8 +239,18 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     }
     const head = t.closest<HTMLElement>('[data-head]')
     if (head) return onNight(Number(head.dataset.head))
-    const type = t.closest<HTMLElement>('[data-type]')
-    if (type) return sight.down(rows.findIndex(r => r.kind === 'type' && r.type.id === type.dataset.type))
+    const kind = t.closest<HTMLElement>('[data-kind]')
+    if (kind) {
+      const price = t.closest<HTMLElement>('[data-price]')
+      if (price) {
+        const [id, day] = [kind.dataset.kind!, Number(price.dataset.price)]
+        kept.set('prices type', id)
+        kept.set('prices work', begunWith(look, id, day))
+        return places.go('prices', { day: iso(day) })
+      }
+      return t.closest('[data-type]') ? fold(kind.dataset.kind!) : undefined
+    }
+    if (t.closest('[data-corner]')) return
     // A finger, or whoever reads the page aloud. The mouse has chosen its nights already.
     if (picked.current) return void (picked.current = false)
     const cell = t.closest<HTMLElement>('[data-night]')
@@ -247,7 +285,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     for (const [name, v] of Object.entries({ '--rooms': x.rooms, '--heads': x.heads, '--loose': x.loose, '--from': a + 0.5, '--to': b + 0.5 })) el.style.setProperty(name, String(v))
     if (el.textContent !== text) el.textContent = text
   }
-  const priceOf = (row: Row, a: Day, b: Day) => (row.kind !== 'room' ? '' : `${b - a > 1 ? `${count(b - a, 'night')}, ` : ''}${look.money(look.cost(row.room.typeId, a, b), true)}`)
+  const priceOf = (row: Row, a: Day, b: Day) => (row.kind !== 'room' ? '' : `${b - a > 1 ? `${count(b - a, 'night')}, ` : ''}${look.costs(row.room.typeId, a, b, null, true)}`)
   /** Everything about the bar under the pointer, or under the cursor of the keyboard. */
   const tell = (el: Element | null, now = false) => {
     const bar = el?.closest<HTMLElement>('[data-bar]')
@@ -265,7 +303,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
       rests.current = null
       tell(t)
     }
-    const free = t.closest('[data-bar], [data-room], [data-corner], [data-head]') ? null : nightUnder(e.clientX, e.clientY)
+    const free = t.closest(FRAME) ? null : nightUnder(e.clientX, e.clientY)
     if (free && free.day >= look.today) showHole(free.i, free.day, free.day + 1, priceOf(free.row, free.day, free.day + 1))
     else showHole(null)
   }
@@ -276,7 +314,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     window.addEventListener('pointerup', still, { once: true })
     tag.current?.hide()
     hand.quiet()
-    if (e.pointerType !== 'mouse' || e.button !== 0 || own(e) || e.shiftKey || (e.target as Element).closest('[data-bar], [data-room], [data-head], [data-type]')) return
+    if (e.pointerType !== 'mouse' || e.button !== 0 || own(e) || e.shiftKey || (e.target as Element).closest(FRAME)) return
     const free = nightUnder(e.clientX, e.clientY)
     if (!free) return
     picked.current = true
@@ -349,7 +387,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
       e.preventDefault()
       if (e.repeat) return
       if (!row) return cursor.day !== null && onNight(cursor.day)
-      if (cursor.day === null) return row.kind === 'room' && openAll({ room: row.room.number })
+      if (cursor.day === null) return row.kind === 'room' ? openAll({ room: row.room.number }) : row.kind === 'type' && fold(row.type.id)
       const bar = barOn(barsIn(look, row, cursor.day - 1, cursor.day + 2), cursor.day)
       if (bar) return openBar(bar, row)
       const [from, to] = wish ? [Math.min(wish.a, wish.b), Math.max(wish.a, wish.b) + 1] : [cursor.day, cursor.day + 1]
@@ -379,7 +417,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     const row = lineOf(e.target)
     if (head) return setAt({ row: DAYS, day: Number(head.dataset.head) })
     if (!row) return
-    if (e.target.closest('[data-room]')) return setAt({ row: row.key, day: null })
+    if (e.target.closest('[data-room], [data-type]')) return setAt(was => (was.row === row.key && was.day === null ? was : { row: row.key, day: null }))
     const bar = e.target.closest<HTMLElement>('[data-bar]')
     if (!bar) return
     if (bar.matches(':focus-visible')) tell(bar, true)
@@ -399,7 +437,9 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     const when = wish && wish.b !== wish.a ? look.span(Math.min(wish.a, wish.b), Math.max(wish.a, wish.b) + 1) : day === look.today ? 'tonight' : look.day(day)
     return day < look.today ? `${row.room.number}, ${when}, that night has passed` : `${row.room.number}, ${when}, free, ${priceOf(row, wish ? Math.min(wish.a, wish.b) : day, (wish ? Math.max(wish.a, wish.b) : day) + 1)}`
   }
-  const type: RoomType | null = hangs === null ? null : (r => (r?.kind === 'type' ? r.type : null))(rows[hangs])
+  const on = hangs === null ? undefined : rows[hangs]
+  const type = useMemo(() => (on?.kind === 'type' ? { type: on.type, shut: on.shut } : null), [on])
+  const widest = useWidest(look, days)
   const taking = held && is === 'held' ? held : null
   /** The room that somebody is flying to. Their new bar waits until they are there. */
   const lands = held && is === 'lands' && done ? look.roomOf(look.booking(done.b)!)?.id : null
@@ -409,6 +449,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   return (
     <div
       ref={board}
+      data-guide="sheet"
       className={cx(s.board, taking && s.holding, pull && s.pulling)}
       data-view={view ?? undefined}
       style={{ '--longest': longest } as CSSProperties}
@@ -428,14 +469,18 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
         else tag.current?.hide()
       }}
     >
-      <div role="grid" aria-label="Rooms and nights" aria-rowcount={rows.length + 1} aria-colcount={sight.end - origin + 1} className={s.sheet} style={{ '--origin': origin, '--many': sight.end - origin, '--now': now } as CSSProperties} onKeyDown={onKeyDown} onFocus={onFocus}>
+      <div role="grid" aria-label="Rooms and nights" aria-rowcount={rows.length + 1} aria-colcount={sight.end - origin + 1} className={s.sheet} style={{ '--origin': origin, '--many': sight.end - origin, '--now': now, '--price': widest } as CSSProperties} onKeyDown={onKeyDown} onFocus={onFocus}>
         <Heads look={look} days={days} since={since} origin={origin} at={cursor.row === DAYS ? cursor.day : null} night={night} hangs={type} />
-        <Rates look={look} days={days} since={since} />
         <div data-rooms="" className={s.rooms} role="presentation" style={{ '--rooms': total.rooms, '--heads': total.heads, '--loose': total.loose, ...(taking && { '--hf': taking.from, '--ht': taking.to }), ...(over !== null && taking && { '--over': over }) } as CSSProperties}>
-          <span className={s.now} aria-hidden="true" />
           {drawn.map(i => {
             const row = rows[i]!
             const a = above[i]!
+            if (row.kind === 'type')
+              return (
+                <div key={row.key} role="row" aria-rowindex={i + 2} data-i={i} data-kind={row.type.id} style={placeOf(a, i)} className={s.band}>
+                  <Type look={look} type={row.type} shut={row.shut} days={days} since={since} at={cursor.row === row.key} />
+                </div>
+              )
             if (row.kind !== 'room' && row.kind !== 'loose') return <Title key={row.key} row={row} i={i} style={placeOf(a, i)} />
             const mine = cursor.row === row.key
             const room = row.kind === 'room' ? row.room : null
@@ -468,6 +513,16 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
               />
             )
           })}
+          {waits &&
+            since > from &&
+            drawn
+              .filter(i => rows[i]!.kind === 'room')
+              .flatMap(i =>
+                // Whoever stayed into the nights that are known is known already.
+                ghostsOf(i, from, Math.min(to, since))
+                  .filter(([a, b]) => !barsIn(look, rows[i]!, from, to).some(x => x.from < b && x.to > a))
+                  .map(([a, b]) => <div key={`${i} ${a}`} aria-hidden="true" className={cx(s.bar, s.ghost)} style={{ ...placeOf(above[i]!), ...between(a, b) }} />),
+              )}
           {!held && plan?.all.map(p => (
             <div key={p.key} aria-hidden="true" className={cx(s.bar, s.plan)} style={{ ...placeOf(above[p.i]!), ...between(p.from, p.to) }}>
               <span className={s.who}>{p.text}</span>
@@ -482,17 +537,13 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   )
 }
 
-/** The title of a type and its rooms, or what stands there when it has none. */
-function Title({ row, i, style }: { row: Exclude<Row, { kind: 'room' | 'loose' }>; i: number; style: CSSProperties }) {
+/** What stands there when a type has no rooms, and the title of the rooms from earlier. */
+function Title({ row, i, style }: { row: Extract<Row, { kind: 'none' | 'earlier' }>; i: number; style: CSSProperties }) {
   const { role } = useMe()
   return (
-    <div role="row" aria-rowindex={i + 2} data-i={i} style={style} className={cx(s.title, row.kind === 'none' && s.none)}>
+    <div role="row" aria-rowindex={i + 2} data-i={i} style={style} className={cx(s.title, row.kind === 'none' && s.empty)}>
       <div role="rowheader" aria-colindex={1}>
-        {row.kind === 'type' ? (
-          <>
-            <b>{row.type.name}</b> <span>{count(row.rooms, 'room')}</span>
-          </>
-        ) : row.kind === 'none' ? (
+        {row.kind === 'none' ? (
           <>
             No rooms of this type yet.
             {role === 'manager' && (

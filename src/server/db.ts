@@ -6,7 +6,9 @@
 //   listen(channel, fn)   what other processes announce with NOTIFY
 import 'server-only'
 import { setTimeout as wait } from 'node:timers/promises'
+import { attachDatabasePool } from '@vercel/functions'
 import pg, { type PoolClient, type QueryResult, type QueryResultRow } from 'pg'
+import { sleeps } from './where'
 
 export interface Sql {
   query<R extends QueryResultRow = QueryResultRow>(text: string, values?: readonly unknown[]): Promise<QueryResult<R>>
@@ -51,8 +53,10 @@ const types: pg.CustomTypesConfig = { getTypeParser: (oid, format) => (format !=
 
 // ---- Connections
 
-function settings(): pg.ClientConfig {
-  const connectionString = process.env.DATABASE_URL
+/** DATABASE_URL may lead to a pooler, which lends one connection to many. Whoever needs one for themselves takes the direct way, if there is another one. */
+export const directUrl = () => process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL
+
+function settings(connectionString = process.env.DATABASE_URL): pg.ClientConfig {
   if (!connectionString) throw new Error('DATABASE_URL is not set. Start the site with "pnpm dev" or "pnpm start", which also start the database.')
   return { connectionString, types, connectionTimeoutMillis: 5000, keepAlive: true, application_name: 'guest-ai' }
 }
@@ -62,16 +66,30 @@ const kept = globalThis as typeof globalThis & { guestAiPool?: pg.Pool }
 
 function pool(): pg.Pool {
   if (!kept.guestAiPool) {
-    // The time limits are for accidents: a request that hangs must not keep a hotel locked.
     // connectionTimeoutMillis is also how long a request waits when all ten are taken. A computer that is very busy can need that long, and a late answer is better than an error.
-    kept.guestAiPool = new pg.Pool({ ...settings(), max: 10, connectionTimeoutMillis: 20_000, idleTimeoutMillis: 30_000, allowExitOnIdle: true, statement_timeout: 20_000, lock_timeout: 10_000, idle_in_transaction_session_timeout: 20_000 })
+    // A server that sleeps gives its connections back first. As long as it holds one it is awake, and that costs money.
+    const short = sleeps()
+    kept.guestAiPool = new pg.Pool({ ...settings(), max: 10, connectionTimeoutMillis: 20_000, idleTimeoutMillis: short ? 1000 : 30_000, allowExitOnIdle: true, query_timeout: 30_000 })
+    if (short) attachDatabasePool(kept.guestAiPool)
     // A connection that breaks while nobody uses it. The pool replaces it by itself. Without a listener this would end the process.
     kept.guestAiPool.on('error', e => console.warn('A database connection was lost:', e.message))
   }
   return kept.guestAiPool
 }
 
-export const query: Sql['query'] = (text, values) => pool().query(text, values as unknown[])
+/** The connection was gone, so nothing was done. A server or a database that slept leaves such connections behind. */
+const LOST = new Set(['57P01', '57P02', '57P03', '08000', '08003', '08006', 'ECONNRESET', 'EPIPE'])
+const isLost = (e: unknown) => LOST.has((e as { code?: string }).code ?? '') || /connection terminated|is not queryable|connection error/i.test((e as Error).message)
+
+export const query: Sql['query'] = async <R extends QueryResultRow>(text: string, values?: readonly unknown[]) => {
+  try {
+    return await pool().query<R>(text, values as unknown[])
+  } catch (e) {
+    // Whoever only looks can look again. Something that was written may have arrived.
+    if (!isLost(e) || !/^\s*select\b/i.test(text)) throw e
+    return pool().query<R>(text, values as unknown[])
+  }
+}
 
 /** Closes every connection. For scripts and tests. */
 export async function closeDb() {
@@ -93,6 +111,11 @@ export interface TxOptions {
   tries?: number
 }
 
+/** The time limits are for accidents: a request that hangs must not keep a hotel locked. They end with the transaction, because a pooler gives the connection to somebody else after it. */
+const LIMITS = `set local statement_timeout = '20s'; set local lock_timeout = '10s'; set local idle_in_transaction_session_timeout = '20s'`
+/** The transaction had not begun. */
+class NotBegun extends Error {}
+
 /** 40001: another transaction came first. 40P01: two waited for each other. PostgreSQL kept nothing, and asks to try again. */
 const AGAIN = new Set(['40001', '40P01'])
 
@@ -105,8 +128,12 @@ const AGAIN = new Set(['40001', '40P01'])
 export async function tx<T>(fn: (sql: Sql) => Promise<T>, { level = 'read committed', readOnly = false, tries = 6 }: TxOptions = {}): Promise<T> {
   for (let n = 1; ; n++) {
     try {
-      return await once(fn, `begin isolation level ${level}${readOnly ? ' read only' : ''}`)
+      return await once(fn, `begin isolation level ${level}${readOnly ? ' read only' : ''}; ${LIMITS}`)
     } catch (e) {
+      if (e instanceof NotBegun) {
+        if (n < 3) continue
+        throw e.cause
+      }
       if (n >= tries || !AGAIN.has((e as { code?: string }).code ?? '')) throw e
       // A little longer each time, and never the same for two who collided.
       await wait(Math.random() * 15 * 2 ** n)
@@ -128,7 +155,11 @@ async function once<T>(fn: (sql: Sql) => Promise<T>, begin: string): Promise<T> 
     query: (text, values) => (over ? Promise.reject(new Error('This transaction is already over. An await is missing somewhere.')) : client.query(text, values as unknown[])),
   }
   try {
-    await client.query(begin)
+    await client.query(begin).catch((e: unknown) => {
+      if (!isLost(e)) throw e
+      broken ??= e as Error
+      throw new NotBegun('The connection was gone.', { cause: e })
+    })
     const result = await fn(sql)
     over = true
     // After a failed statement PostgreSQL answers "commit" with a rollback, and no error.
@@ -166,7 +197,7 @@ export function listen(channel: string, heard: (payload: string) => void, connec
     }
   }
   const session = async (again: boolean, up: () => void) => {
-    const client = new pg.Client({ ...settings(), application_name: 'guest-ai listen', query_timeout: 10_000 })
+    const client = new pg.Client({ ...settings(directUrl()), application_name: 'guest-ai listen', query_timeout: 10_000 })
     const lost = new Promise<void>(resolve => {
       client.on('error', () => resolve())
       client.on('end', () => resolve())

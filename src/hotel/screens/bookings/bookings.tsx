@@ -1,6 +1,7 @@
 'use client'
 // Every booking there is, one line each. Whoever still needs something stands first, and the names of the columns sort.
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { Bones, Lines } from '@/ui/bones'
 import { Button } from '@/ui/button'
 import { Empty } from '@/ui/say'
 import { useApp, useDark, useHotel, useKept, useLook, usePlace } from '../../app'
@@ -100,7 +101,14 @@ export function Bookings() {
         all && <Empty action={<Button onClick={every}>Every booking</Button>}>No booking matches. Choose &quot;Every booking&quot; to see them all.</Empty>
       )}
       {follows && !all && here && <End key={since} onSeen={() => older.more(1)} />}
-      {!all && state !== 'failed' && (follows || waits) && <p className={s.coming}>Older bookings are coming.</p>}
+      {!all && state !== 'failed' && (follows || waits) && (
+        <div className="late">
+          <p className="sr">Older bookings are coming.</p>
+          <Bones>
+            <Lines many={follows ? 4 : 14} />
+          </Bones>
+        </div>
+      )}
       {!all && !items.length && !follows && !waits && <p className={s.coming}>No booking since {look.day(since)} matches.</p>}
     </Work>
   )

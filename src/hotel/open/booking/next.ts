@@ -4,6 +4,7 @@ import { sayTime } from '@/core/days'
 import { step, type Step } from '@/core/jobs'
 import { leaving, tooLate } from '@/core/jobs/guests'
 import { Look } from '@/core/look'
+import { onlyDay } from '@/core/moved'
 import { run } from '@/core/run'
 import type { Actor, Booking, Entry, Id, Room } from '@/core/types'
 import { count, list, upperFirst } from '@/core/words'
@@ -15,7 +16,7 @@ import { messagesOf, threadsOf } from './lines'
 export const LINES = ['dates', 'bill', 'room', 'notes', 'messages', 'guest', 'changes'] as const
 export type LineName = (typeof LINES)[number]
 /** What one press cannot answer. It unfolds above the buttons. */
-export type Question = 'pay' | 'leave' | 'cancel' | 'noshow' | 'add' | 'less' | 'price'
+export type Question = 'pay' | 'leave' | 'cancel' | 'noshow' | 'add' | 'less' | 'price' | 'free' | 'print'
 
 /** L: the lines of what is open. */
 export type Press<L extends string = LineName> = { text: string } & (
@@ -273,11 +274,12 @@ export function situation(l: Look, b: Booking): string {
   const at = (when: number | null) => {
     if (when === null) return ''
     const { day, minutes } = l.clock(when)
-    return day === l.today ? `today at ${sayTime(minutes)}` : `on ${l.day(day)} at ${sayTime(minutes)}`
+    const time = onlyDay(b, when) ? '' : ` at ${sayTime(minutes)}`
+    return day === l.today ? ` today${time}` : ` on ${l.day(day)}${time}`
   }
-  if (b.status === 'cancelled') return `Cancelled ${at(b.endedAt)}.`
+  if (b.status === 'cancelled') return `Cancelled${at(b.endedAt)}.`
   if (b.status === 'noshow') return `Expected on ${l.day(b.from)}, and did not come.`
-  if (b.status === 'out') return `Left ${at(b.outAt)}.`
+  if (b.status === 'out') return `Left${at(b.outAt)}.`
   if (b.status === 'booked') {
     if (b.from < l.today) return `Expected on ${l.day(b.from)}, and not here yet.`
     const day = b.from === l.today ? 'today' : b.from === l.today + 1 ? 'tomorrow' : `on ${l.day(b.from)}`
@@ -286,7 +288,7 @@ export function situation(l: Look, b: Booking): string {
   const room = l.roomOf(b)
   if (b.waitingSince !== null && room) return `Waits for ${room.number} since ${sayTime(l.clock(b.waitingSince).minutes)}.`
   const came = b.inAt === null ? null : l.clock(b.inAt)
-  const here = `Here since ${came?.day === l.today ? sayTime(came.minutes) : l.day(came?.day ?? b.from)}.`
+  const here = `Here since ${came?.day !== l.today ? l.day(came?.day ?? b.from) : onlyDay(b, b.inAt!) ? 'today' : sayTime(came.minutes)}.`
   if (b.to < l.today) return `Booked until ${l.day(b.to)}, and still here.`
   if (b.to > l.today) return `${here} Leaves ${b.to === l.today + 1 ? 'tomorrow' : `on ${l.day(b.to)}`}.`
   const by = sayTime(l.leavesBy(b))

@@ -6,6 +6,9 @@ import '@fontsource-variable/geologica'
 import geologica from '@fontsource-variable/geologica/files/geologica-latin-wght-normal.woff2'
 import '@/ui/tokens.css'
 import '@/ui/base.css'
+import { ByHand } from '@/ui/hand'
+import { GuideLayer } from '@/guide/layer'
+import { Coming } from './coming'
 
 export const metadata: Metadata = {
   title: { default: 'Guest AI', template: '%s | Guest AI' },
@@ -23,7 +26,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   preload(geologica, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <Coming />
+        <GuideLayer />
+        <ByHand />
+      </body>
     </html>
   )
 }

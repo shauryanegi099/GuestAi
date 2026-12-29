@@ -112,4 +112,4 @@ export async function still(what: Locator) {
   }
 }
 /** Waits until it is so. */
-export const soon = <T>(what: () => Promise<T>) => expect.poll(what, { timeout: 4000, interval: 30 })
+export const soon = <T>(what: () => Promise<T>, timeout = 4000) => expect.poll(what, { timeout, interval: 30 })

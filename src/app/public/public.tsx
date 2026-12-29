@@ -14,36 +14,41 @@ import { unpack } from './fill'
 import { Hand, useHand } from './hand'
 import { Nights } from './nights'
 import { useOpenDemo } from './open'
+import { useGetStarted } from './started'
 import { Say, useSaying } from './say'
 import { useHolds, useScenes } from './scenes'
+import { useSmooth } from './smooth'
 import { Fall, Still, Tag, useOff, useReady, useSky } from './sky'
 import type { Story } from './story'
+import welcome from '@/guide/welcome.module.css'
 import s from './public.module.css'
 
 /** The demo hotel opens at this time of the day, and the last scene is the evening of it. */
 const [MORNING, EVENING] = [11 + 1 / 3, 19]
 const SCENES = 5
 
-export function Public({ story, inside }: { story: Story; inside: boolean }) {
+export function Public({ story, inside, cloud }: { story: Story; inside: boolean; cloud: boolean }) {
   const model = useMemo((): Model => ({ building: story.building, rooms: story.rooms, states: unpack(story.rooms, story.fill), hour: MORNING }), [story])
   const sky = useSky(model)
   return (
     <HallContext value={sky}>
-      <Scenes story={story} model={model} inside={inside} />
+      <Scenes story={story} model={model} inside={inside} cloud={cloud} />
     </HallContext>
   )
 }
 
-function Scenes({ story, model, inside }: { story: Story; model: Model; inside: boolean }) {
+function Scenes({ story, model, inside, cloud }: { story: Story; model: Model; inside: boolean; cloud: boolean }) {
   const { theatre } = useHall()
   const track = useRef<HTMLDivElement>(null)
   const sky = useRef<HTMLDivElement>(null)
   const { now, go } = useScenes(track, SCENES)
   const holds = useHolds()
   const demo = useOpenDemo()
+  const started = useGetStarted(story.lit?.room ?? null, cloud)
   const saying = useSaying(story)
   const hand = useHand(story)
   const leaving = demo.state !== 'here' && holds
+  useSmooth(started.going || leaving)
   // Every scene has its own hotel: what somebody did in one of them has not happened in the others.
   const fill = now === 1 ? saying.fill : now === 3 ? hand.fill : story.fill
   const evening = now === 4 && !leaving
@@ -89,10 +94,12 @@ function Scenes({ story, model, inside }: { story: Story; model: Model; inside: 
       {children}
     </section>
   )
-  const acts = <Acts demo={demo} />
+  const acts = <Acts demo={demo} onStart={started.go} />
   return (
     <div ref={track} className={s.track}>
-      <div className={s.view} data-leaving={leaving}>
+      {/* Where the golden ball will be on the next page. */}
+      <div ref={started.place} className={cx(welcome.place, s.next)} />
+      <div ref={started.view} className={s.view} data-leaving={leaving} data-starting={started.going}>
         <div ref={sky} className={s.sky}>
           <Hall />
           {leaving && <Home className={s.away} scene={demo.opens ? { shot: { kind: 'arrival' }, only: [] } : { shot: { kind: 'building' }, lamp: story.lit?.room }} />}
@@ -125,14 +132,28 @@ function Scenes({ story, model, inside }: { story: Story; model: Model; inside: 
 /** A press that should stay on this page, and not one that asks for another tab. */
 const plainPress = (e: MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button)
 
-function Acts({ demo: { state, error, open } }: { demo: ReturnType<typeof useOpenDemo> }) {
+function Acts({ demo: { state, error, open }, onStart }: { demo: ReturnType<typeof useOpenDemo>; onStart(): void }) {
   return (
     <>
-      <div className={s.acts}>
+      <div data-start="" className={s.acts}>
+        <Link
+          href={'/welcome' as Route}
+          data-stays=""
+          className={buttonClass({ kind: 'go', size: 'tall' })}
+          onClick={e => {
+            if (!plainPress(e)) return
+            e.preventDefault()
+            onStart()
+          }}
+        >
+          Get started
+        </Link>
         <Link
           href={'/demo' as Route}
           prefetch={false}
-          className={buttonClass({ kind: 'go', size: 'tall' })}
+          // The hotel goes to its next place itself, so nothing may lie over it.
+          data-stays=""
+          className={buttonClass({ size: 'tall' })}
           aria-busy={state !== 'here'}
           onClick={e => {
             if (!plainPress(e)) return
@@ -141,9 +162,6 @@ function Acts({ demo: { state, error, open } }: { demo: ReturnType<typeof useOpe
           }}
         >
           Open the demo hotel
-        </Link>
-        <Link href={'/new' as Route} prefetch={false} className={buttonClass({ size: 'tall' })}>
-          Set up your hotel
         </Link>
       </div>
       <div role="alert" className={s.error}>
@@ -174,14 +192,15 @@ function First({ story, on, acts, onMore }: { story: Story; on: boolean; acts: R
       </div>
       {on && seen ? <Tag key={seen.id} room={seen.id}>{`${seen.number}, ${STATE[states[seen.id]!]}`}</Tag> : on && room && <Tag room={room} below>{story.lit!.title}</Tag>}
       <Lit as="div" ref={words} className={cx(s.words, off && s.off)}>
-        <h1 id="first" className={cx('answer', s.big)}>
+        <h1 id="first" data-start="" className={cx('answer', s.big)}>
           Your hotel shows you <br />
           what it needs
         </h1>
-        <p className="say">A live model of your own building, and an assistant that does the work when you say so.</p>
+        <p data-start="" className="say">A live model of your own building, and an assistant that does the work when you say so.</p>
         {acts}
         <a
           href="#say"
+          data-start=""
           className={cx(buttonClass({ kind: 'bare' }), s.more)}
           onClick={e => {
             if (!plainPress(e)) return
@@ -209,10 +228,10 @@ function Last({ story, on, acts }: { story: Story; on: boolean; acts: ReactNode 
         <Still wide="/public/last-wide.webp" tall="/public/last-tall.webp" hidden={ready && (on || holds)} />
       </div>
       <Lit as="div" ref={words} className={cx(s.words, off && s.off)}>
-        <h2 id="last" className={cx('answer', s.big)}>
+        <h2 id="last" data-start="" className={cx('answer', s.big)}>
           Walk through it
         </h2>
-        <p className="say">The demo hotel has {story.rooms.length} rooms and a busy morning. It is yours alone, so try anything.</p>
+        <p data-start="" className="say">The demo hotel has {story.rooms.length} rooms and a busy morning. It is yours alone, so try anything.</p>
         {acts}
         <footer className={s.foot}>
           <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">

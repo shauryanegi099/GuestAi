@@ -21,14 +21,14 @@ describe('the numbers', () => {
     h = must(doAll(h, [step('refund', { booking: ann.id, cents: 20_00, why: 'noise' })])).state
     const r = report(Look.at(h, NOW), today, today + 3)
     expect(r.days).toEqual([
-      { day: today, rooms: 4, sold: 1, closed: 1, room: 100_00, unused: 0, other: 12_00 - 20_00, received: 130_00 },
-      { day: today + 1, rooms: 4, sold: 2, closed: 0, room: 250_00, unused: 0, other: 0, received: 0 },
-      { day: today + 2, rooms: 4, sold: 1, closed: 0, room: 100_00, unused: 0, other: 0, received: 0 },
+      { day: today, rooms: 4, sold: 1, closed: 1, room: 100_00, unused: 0, other: 12_00 - 20_00, taxes: 0, received: 130_00 },
+      { day: today + 1, rooms: 4, sold: 2, closed: 0, room: 250_00, unused: 0, other: 0, taxes: 0, received: 0 },
+      { day: today + 2, rooms: 4, sold: 1, closed: 0, room: 100_00, unused: 0, other: 0, taxes: 0, received: 0 },
     ])
     expect(r.sources).toEqual([{ key: 'Phone', nights: 3, cents: 300_00, unused: 0 }, { key: 'Expedia', nights: 1, cents: 150_00, unused: 0 }])
     expect(r.types).toEqual([{ key: 'a', nights: 3, cents: 300_00, unused: 0 }, { key: 'b', nights: 1, cents: 150_00, unused: 0 }])
     expect(r.money).toEqual([{ text: 'Paid by card', cents: 100_00, count: 1 }, { text: 'Paid in cash', cents: 50_00, count: 1 }, { text: 'Refunds', cents: -20_00, count: 1 }])
-    expect(totals(r.days)).toEqual({ rooms: 12, sold: 4, closed: 1, room: 450_00, unused: 0, other: -8_00, received: 130_00, full: 4 / 11, perSold: 112_50, perRoom: Math.round(450_00 / 11) })
+    expect(totals(r.days)).toEqual({ rooms: 12, sold: 4, closed: 1, room: 450_00, unused: 0, other: -8_00, taxes: 0, received: 130_00, full: 4 / 11, perSold: 112_50, perRoom: Math.round(450_00 / 11) })
   })
   it('a payment that was taken back does not count, and somebody who leaves early still pays', () => {
     let h = tiny()

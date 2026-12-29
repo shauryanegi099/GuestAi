@@ -25,6 +25,7 @@ const tab = window.tab = { version: 0, log: [], status: [], over: '' }
 connectLive({
   hotel: 'rose',
   who: new URL(location).searchParams.get('who'),
+  asks: new URL(location).searchParams.has('asks'),
   version: () => tab.version,
   change(e) { tab.version = e.version; tab.log.push(e.version) },
   async refresh() { tab.version = await (await fetch('/version')).json(); tab.log.push('fresh ' + tab.version) },
@@ -58,10 +59,13 @@ async function begin({ onTestFinished }: TestContext, every = 4000) {
     /** open: works. shut: refuses every call. mute: takes the call and says nothing. */
     door: 'open' as 'open' | 'shut' | 'mute',
     calls: 0,
+    /** Whoever asks is told these changes, as far as they are not lost. */
+    kept: [] as number[],
     /** The names of the tabs that hold a connection. */
     holders: () => [...lines.values()],
     change({ lost = false } = {}) {
       server.version++
+      if (!lost) server.kept.push(server.version)
       if (!lost) say('change', { hotel: 'rose', version: server.version, body: null })
     },
     say,
@@ -77,6 +81,12 @@ async function begin({ onTestFinished }: TestContext, every = 4000) {
     if (url.pathname !== '/api/live') return send('text/html', page)
     server.calls++
     if (server.door === 'shut') return res.destroy()
+    if (req.headers.accept === 'application/json') {
+      if (server.door === 'mute') return
+      const from = Number(url.searchParams.get('from'))
+      const changes = from ? server.kept.filter(v => v > from).map(version => ({ hotel: 'rose', version, body: null })) : []
+      return send('application/json', JSON.stringify(server.who ? { at: { hotel: 'rose', who: server.who, version: server.version, every, now: Date.now() }, changes } : { bye: 'signed-out' }))
+    }
     lines.set(res, new URL(req.headers.referer ?? '').searchParams.get('tab') ?? '')
     res.on('close', () => lines.delete(res))
     res.setHeader('Content-Type', 'text/event-stream').flushHeaders()
@@ -95,10 +105,12 @@ async function begin({ onTestFinished }: TestContext, every = 4000) {
   })
   /** Opens tabs one after the other, so the first one gets the connection. */
   const open = async (...names: string[]) => {
+    const asks = names[0] === 'asks'
+    if (asks) names.shift()
     const tabs: Page[] = []
     for (const name of names) {
       const tab = await context.newPage()
-      await tab.goto(`http://localhost:${(site.address() as AddressInfo).port}/?tab=${name}&who=${server.who}`)
+      await tab.goto(`http://localhost:${(site.address() as AddressInfo).port}/?tab=${name}&who=${server.who}${asks ? '&asks' : ''}`)
       await everyone([tab], { status: ['live'], version: server.version })
       tabs.push(tab)
     }
@@ -203,4 +215,44 @@ test.concurrent('tabs of somebody who is not signed in any more load again, and 
   await until(() => expect(server.holders()).toEqual(['c']))
   server.change()
   await everyone(after, { version: 2, over: '', status: ['live'] })
+})
+
+test.concurrent('where nobody can call the tab, it asks: every few seconds, and only while somebody looks at it', async t => {
+  const { server, open } = await begin(t)
+  const [a] = await open('asks', 'a')
+  server.change()
+  server.change()
+  await everyone([a], { version: 3, log: ['fresh 1', 2, 3], status: ['live'] })
+  // One that was lost comes with a fresh copy.
+  server.change({ lost: true })
+  await everyone([a], { version: 4, log: ['fresh 1', 2, 3, 'fresh 4'] })
+  expect(server.holders()).toEqual([])
+
+  const hide = (hidden: boolean) =>
+    a.evaluate(h => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  await hide(true)
+  const { calls } = server
+  server.change()
+  await a.waitForTimeout(6000)
+  expect(server.calls).toBe(calls)
+  await hide(false)
+  await everyone([a], { version: 5 })
+})
+
+test.concurrent('a tab that asks says when nobody answers, and hears that the person has signed out', async t => {
+  const { server, open } = await begin(t)
+  const [a] = await open('asks', 'a')
+  server.door = 'shut'
+  await everyone([a], { status: ['live', 'away'] })
+  server.change()
+  server.door = 'open'
+  await everyone([a], { status: ['live', 'away', 'live'], version: 2 })
+  server.who = ''
+  await everyone([a], { over: 'signed out' })
+  const { calls } = server
+  await a.waitForTimeout(5000)
+  expect(server.calls).toBe(calls)
 })

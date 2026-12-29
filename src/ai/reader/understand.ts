@@ -8,6 +8,7 @@ import { guestQuestions } from './ask-guest'
 import { peopleQuestions } from './ask-people'
 import { billRules } from './bills'
 import { bareBooking, bookingRules, nearlyBooking } from './booking'
+import { costQuestions, costRules, sellRules } from './costs'
 import { askedAbout, beside, doubt, misspelt, sameName, worthANote, type Again } from './doubt'
 import { floorRules } from './floors'
 import { follow, goesOn, goesOnInside, remember, type Kept } from './follow'
@@ -38,7 +39,7 @@ function isMeant(r: Rule, f: Fit, t: Talk): boolean {
   }
 }
 /** Everything about the hotel. When two rules fit, the first one counts. */
-const WORK: readonly Rule[] = [...seenRules, ...forDesk([...guestRules, ...agreedRules, ...billRules]), ...roomRules, ...floorRules, ...forDesk(priceRules), ...hotelRules, ...colleagueRules, ...forDesk([...messageRules, ...bookingRules]), ...bookingQuestions, ...houseQuestions, ...peopleQuestions, ...guestQuestions, ...hotelQuestions, ...recordRules]
+const WORK: readonly Rule[] = [...seenRules, ...forDesk([...guestRules, ...agreedRules, ...costRules, ...billRules, ...sellRules]), ...roomRules, ...floorRules, ...forDesk(priceRules), ...hotelRules, ...colleagueRules, ...forDesk([...messageRules, ...bookingRules]), ...costQuestions, ...bookingQuestions, ...houseQuestions, ...peopleQuestions, ...guestQuestions, ...hotelQuestions, ...recordRules]
 export const RULES: readonly Rule[] = [...mannerRules, ...WORK]
 const QUESTIONS = RULES.filter(r => r.kind === 'question')
 /** Longer than any order. A message to a guest has at most 900 letters. */

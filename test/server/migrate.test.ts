@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { query } from '@/server/db'
 import { migrate } from '@/server/migrate'
 import { root } from '../../scripts/db.mjs'
@@ -91,6 +91,21 @@ test('refuses files that it could not run safely', async () => {
 test('a function body may say begin and end', async () => {
   await put('0001_function.sql', 'create function f() returns int language plpgsql as $$\nbegin\n  return 1;\nend;\n$$;')
   expect(await migrate(db.url, dir)).toEqual(['0001_function.sql'])
+})
+
+test('every page takes the files along, and says what is missing where there is no database', async () => {
+  // On Vercel only what a page names is there.
+  expect((await import('../../next.config')).default.outputFileTracingIncludes).toEqual({ '/**': ['./db/*.sql'] })
+  const { hasDatabase, UNREADY } = await import('@/server/unready')
+  vi.stubEnv('DATABASE_URL', '')
+  expect(hasDatabase()).toBe(false)
+  const { proxy } = await import('@/proxy')
+  const { NextRequest } = await import('next/server')
+  const answer = proxy(new NextRequest('https://hotel.test/'))
+  expect(answer.status).toBe(503)
+  expect(await answer.text()).toBe(UNREADY)
+  vi.unstubAllEnvs()
+  expect(proxy(new NextRequest('https://hotel.test/')).status).toBe(200)
 })
 
 test('the files of the project itself run on an empty database', async () => {

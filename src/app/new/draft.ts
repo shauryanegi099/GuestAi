@@ -1,20 +1,23 @@
 // A hotel that is being set up: what somebody has answered so far, and what follows from it. Pure, so that every answer can be tried without a browser.
 import { buildingFrom, numberOf, placesOf, roomArea, type Building, type NumberScheme, type Place } from '@/core/building'
 import type { Minutes } from '@/core/days'
+import { knownBy, knownHotel } from '@/core/known'
 import { bedsOf, hotelName, placeKey, typeName } from '@/core/jobs/hotel'
-import { money } from '@/core/money'
+import { isCurrency, money } from '@/core/money'
 import { readCount, readEmail, readMoney, readName, readPassword, readRoomNumber, roomsByNumber, type Read } from '@/core/read'
 import { newHotel, type Setup } from '@/core/setup'
 import type { Id } from '@/core/types'
-import { an, count, natural, sameName } from '@/core/words'
+import { an, count, list as listed, natural, sameName } from '@/core/words'
 import type { Findable, Finds } from '@/hotel/building/asked'
 import type { List } from '@/hotel/building/list'
-import { MOST_ON_FLOOR, type Answers } from '@/hotel/building/plan'
+import { answersOf, buildingOf, MOST_ON_FLOOR, type Answers } from '@/hotel/building/plan'
+import type { Theirs } from '@/move/cloudbeds'
+import { kindsFrom, numberFrom } from '@/move/fit'
 import { currencyAt } from './guess'
 
-/** The seven questions, in one word each. */
-export const STEPS = ['Shape', 'Size', 'Parts', 'Numbers', 'Kinds', 'Name', 'Keep'] as const
-export const [SHAPE, SIZE, PARTS, NUMBERS, KINDS, NAME, KEEP] = [1, 2, 3, 4, 5, 6, 7] as const
+/** The seven questions, in one word each. The name comes first, because the building of a registered hotel is there as soon as somebody has said it. */
+export const STEPS = ['Name', 'Shape', 'Size', 'Parts', 'Numbers', 'Kinds', 'Keep'] as const
+export const [NAME, SHAPE, SIZE, PARTS, NUMBERS, KINDS, KEEP] = [1, 2, 3, 4, 5, 6, 7] as const
 
 /** One kind of room, as it is typed. null: nobody has touched it, so it is as usual for a room with this name. */
 export interface Kind {
@@ -24,6 +27,8 @@ export interface Kind {
   sleeps: string | null
   beds: string | null
   minutes: string | null
+  /** What it is called in the program they had before. Their bookings use that name, whatever somebody types here. */
+  there?: string
 }
 /** What is different at one place of the building. */
 export interface Own {
@@ -44,6 +49,10 @@ export interface Draft {
   own: Readonly<Record<string, Own>>
   kinds: readonly Kind[]
   name: string
+  /** The registered hotel that it is. Its own building is there while the shape is "own". */
+  known: string | null
+  /** It was filled in from the program they had before. */
+  there?: boolean
   timezone: string
   currency: string
   /** null: what stands in the field is no time. */
@@ -66,11 +75,25 @@ export const newDraft = (timezone: string): Draft => ({
   own: {},
   kinds: [kindOf('k1', 'Standard')],
   name: '',
+  known: null,
   timezone,
   currency: currencyAt(timezone),
   checkInFrom: 900,
   checkOutBy: 720,
 })
+
+/** The name, and with it the building of a registered hotel. here: the time zone of this computer, for a hotel that nobody knows. */
+export function named(d: Draft, name: string, here: string): Draft {
+  const k = knownHotel(name)
+  if ((k?.id ?? null) === d.known) return { ...d, name }
+  const { answers, ...start } = newDraft(here)
+  if (k) return { ...d, name, known: k.id, answers: { ...answersOf(k.building, []), numbers: d.answers.numbers ?? FIRST }, own: {}, said: '', pasted: '', timezone: k.timezone, currency: k.currency }
+  // It was another hotel after all. Whoever had chosen a shape for it keeps that.
+  const was = knownBy(d.known)
+  return { ...d, name, known: null, ...(d.answers.form === 'own' && { answers, own: {}, said: '', pasted: '' }), ...(was?.timezone === d.timezone && { timezone: start.timezone, currency: start.currency }) }
+}
+/** The questions that this hotel needs. What else is in a building that was drawn for them is there already. */
+export const stepsOf = (d: Pick<Draft, 'answers'>): number[] => STEPS.map((_, i) => i + 1).filter(step => step !== PARTS || d.answers.form !== 'own')
 
 // ---- the building and its rooms
 export interface DraftRoom extends Place, Findable {
@@ -82,8 +105,9 @@ export interface Drawn extends Finds<DraftRoom> {
   /** The places that are no guest rooms. */
   out: DraftRoom[]
 }
-export function drawn({ answers, own, kinds }: Pick<Draft, 'answers' | 'own' | 'kinds'>): Drawn {
-  const building = buildingFrom({ form: answers.form === 'own' ? 'straight' : answers.form, floors: answers.floors, roomsPerFloor: answers.perFloor, roof: answers.roof, shared: answers.shared })
+export function drawn({ answers, own, kinds, known: id }: Pick<Draft, 'answers' | 'own' | 'kinds' | 'known'>): Drawn {
+  const theirs = answers.form === 'own' ? knownBy(id)?.building : null
+  const building = theirs ? buildingOf(answers, theirs) : buildingFrom({ form: answers.form === 'own' ? 'straight' : answers.form, floors: answers.floors, roomsPerFloor: answers.perFloor, roof: answers.roof, shared: answers.shared })
   const known = new Set(kinds.map(k => k.id))
   const [rooms, out]: [DraftRoom[], DraftRoom[]] = [[], []]
   for (const p of placesOf(building)) {
@@ -211,7 +235,7 @@ export function withList(d: Draft, list: List): Read<Draft> {
   }
 
   const answers: Answers = { ...d.answers, floors: groups.length, perFloor, numbers: null }
-  const places = placesOf(drawn({ answers, own: {}, kinds }).building)
+  const places = placesOf(drawn({ answers, own: {}, kinds, known: d.known }).building)
   // Where the usual way gives a place exactly the number that is in the list, the room is there. The others take the places that are left, in the order of their numbers.
   const lowest = [...floors.keys()].some(f => f === 0) ? 0 : 1
   const placed = (['sides', 'order'] as const).map(style => {
@@ -244,6 +268,44 @@ export function withList(d: Draft, list: List): Read<Draft> {
   const usual = best.hits === list.rooms.length
   if (usual) for (const [key, o] of Object.entries(own)) (({ listed: _, ...rest }) => (Object.keys(rest).length ? (own[key] = rest) : delete own[key]))(o)
   return { ok: true, value: { ...d, answers: { ...answers, numbers: usual ? { style: best.style, lowest } : null }, own, kinds } }
+}
+
+/** The hotel as it stands in the program they have now: its name, its hours, its rooms and what they cost. says: what was filled in, and what was not. */
+export function fromThere(d: Draft, t: Theirs, here: string): { draft: Draft; says: string } {
+  const next = named(d, t.name.slice(0, 60) || d.name, here)
+  const currency = isCurrency(t.currency) ? t.currency : next.currency
+  const base: Draft = { ...next, there: true, currency, checkInFrom: t.checkInFrom ?? next.checkInFrom, checkOutBy: t.checkOutBy ?? next.checkOutBy }
+  const names = kindsFrom(t.types.map(k => k.name))
+  const numbers = roomsByNumber<{ number: string }>()
+  const left: string[] = []
+  const rooms = t.rooms.flatMap(r => {
+    const number = numberFrom(r.name)
+    if (!number || numbers.get(number)) {
+      left.push(r.name.slice(0, 40))
+      return []
+    }
+    numbers.add({ number })
+    return [{ number, kind: names.get(r.type) ?? null }]
+  })
+  // A kind without rooms is one that they do not use any more.
+  const used = [...names].flatMap(([there, name]) => (rooms.some(r => r.kind === name) ? [{ ...t.types.find(k => k.name === there)!, there, name }] : []))
+  const kinds = used.map(k => ({ name: k.name, price: k.cents ? money(k.cents, currency, true) : '' }))
+  // Their program does not say in which time zone they are. The one of this computer is right unless the money is from somewhere else.
+  const zone = currencyAt(base.timezone) === currency ? '' : ' Only the time zone is a guess, so choose above where the hotel is.'
+  const only = (why: string) => ({ draft: base, says: `The name and the hours are filled in, but not the rooms. ${why}${zone}` })
+  if (!rooms.length) return only(t.gap ?? 'There are none in it.')
+  // Its kinds are the only ones, and nothing that was typed before is left between them.
+  const r = withList({ ...base, kinds: [kindOf('k1', kinds[0]?.name ?? 'Standard')] }, { rooms, kinds, unclear: [] })
+  if (!r.ok) return only(r.error)
+  const free = used.filter(k => !k.cents).map(k => k.name)
+  const prices = free.length ? ` There was no price for ${free.length > 3 ? `${free.length} of them` : listed(free)}, so you type ${free.length === 1 ? 'it' : 'them'} in yourself.` : ''
+  const without = left.length ? ` ${listed(left.length > 4 ? [...left.slice(0, 3), `${left.length - 3} more`] : left)} ${left.length === 1 ? 'has no number of its own and is' : 'have no numbers of their own and are'} not in it.` : ''
+  const says = `${base.name || 'Your hotel'} is filled in: ${count(rooms.length, 'room')} of ${count(r.value.kinds.length, 'kind')}.${without}${prices}${zone} Look at it in the next steps. The bookings follow when you keep the hotel.`
+  const kindsNow = r.value.kinds.map(k => {
+    const over = used.find(u => u.name === k.name)
+    return over ? { ...k, there: over.there, ...(over.people && over.people > 0 && over.people <= 20 && { sleeps: String(over.people) }) } : k
+  })
+  return { draft: { ...r.value, kinds: kindsNow }, says }
 }
 
 /** The numbers are counted again, and whatever the list has left out is there again. */
@@ -320,7 +382,7 @@ export function wrongAt(d: Draft, plan: Drawn, step: number, who?: Who): Wrong |
 
 /** Everything for the server. The first answer that it would refuse is found here already. */
 export function setupOf(d: Draft, plan: Drawn, who: Who, now: number): { ok: true; setup: Setup } | { ok: false; wrong: Wrong } {
-  for (const step of [NUMBERS, KINDS, NAME, KEEP]) {
+  for (const step of [NAME, NUMBERS, KINDS, KEEP]) {
     const wrong = wrongAt(d, plan, step, who)
     if (wrong) return { ok: false, wrong }
   }

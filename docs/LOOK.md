@@ -9,13 +9,13 @@ The pictures in `design/images`, one folder up, show it. This page is what count
 ## 1. The rules that hold everywhere
 
 1. **One light, one dark button.** Both are in the same place: at the thing to do next. Everything else is quiet.
-2. **The lit surface** (`#FBF6F3`) is the only surface. What lies in it is what you are working on: the lit row on Today, an open booking, the row you drag to in the calendar. Everything else stands directly on the ground (`#E3DEE1`).
+2. **The lit surface** (`#FBF6F3`) is the only surface. What lies in it is what you are working on: the lit row on Today, an open booking, the row you drag to in the calendar. Everything else stands directly on the ground (`#E3DEE1`). The calendar is the one exception: it is a sheet, see section 5.
 3. **The light always comes from a room of the real 3D hotel.** On Today and Rooms the room is on the left and its light falls to the right. On every other page, and on a phone, the room is on top and its light falls down. If nothing concerns a room, there is no beam, only the surface.
 4. **Amber, green, blue and dark grey mean room states, never anything else.** Late, wrong, chosen, new, focus and links are said with words, weight and place. There is no red.
 5. **Full colour only where the light is.** Rooms in the light are strong, everything else is calm (the pale tones below).
 6. **Words first.** Every state, every colour and every movement is also said in words. The picture never has to be understood.
 7. **Nothing jumps.** What was there keeps its place. See section 6.
-8. **Left out on purpose:** shadows under things that lie flat, outlines around groups, zebra stripes, icons beside words that are clear, badges, gradients as decoration, glass blur, glowing edges, confetti, emoji.
+8. **Left out on purpose:** shadows under things that lie flat, outlines around groups, zebra stripes, icons beside words that are clear, badges, gradients as decoration, glass blur, glowing edges, confetti, emoji. The only lines are those of the calendar, because there a place means a night and a room.
 
 ## 2. Colours
 
@@ -32,7 +32,8 @@ All of them are in `src/ui/tokens.css`. Never write a colour in a page.
 | `--preparing` | `#2F66D2` | Being prepared. Calm: `#AEC2F0` |
 | `--closed` | `#5F555C` | Closed. Calm: `#B7ADB3` |
 | `--shade` | `74 45 56` | The colour of every shadow and of every quiet button, with an alpha: `rgb(var(--shade) / .065)` |
-| Bars in the calendar | `#F4E3CB`, `#F4DDB9`, `#EFBB6E` | to come, in the house, nights already slept |
+| `--sheet`, `--sheet-head` | `#FFFDFC`, `#F7F3F4` | The sheet of the calendar, and the lines on it that are no rooms: the days and the types |
+| Bars in the calendar | `#F9D9A8`, `#F2AE4A`, `#E9DFD8` | to come, in the house, already gone |
 
 Text on a room colour is always `--ink`, never white on green or blue. A strip of colour without text needs a word next to it.
 
@@ -85,6 +86,8 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 **Today and Rooms: the hotel is the page.** The building stands large on the right (Today) or in the middle (Rooms), comes out of the ground without an edge, and the words stand beside and below it. Opening a booking or a room is a journey: the view travels into that room, the room is then large on the left, its light falls to the right, and the booking stands in it. What was a list becomes a short list at the bottom left, so the next guest is one press away. Closing travels back.
 
 **All others: the work is the page.** The headline stands at the top left (52 / 54), one line or the controls under it, and the hotel is a strip at the top right, 186 high with the head, fading into the ground. The work begins at the same height on all of them (y = 206 at 1440, 192 on a laptop). The strip shows the night and the room the work is about. Opening a booking or a room there: the strip travels into the room, its light falls down, and the panel stands in it, over the right part of the page (40% of the width, 460 to 600). The left part of the page stays as it was, with the pressed thing still visible. In windows lower than 760 px the strip gives its place to the panel.
+
+**The calendar is a sheet** (`--sheet`, corners 14, lines of shade at 11%) with a day in every column and a room in every row. Its head has the weekday, the date and how full the hotel is, and every type has a line with the rooms that are left and a price that can be pressed. The type whose rooms are in view stays below the days, and its name folds its rooms away. A stay is a bar with leaning ends from midday to midday, so that whoever leaves and whoever comes fit into one day. The line of now runs behind the names and never through a price. While a guest is in the hand, the sheet steps back and only the room below them is white.
 
 **A phone** is always the second kind: the room on top, the light below it, the work in it, the box under the thumb.
 

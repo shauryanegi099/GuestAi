@@ -1,15 +1,19 @@
 // The finished site in a real browser, seen by the people who use it. It needs a site that runs, best a finished one with a database of its own:
 //   COPY=site PORT=3242 pnpm start
 //   SITE=http://localhost:3242 pnpm vitest run --project browser test/browser/site.test.ts
+// Whoever comes from Cloudbeds meets a pretended one. Give the site and the test the same address for it, such as CLOUDBEDS_API=http://127.0.0.1:3246, and the test opens it there.
 // ENGINE=webkit or ENGINE=firefox: the same in the engine of Safari or Firefox, see parts.ts. Every run opens a few demo hotels, and a site allows only so many in an hour.
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium, type Browser, type Locator, type Page } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { Role } from '@/core/types'
+import { KEY, openCloudbeds, theirHotel } from '../cloudbeds'
 import { NAMES, pagesFor } from '@/hotel/place'
 import { isFirefox, OTHER, soon, still } from './parts'
+import { pretend } from './person'
 
 const SITE = process.env.SITE
+const API = process.env.CLOUDBEDS_API
 const DEVICES = {
   computer: { viewport: { width: 1440, height: 900 } },
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -17,13 +21,19 @@ const DEVICES = {
 type Device = keyof typeof DEVICES
 
 let browser: Browser
+let cloudbeds: { close(): Promise<void> } | null = null
 beforeAll(async () => {
   if (!SITE) return
+  // Another run may have opened it already.
+  if (API) cloudbeds = await openCloudbeds(theirHotel(Math.floor((Date.now() - 5 * 3_600_000) / 86_400_000), { bookings: 600 }), Number(new URL(API).port)).catch(() => null)
   // Without the graphics card the hotel would be drawn by the processor, and everything else would wait for it.
   const mac = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : []
   browser = await (OTHER?.launch() ?? chromium.launch({ channel: 'chrome', args: mac }))
 })
-afterAll(() => browser?.close())
+afterAll(async () => {
+  await browser?.close()
+  await cloudbeds?.close()
+})
 
 interface Visit {
   page: Page
@@ -142,7 +152,7 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
 
 let pressed = 0
 /** Presses a button or a link by its name, as soon as it stands still, like people do. Nobody presses twice within half a second, and the site takes a second press at the same place for a slip. */
-async function press(page: Page | Locator, name: string | RegExp, role: 'button' | 'link' | 'tab' = 'button') {
+async function press(page: Page | Locator, name: string | RegExp, role: 'button' | 'link' | 'tab' | 'option' = 'button') {
   const it = page.getByRole(role, { name, exact: typeof name === 'string' }).first()
   await it.waitFor()
   await still(it)
@@ -220,11 +230,45 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await soon(newest).toMatch(/\$123/)
       await v.go('/demo/settings?part=hotel')
       await v.ask('check-in starts at 4 pm')
-      await press(page, /^Yes|^Change|^Save/)
+      await press(page, 'Change the hotel details')
       await soon(newest).toMatch(/4:00 pm/)
     },
     90,
   )
+  visit(device, 'a list of guests is chosen, dropped or pasted, and everybody gets a room', async v => {
+    const { page, newest } = v
+    const answer = answerOn(page)
+    await v.demo()
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+    const list = `Guest,Arrival,Departure,Adults\nVera Klein,${day(40)},${day(42)},2\nBo Ek,${day(40)},${day(42)},1\nDan Fox,${day(-9)},${day(-7)},1`
+    await page.getByLabel('Add a file with a list of guests').setInputFiles({ name: 'wedding.csv', mimeType: 'text/csv', buffer: Buffer.from(list) })
+    await page.getByRole('button', { name: 'Take wedding.csv away' }).waitFor()
+    await v.ask('all on floor 2')
+    await soon(() => answer.innerText()).toMatch(/2 bookings for 3 people[^]*Dan Fox/)
+    // What is said next is about the same list.
+    await v.ask('on floor 1')
+    await soon(() => answer.innerText()).toMatch(/Vera Klein, [^\n]* 1\d\d,/)
+    await press(answer, 'Make 2 bookings')
+    await soon(newest).toMatch(/Vera Klein/)
+    // Whoever is not booked is one press away from the form.
+    await press(answer, /Dan Fox/)
+    expect(await open(page, 'New booking').getByRole('textbox', { name: 'Guest name' }).inputValue()).toBe('Dan Fox')
+    await press(open(page, 'New booking'), 'Close')
+    const drop = (kind: 'paste' | 'drop', text: string) => page.evaluate(([kind, text]) => {
+      const data = new DataTransfer()
+      if (kind === 'drop') data.items.add(new File([text!], 'bus.csv', { type: 'text/csv' }))
+      else data.setData('text/plain', text!)
+      const on = kind === 'drop' ? document.body : document.querySelector('#box')!
+      on.dispatchEvent(kind === 'drop' ? new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }) : new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+    }, [kind, text] as const)
+    await page.locator('#box').click()
+    await drop('paste', 'Name\tRoom type\nGina Holt\tKing\nHugo Lind\tKing')
+    await press(page, 'Take Pasted, 3 lines away')
+    await drop('drop', list)
+    await page.getByRole('button', { name: 'Take bus.csv away' }).waitFor()
+    await page.getByLabel('Add a file with a list of guests').setInputFiles({ name: 'list.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+    await page.getByRole('alert').filter({ hasText: 'only be read when Claude is connected' }).waitFor()
+  }, 90)
   visit(
     device,
     'an answer steps aside for what is opened, and is back afterwards',
@@ -298,13 +342,18 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       const { page } = v
       const field = (name: string) => page.getByRole('textbox', { name })
       await v.go('/new')
+      // A registered hotel is there as soon as its name is.
+      await field('The name of the hotel').fill('Presque Isle Hotel')
+      await soon(() => page.locator('main').innerText()).toMatch(/That is its own building/)
+      expect(await page.getByRole('navigation', { name: 'The questions' }).getByRole('button').count()).toBe(6)
+      await field('The name of the hotel').fill('Casa Prova')
+      expect(await page.getByRole('navigation', { name: 'The questions' }).getByRole('button').count()).toBe(7)
+      await press(page, /^Next/)
       await page.getByRole('radio', { name: 'U shape' }).check({ force: true })
       await press(page, /^Next/)
       await field('Floors').fill('3')
       for (let i = 0; i < 3; i++) await press(page, /^Next/)
       await field('A night').fill('90')
-      await press(page, /^Next/)
-      await field('The name of the hotel').fill('Casa Prova')
       await press(page, /^Next/)
       const [email, password] = [`rosa${Date.now()}${device}@example.com`, `A long one ${crypto.randomUUID()}`]
       await field('Your name').fill('Rosa Prova')
@@ -314,7 +363,13 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await press(page, 'Go to the hotel')
       await page.waitForURL(/\/today/, { timeout: 20_000 })
       await soon(() => page.locator('body').innerText()).toMatch(/Casa Prova/)
+      // They are shown around their own hotel, unless they do not want it.
+      await soon(() => page.getByRole('dialog').innerText()).toMatch(/Your hotel, right now[^]*1 of 9/)
       await page.waitForTimeout(1500)
+      expect(await trouble(v, 'The tour of a new hotel')).toEqual([])
+      await press(page, 'Skip the tour')
+      await soon(() => page.getByRole('dialog').count()).toBe(0)
+      await page.waitForTimeout(800)
       expect(await trouble(v, 'Today of a new hotel')).toEqual([])
       await v.go('/settings?part=you')
       await press(page, 'Sign out')
@@ -328,6 +383,315 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
     },
     120,
   )
+  visit(
+    device,
+    'get started: the golden ball asks who is there, and then shows them around the hotel',
+    async v => {
+      const { page, go } = v
+      const asks = (what: RegExp) => soon(() => page.locator('main').innerText()).toMatch(what)
+      const say = async (text: string) => {
+        await page.locator('#box').fill(text)
+        await page.locator('#box').press('Enter')
+      }
+      await go('/')
+      await page.locator('[data-scene="0"]').getByRole('link', { name: 'Get started' }).click()
+      await page.waitForURL(/\/welcome/, { timeout: 20_000 })
+      await asks(/What is your name\?/)
+      await say('I am Maya Lind')
+      await asks(/Maya[^]*What is your hotel called\?/)
+      await say('What does it cost?')
+      await asks(/agreed with the person[^]*What is your hotel called\?/)
+      await say('Casa Prova')
+      await asks(/Do you use Cloudbeds today\?/)
+      // The words come one after the other. Only when the last one is there can all of them be read.
+      await soon(() => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0)
+      expect(await trouble(v, 'The welcome')).toEqual([])
+      await press(page, 'Yes, Cloudbeds')
+      await asks(/Shall I bring it over\?/)
+      await press(page, 'Back')
+      await asks(/Do you use Cloudbeds today\?/)
+      await press(page, 'Yes, Cloudbeds')
+      await press(page, 'Later')
+      await asks(/under Settings[^]*What takes most of your time\?/)
+      await press(page, 'Cleaning')
+      await press(page, 'A friend')
+      await press(page, 'Show me around')
+      await page.waitForURL(/\/demo\/today/, { timeout: 20_000 })
+      const card = page.getByRole('dialog')
+      await soon(() => card.innerText()).toMatch(/Your hotel, right now[^]*1 of 9/)
+      await page.waitForTimeout(1500)
+      expect(await trouble(v, 'The tour')).toEqual([])
+      // The hotel behind it waits, and what they said takes most of their time comes first.
+      expect(await page.locator('main').evaluate(el => !!el.closest('[inert]'))).toBe(true)
+      const seen: string[] = []
+      for (let i = 2; i <= 9; i++) {
+        await card.getByRole('button', { name: 'Next' }).click()
+        await soon(() => card.innerText()).toMatch(new RegExp(`${i} of 9`))
+        seen.push(new URL(page.url()).pathname.replace('/demo/', ''))
+      }
+      expect(seen).toEqual(['today', 'today', 'housekeeping', 'calendar', 'messages', 'prices', 'record', 'today'])
+      expect(await card.innerText()).toMatch(/That is all, Maya/)
+      await card.getByRole('button', { name: 'Start' }).click()
+      await soon(() => page.locator('[inert]').count()).toBe(0)
+      expect(await card.count()).toBe(0)
+      // It is over also after a reload, and it comes again for whoever asks.
+      await page.reload()
+      await page.waitForTimeout(900)
+      expect(await card.count()).toBe(0)
+      await press(page, 'Presque Isle Hotel')
+      await press(page, 'Show me around')
+      await soon(() => card.innerText()).toMatch(/1 of 9/)
+      await page.keyboard.press('Escape')
+      await soon(() => card.count()).toBe(0)
+      expect(await page.locator('[inert]').count()).toBe(0)
+    },
+    120,
+  )
+  visit(device, 'get started: whoever skips it is not asked again, and what was said is in the set-up already', async v => {
+    const { page, go } = v
+    await go('/welcome')
+    await page.locator('#box').fill('Maya Lind')
+    await page.locator('#box').press('Enter')
+    await soon(() => page.locator('main').innerText()).toMatch(/What is your hotel called/)
+    await page.locator('#box').fill('Casa Prova')
+    await page.locator('#box').press('Enter')
+    await press(page, 'Skip')
+    await press(page, 'Set up my hotel')
+    await page.waitForURL(/\/new/, { timeout: 20_000 })
+    // The white goes away again, and nothing lies over the page.
+    await page.waitForTimeout(1800)
+    expect(await page.getByRole('textbox', { name: 'The name of the hotel' }).inputValue()).toBe('Casa Prova')
+    await press(page, /^Next/)
+    await page.getByRole('radio', { name: 'U shape' }).check({ force: true })
+    for (let i = 0; i < 4; i++) await press(page, /^Next/)
+    await page.getByRole('textbox', { name: 'A night' }).fill('90')
+    await press(page, /^Next/)
+    expect(await page.getByRole('textbox', { name: 'Your name' }).inputValue()).toBe('Maya Lind')
+  })
+  visit(device, 'get started: the button stands in the round end of its field, and what the browser fills in looks like everything else', async v => {
+    const { page, go } = v
+    await go('/welcome')
+    const field = page.locator('#box')
+    /** The room around the button that can be seen: above it, below it and behind it. */
+    const around = () =>
+      page.locator('form').evaluate(form => {
+        const is = [...form.querySelectorAll('button')].find(b => getComputedStyle(b).visibility === 'visible' && getComputedStyle(b).opacity === '1')
+        const [out, own] = [form.querySelector('#box')?.parentElement?.getBoundingClientRect(), is?.getBoundingClientRect()]
+        return out && own ? [own.top - out.top, out.bottom - own.bottom, out.right - own.right].map(Math.round) : null
+      })
+    const even = async () => {
+      // Measured once: a moment later the page may be on its way to the next question.
+      await soon(async () => {
+        const all = await around()
+        return !!all && new Set(all).size === 1 && all[0]! > 3
+      }).toBe(true)
+    }
+    await even()
+    await field.fill('Maya')
+    await even()
+    if (OTHER) return
+    await field.fill('')
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Autofill.enable')
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 })
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#box' })
+    const { node } = await cdp.send('DOM.describeNode', { nodeId })
+    await field.click()
+    // The tool of the developers of Chrome does what a press on its suggestion does. Its description is older than that.
+    const address = { fields: [{ name: 'NAME_FIRST', value: 'Maya' }, { name: 'NAME_LAST', value: 'Lind' }, { name: 'EMAIL_ADDRESS', value: 'maya@example.com' }, { name: 'ADDRESS_HOME_COUNTRY', value: 'US' }] }
+    await cdp.send('Autofill.trigger', { fieldId: node.backendNodeId, address } as never)
+    await soon(() => field.inputValue()).toBe('Maya')
+    // Its blue cannot be taken away, but it can end where the letters end, and those have our colour.
+    expect(await field.evaluate(el => [el.matches(':autofill'), getComputedStyle(el).backgroundClip, getComputedStyle(el).webkitTextFillColor === getComputedStyle(document.body).color])).toEqual([true, 'text', true])
+    await even()
+    await press(page, 'Send')
+    await soon(() => page.locator('main').innerText()).toMatch(/Hey Maya/)
+  })
+  visit(
+    device,
+    'get started: a whole conversation, and the microphone is pressed once',
+    async v => {
+      const { page, go } = v
+      await page.addInitScript(pretend)
+      const says = (text: string) => page.evaluate(t => (window as unknown as { person(t: string): Promise<void> }).person(t), text)
+      const told = () => page.evaluate(() => (window as unknown as { told(): { said: string[]; asked: number; on: number } }).told())
+      const asks = (what: RegExp) => soon(() => page.locator('main').innerText(), 20_000).toMatch(what)
+      const listens = () => page.locator('[data-line="on"][data-turn="listens"]').waitFor({ timeout: 20_000 })
+      await go('/welcome')
+      await press(page, 'Talk to me')
+      await listens()
+      await says('My name is Maya')
+      await asks(/Hey Maya[^]*What is your hotel called\?/)
+      // It is still explaining, and they do not want to hear it all.
+      await soon(async () => (await told()).said.at(-1) ?? '', 20_000).toMatch(/I answer your guests/)
+      await page.waitForTimeout(1200)
+      await says('it is called Sea View Hotel')
+      await asks(/Sea View Hotel, good[^]*Do you use Cloudbeds today\?/)
+      expect((await told()).said).not.toContain('What is your hotel called?')
+      await listens()
+      await says('no my name is Noah')
+      await asks(/Sorry, Noah[^]*Do you use Cloudbeds today\?/)
+      await listens()
+      // Typing in between, and then talking again.
+      await page.locator('#box').fill('Yes, we do')
+      await page.locator('#box').press('Enter')
+      await asks(/Shall I bring it over\?/)
+      await listens()
+      await says('yes please')
+      await asks(/Paste the key here/)
+      await listens()
+      await says('can I try the practice hotel')
+      await asks(/I found The Practice Inn: 20 rooms of 3 kinds/)
+      await listens()
+      await says('skip everything')
+      await asks(/Shall we set up The Practice Inn now/)
+      await listens()
+      expect(await told()).toMatchObject({ asked: 1, on: 1 })
+      await says('show me around first')
+      await page.waitForURL(/\/demo\/today/, { timeout: 25_000 })
+      const card = page.getByRole('dialog')
+      await soon(() => card.innerText(), 20_000).toMatch(/Microphone: on/)
+      // It goes on by itself.
+      await soon(() => card.innerText(), 30_000).toMatch(/2 of 9/)
+      await says('stop the tour')
+      await soon(() => card.count(), 10_000).toBe(0)
+      expect((await told()).on).toBe(0)
+    },
+    150,
+  )
+  visit(
+    device,
+    'get started: the practice hotel comes over with everybody who is booked in it, and nobody has to have a key',
+    async v => {
+      const { page, go, server } = v
+      const asks = (what: RegExp) => soon(() => page.locator('main').innerText()).toMatch(what)
+      await go('/welcome')
+      for (const text of ['Maya Lind', 'Casa Prova']) {
+        await page.locator('#box').fill(text)
+        await page.locator('#box').press('Enter')
+        await soon(() => page.locator('#box').inputValue()).toBe('')
+      }
+      await press(page, 'Yes, Cloudbeds')
+      await press(page, 'Yes, bring it over')
+      await asks(/Paste the key here/)
+      expect(await page.locator('#box').getAttribute('type')).toBe('password')
+      await page.locator('#box').fill('hello')
+      await page.locator('#box').press('Enter')
+      await asks(/does not look like a key/)
+      await press(page, 'Where do I find it?')
+      await asks(/API Credentials/)
+      await press(page, 'Try a practice hotel')
+      await asks(/I found The Practice Inn/)
+      await press(page, 'Skip')
+      await press(page, 'Set up my hotel')
+      await page.waitForURL(/\/new/, { timeout: 20_000 })
+      await soon(() => page.locator('form').innerText()).toMatch(/The Practice Inn is filled in: 20 rooms of 3 kinds/)
+      expect(await page.getByRole('textbox', { name: 'The name of the hotel' }).inputValue()).toBe('The Practice Inn')
+      expect(await trouble(v, 'The set-up with a hotel that was found')).toEqual([])
+      for (let i = 0; i < 6; i++) await press(page, /^Next/)
+      await page.getByRole('textbox', { name: 'Your email address' }).fill(`maya.${Date.now().toString(36)}@example.com`)
+      await page.locator('#new-password').fill('lemon tram over seven bridges')
+      await press(page, 'Keep my hotel')
+      await soon(() => page.locator('body').innerText(), 30_000).toMatch(/200 bookings came over from Cloudbeds/)
+      await press(page, 'Go to the hotel')
+      await page.waitForURL(/\/today/, { timeout: 20_000 })
+      expect((await server<{ ok: boolean }>('/api/move/read', { what: 'dirty', key: 'practice-hotel' })).ok).toBe(true)
+    },
+    120,
+  )
+  if (API)
+    visit(
+      device,
+      'coming from Cloudbeds: the set-up fills itself in, everybody who is booked follows, and later only what is new',
+      async ({ page, go, wrong }) => {
+        await go('/new')
+        await press(page, 'Coming from Cloudbeds? It can fill this in')
+        const key = page.locator('#new-key')
+        await key.fill('cbat_wrong-key-0123456789')
+        await press(page, 'Fill it in')
+        await soon(() => page.locator('#new-key-error').innerText()).toMatch(/does not know this key/)
+        // Enter means the key and not the next question.
+        await key.fill(KEY)
+        await key.press('Enter')
+        await soon(() => page.locator('main').innerText()).toMatch(/Pine Lake Inn is filled in: 20 rooms of 3 kinds\./)
+        expect(await page.getByRole('textbox', { name: 'The name of the hotel' }).inputValue()).toBe('Pine Lake Inn')
+        for (let i = 0; i < 5; i++) await press(page, /^Next/)
+        // Another name here does not lose the bookings that use the one from over there.
+        await press(page, /^Corner King \(Lake View\)/)
+        await page.getByRole('group', { name: /^Corner King/ }).getByRole('textbox', { name: 'Name', exact: true }).fill('Water side')
+        await soon(() => page.getByRole('group', { name: /^Water side/ }).count()).toBe(1)
+        await press(page, /^Next/)
+        await page.getByLabel('Your name').fill('Ana Sousa')
+        await page.getByLabel('Your email address').fill(`ana${Date.now()}${device}@example.com`)
+        await page.getByLabel('A password', { exact: true }).fill(`A long one ${crypto.randomUUID()}`)
+        await press(page, 'Keep my hotel')
+        await soon(() => page.locator('main').innerText(), 30_000).toMatch(/600 bookings came over from Cloudbeds/)
+        await press(page, 'Go to the hotel')
+        await page.waitForURL(/\/today/, { timeout: 20_000 })
+        await press(page, 'Skip the tour')
+        await soon(() => page.locator('main').innerText()).toMatch(/1\d\s+occupied/)
+
+        // Later somebody looks again. Nothing comes twice, also not from months ago.
+        await go('/settings')
+        await press(page, 'Bring your bookings over')
+        await page.locator('#move-key').fill(KEY)
+        await press(page, 'Look what is there')
+        await soon(() => page.locator('main').innerText()).toMatch(/All of them are here already and stay as they are/)
+        await press(page, 'Look for changes')
+        await soon(() => page.locator('main').innerText()).toMatch(/Nothing new has come[^]*600 were here already/)
+        // The way back leads to the line that led here.
+        await press(page, 'Hotel')
+        await soon(() => page.evaluate(() => document.activeElement?.id)).toBe('settings-move')
+
+        // A list from any other program. A type that nobody here knows has to be said first.
+        await press(page, 'Bring your bookings over')
+        await page.getByRole('radio', { name: 'File from any program' }).check({ force: true })
+        await page.getByRole('textbox', { name: 'It comes from' }).fill('My old list')
+        const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+        await page.getByLabel('The file with the bookings').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(`Number,Guest,Room type,Arrival,Departure,Total\nF1,Mira Sand,Treehouse,${day(200)},${day(203)},300\n`) })
+        const type = /Which type is "Treehouse" here\?/
+        await page.getByRole('combobox', { name: type }).or(page.getByRole('button', { name: type })).first().click()
+        await press(page, /^King Room/, 'option')
+        await press(page, 'Bring 1 booking over')
+        await soon(() => page.locator('main').innerText()).toMatch(/1 booking is here/)
+        await go('/bookings')
+        await page.locator('#box').fill('Mira Sand')
+        await page.locator('#box').press('Enter')
+        await soon(() => open(page, 'Mira Sand').innerText()).toMatch(/My old list F1/)
+        expect(wrong).toEqual([])
+      },
+      120,
+    )
+  visit(device, 'still coming: the demo hotel has its outline while it is being made, and nothing of that is left in the hotel', async ({ page, wrong }) => {
+    await page.route('**/api/demo', async r => {
+      await new Promise(done => setTimeout(done, 900))
+      await r.continue()
+    })
+    await page.goto(`${SITE}/demo?to=calendar`)
+    await expect.poll(() => page.locator('[data-bones=sheet]').count()).toBe(1)
+    expect(await page.getByRole('status').filter({ hasText: 'Opening the demo hotel' }).count()).toBe(1)
+    // Nothing of it can be reached or heard.
+    expect(await page.locator('[data-bones] :is(a, button, input)').count()).toBe(0)
+    await page.waitForURL(/\/demo\/calendar/, { timeout: 20_000 })
+    await page.locator('[role=grid] [data-bar]').first().waitFor()
+    expect(await page.locator('[data-bones]').count()).toBe(0)
+    expect(wrong).toEqual([])
+  })
+  visit(device, 'still coming: a slow page shows its outline, and Escape ends the waiting', async ({ page, go, wrong }) => {
+    await go('/')
+    await page.route('**/sign-in*', async r => {
+      await new Promise(done => setTimeout(done, 1500))
+      await r.continue()
+    })
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await expect.poll(() => page.getByText('One moment').count(), { interval: 40 }).toBe(1)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => page.getByText('One moment').count()).toBe(0)
+    await page.waitForURL(/sign-in/)
+    await page.getByLabel('Email').waitFor()
+    expect(await page.getByText('One moment').count()).toBe(0)
+    expect(wrong).toEqual([])
+  })
   visit(device, 'nothing moves for somebody who asked for less motion', async v => {
     const { page } = v
     await page.emulateMedia({ reducedMotion: 'reduce' })

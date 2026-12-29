@@ -7,9 +7,12 @@ import type { Report } from '@/core/report'
 import { run } from '@/core/run'
 import { HORIZON, type Actor, type Booking, type Entry, type Role } from '@/core/types'
 import { waysFor } from '@/core/ways'
+import { sameName } from '@/core/words'
+import { fileList, type Attached } from '../list'
+import { MOST, NOBODY, NO_WISHES, planList, type Coming } from '../list/plan'
 import type { Reply } from '../types'
 import { masked } from './mask'
-import { bookingBy, dayBy, roomBy, stepShapes, toStep, touched, typeBy, Unclear } from './steps'
+import { bookingBy, dayBy, etaBy, roomBy, stepShapes, toStep, touched, typeBy, Unclear } from './steps'
 import * as view from './view'
 
 /** What Claude works with: the hotel as this colleague may see it, and somebody to ask for older things. */
@@ -21,6 +24,8 @@ export interface Desk {
   /** The same hotel, with everybody from long ago who matches this text. */
   older(text: string): Promise<Look>
   report(from: Day, to: Day): Promise<Report | null>
+  /** What the person has attached to the question. */
+  file?: Attached
 }
 /** Text for Claude to read, or the end: what the person gets to see. */
 type Result = string | { reply: Reply }
@@ -80,6 +85,25 @@ export function mentioned(l: Look, say: string): Pick<Reply, 'rows' | 'show' | '
 /** Nothing else happens on the server while a plan is tried, so it may not take longer than this, in milliseconds. */
 const LONGEST = 3000
 const zPlan = z.object({ steps: z.array(z.object({ job: z.string(), args: z.record(z.string(), z.unknown()).default({}) })).min(1).max(60), say: z.string().max(1200).default('') })
+
+/** One guest of a list, as Claude writes them down. */
+const guest = {
+  from: from.optional(), to: until.optional().describe('The morning they leave, YYYY-MM-DD'), people: z.number().int().min(1).max(99).optional(), type: z.string().optional().describe('Name of a room type'),
+  room: z.string().optional().describe('Room number, only when it has to be this one'), floor: z.number().int().optional(), arrives: z.string().optional().describe('HH:MM, 24 hours'),
+  email: z.string().max(200).optional(), phone: z.string().max(60).optional(), note: z.string().max(400).optional(),
+}
+const zGuest = z.object({ name: z.string().min(1).max(120), ...guest })
+const zChange = z.object({ name: z.string().min(1).max(120).describe('The name as it stands in the file'), leave_out: z.boolean().optional(), ...guest })
+type Said = Partial<Omit<z.output<typeof zGuest>, 'name'>>
+/** What Claude said about somebody, in the words of this program. Only what was said is in it. */
+function details(l: Look, g: Said): Partial<Coming> {
+  const room = g.room === undefined ? undefined : roomBy(l, g.room)
+  return {
+    ...(g.from !== undefined && { from: dayBy(l, g.from) }), ...(g.to !== undefined && { to: dayBy(l, g.to) }), ...(g.people !== undefined && { people: g.people }),
+    ...(g.type !== undefined && { type: typeBy(l, g.type).id, says: '' }), ...(room && { room: room.number }), ...(g.floor !== undefined && { floor: g.floor }),
+    ...(g.arrives !== undefined && { eta: etaBy(l, g.arrives) }), ...(g.email !== undefined && { email: g.email }), ...(g.phone !== undefined && { phone: g.phone }), ...(g.note !== undefined && { note: g.note }),
+  }
+}
 
 export const TOOLS: readonly Tool[] = [
   tool({
@@ -205,6 +229,47 @@ export const TOOLS: readonly Tool[] = [
       }
       const { bookings, rooms } = touched(l, steps)
       return { reply: { say: a.say.trim(), steps, unsure: true, show: { ...(bookings.length === 1 && { booking: bookings[0]! }), ...(rooms.length && { rooms }) }, context: { ...(bookings.length === 1 && { booking: bookings[0]! }), ...(rooms.length === 1 && { room: rooms[0]! }) } } }
+    },
+  }),
+  tool({
+    name: 'book_list', who: DESK,
+    help: `Books many guests at once, up to ${MOST}, and gives each of them a room. Use it instead of propose for every list of people who are coming, whether it is in a file, a picture or the message. The program finds the rooms: it keeps to the type and the number of people, never takes a room twice, and leaves enough for everybody who already waits. When the program can read the file by itself, leave guests out: everybody in it is taken as they stand there, and changes says what is different for some of them. Otherwise write every guest into guests. from, to, type, people and floor count for everybody who has none of their own. Leave people out when nobody says how many. The person sees every booking and presses a button, and your turn is over. If somebody cannot be booked, you are told why first.`,
+    args: z.object({
+      guests: z.array(zGuest).min(1).max(MOST).optional(), changes: z.array(zChange).max(MOST).optional().describe('Only together with a file that the program reads by itself'),
+      from: from.optional(), to: until.optional(), type: z.string().optional().describe('Name of a room type'), people: z.number().int().min(1).max(99).optional(), floor: z.number().int().optional(),
+      near: z.boolean().optional().describe('Rooms close to each other'), rooms: z.boolean().optional().describe('false: book them without rooms for now'), source: z.string().optional().describe('Where the bookings come from, like Travel agent'),
+      anyway: z.boolean().optional().describe('true: book the others although some cannot be booked. Only after you were told who they are and nothing else fits what the person wants'),
+      say: z.string().max(1200).optional().describe('One short sentence about what the person has to know and cannot see in the bookings, such as something in the list that you could not read'),
+    }),
+    about: () => '',
+    run(a, { look: l, by, file }) {
+      const usual = { from: a.from === undefined ? null : dayBy(l, a.from), to: a.to === undefined ? null : dayBy(l, a.to) }
+      const read = a.guests ? null : fileList(file, l, usual)
+      if (!a.guests && !read?.guests.length) throw new Unclear('The program finds no guests in a file by itself. Write them into guests.')
+      const all: Coming[] = a.guests
+        ? a.guests.map((g, i) => {
+            try {
+              const d = details(l, g)
+              const [x, y] = [d.from ?? usual.from, d.to ?? usual.to]
+              if (x === null || y === null) throw new Unclear('from or to is missing.')
+              return { ...NOBODY, ...d, name: g.name, from: x, to: y }
+            } catch (e) {
+              throw e instanceof Unclear ? new Unclear(`Guest ${i + 1}, ${g.name}: ${e.message}`) : e
+            }
+          })
+        : read!.guests.flatMap(g => {
+            const c = a.changes?.find(c => sameName(c.name, g.name))
+            return c?.leave_out ? [] : [c ? { ...g, ...details(l, c) } : g]
+          })
+      const lost = a.guests ? undefined : a.changes?.find(c => !read!.guests.some(g => sameName(c.name, g.name)))
+      if (lost) throw new Unclear(`${lost.name} is not in the file as the program reads it. It finds: ${read!.guests.slice(0, 60).map(g => g.name).join(', ')}.`)
+      if (all.length > MOST) throw new Unclear(`These are ${all.length} guests. At most ${MOST} can be booked at once.`)
+      const wishes = { ...NO_WISHES, type: a.type === undefined ? null : typeBy(l, a.type).id, people: a.people ?? null, floor: a.floor ?? null, near: a.near ?? false, rooms: a.rooms ?? true }
+      const p = planList(l, by, all.map(g => (a.source && !g.source ? { ...g, source: a.source } : g)), wishes, Date.now() + 4 * LONGEST)
+      if (p.rows.length && (!a.anyway || !p.steps.length)) throw new Unclear(`${p.steps.length} of ${all.length} can be booked. These cannot:\n${p.rows.slice(0, 40).map(r => `${r.text}: ${r.sub}`).join('\n')}\nChange what the person leaves open, such as the type, and call book_list again with everybody. If nothing fits, call it again with anyway: true.`)
+      if (!p.steps.length) throw new Unclear(p.say || 'Nobody is left to book.')
+      const unclear = read?.unclear.length ? `Not read: ${read.unclear.slice(0, 3).join(' ')}` : ''
+      return { reply: { say: [a.say?.trim(), p.say, unclear].filter(Boolean).join(' '), steps: p.steps, unsure: true, ...(p.rows.length && { rows: p.rows }), show: { from: Math.min(...all.map(g => g.from)), to: Math.max(...all.map(g => g.to)) } } }
     },
   }),
   tool({

@@ -78,6 +78,8 @@ interface Order<E> {
 /** Takes whoever this order removes out of the order itself, out of the hotel, and out of the record. more: rows that the browsers do not have yet. */
 export async function forget<E extends Written & Pick<Entry, 'id' | 'jobs' | 'undo'> & { about?: Id[] }>(sql: Sql, hotelId: Id, version: number, { state, changes, entries }: Order<E>, more: Change[]): Promise<Order<E> & { more: Change[] }> {
   await alone(sql, hotelId)
+  // What was said a moment ago can name them. Whoever has not heard it yet loads the hotel again.
+  await sql.query('delete from news where hotel_id = $1', [hotelId])
   for (const { id: removal } of entries.filter(x => x.jobs.includes('forget'))) {
     const gone = entries.find(x => x.id === removal)!.changes.flatMap(c => ((c.t === 'guests' || c.t === 'threads') && c.now?.forgotten ? [c.id] : []))
     const ids = new Set([...gone, ...gone.flatMap(id => [...state.by('bookings', 'guest', id), ...state.by('threads', 'guest', id)].map(x => x.id))])
@@ -152,7 +154,11 @@ const next = () => tx(async sql => {
   const last = await (t === 'log' ? record(sql, left, e) : rows(sql, left, t, e))
   if (last !== null) await sql.query('update removals set last = $2 where id = $1', [left.id, last])
   else if (left.part + 1 < PARTS.length) await sql.query(`update removals set part = part + 1, last = '' where id = $1`, [left.id])
-  else await sql.query('delete from removals where id = $1', [left.id])
+  else {
+    await sql.query('delete from removals where id = $1', [left.id])
+    // Something from before can have been said again in the meantime.
+    await sql.query('delete from news where hotel_id = $1', [left.hotelId])
+  }
   return true
 })
 /** Only removals change what stands in the record, so the hotel need not wait. Returns how far it came, or null at the end. */

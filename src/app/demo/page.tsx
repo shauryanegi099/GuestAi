@@ -12,8 +12,9 @@ export const metadata: Metadata = { title: 'The demo hotel' }
 export default async function Page({ searchParams }: PageProps<'/demo'>) {
   const { to } = await searchParams
   const [name = '', query] = String(to).split('?', 2)
-  const page = pageNamed(name)
-  const path = `/demo/${page ?? 'today'}${page && query ? `?${new URLSearchParams(query)}` : ''}`
+  const asked = pageNamed(name)
+  const page = asked ?? 'today'
+  const path = `/demo/${page}${asked && query ? `?${new URLSearchParams(query)}` : ''}`
   if (await whoHas(tokenFor(await headers(), true), true)) redirect(path as Route)
-  return <OpenDemo to={path} />
+  return <OpenDemo to={path} page={page} />
 }

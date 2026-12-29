@@ -2,13 +2,17 @@
 import type { Look } from '@/core/look'
 import type { Actor, Entry } from '@/core/types'
 import type { Context, Reply } from '../types'
+import { readGuests, type Attached } from '../list'
 import { examples, works } from './examples'
 import { remember } from './follow'
 import { read } from './understand'
 
-export function understand(text: string, x: { look: Look; by: Actor; context: Context; entries: readonly Entry[] }): Reply {
+export function understand(text: string, x: { look: Look; by: Actor; context: Context; entries: readonly Entry[]; file?: Attached }): Reply {
   let r: Reply
   try {
+    // A list of guests is no sentence.
+    const all = x.file || text.includes('\n') ? readGuests(text, x.file, x.look, x.by) : null
+    if (all) return all
     // "And tomorrow?" may come next.
     r = remember(read(text, x), text)
   } catch (e) {
@@ -23,6 +27,7 @@ export function understand(text: string, x: { look: Look; by: Actor; context: Co
   return { ...r, examples: own.length ? own : examples(x.look, screen, x.by) }
 }
 export { answerTo } from './answer'
+export { isList } from '../list'
 export { draftFrom, type Found, type Missing } from './booking'
 export { examples } from './examples'
 export { prepared } from './prepared'

@@ -232,10 +232,11 @@ function quote(l: Look, e: Wanted, leaves: string): Part {
   const now = free(e.from)
   if (now.length) {
     const asked = now.find(t => t.id === e.type)
-    const offers = (asked ? [asked] : now.slice(0, 2)).map(t => `${t.name}${e.people === null ? `, for up to ${people(t.sleeps)},` : ''} for ${l.money(l.cost(t.id, e.from, e.to))}`)
+    const offers = (asked ? [asked] : now.slice(0, 2)).map(t => `${t.name}${e.people === null ? `, for up to ${people(t.sleeps)},` : ''} for ${l.costs(t.id, e.from, e.to, e.people)}`)
+    const sum = l.quote(now[0]!.id, e.from, e.to, 1).onTop ? '' : ' in total'
     const other = e.type && !asked ? `${l.type(e.type).name} is not free then. ` : ''
     const next = e.people === null ? 'How many people will you be?' : offers.length > 1 ? 'Which one would you like?' : 'Would you like us to book it?'
-    return { text: `${other}${upperFirst(`${who}${days(e.from)}`)} we have ${offers.join(', or ')} in total. ${next} Until then, nothing is held for you.`, used, leaves }
+    return { text: `${other}${upperFirst(`${who}${days(e.from)}`)} we have ${offers.join(', or ')}${sum}. ${next} Until then, nothing is held for you.`, used, leaves }
   }
   const least = Math.min(...fit.filter(t => l.canSell(t.id, e.from, e.to) > 0).map(t => l.minStay(t.id, e.from)))
   if (Number.isFinite(least)) return { text: `A stay that begins on ${longDay(e.from, l.today)} is at least ${count(least, 'night')}. Would that suit you?`, used, leaves }

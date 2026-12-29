@@ -55,7 +55,7 @@ const EDGE = 44
 const LANDS = 160
 const BACK = 240
 /** So much higher is the row under a guest. The same number stands in the style sheet. */
-export const ROOM = 22
+export const ROOM = 8
 
 interface Point {
   x: number
@@ -237,6 +237,7 @@ export class Hand {
     const { width, height } = this.box
     el.style.width = `${width}px`
     el.style.height = `${height}px`
+    el.style.setProperty('--skew', `${-this.sight.lean}rad`)
     this.follow()
   }
   private move(to: Point) {
@@ -350,8 +351,9 @@ export class Hand {
   private fly(to: Point, ms: number, colour?: string) {
     const { float } = this
     if (!float || still()) return this.end()
-    const there = { transform: `translate(${to.x}px, ${to.y}px)`, boxShadow: '0 0 0 rgb(0 0 0 / 0)', ...(colour && { backgroundColor: colour }) }
-    const way = float.animate([{ transform: float.style.transform }, there], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' })
+    const how = { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' } as const
+    float.firstElementChild?.animate([{}, { boxShadow: '0 0 0 rgb(0 0 0 / 0)', ...(colour && { backgroundColor: colour }) }], how)
+    const way = float.animate([{ transform: float.style.transform }, { transform: `translate(${to.x}px, ${to.y}px)` }], how)
     way.onfinish = way.oncancel = () => this.end()
   }
   private end() {

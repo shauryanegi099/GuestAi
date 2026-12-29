@@ -1,7 +1,7 @@
 // Something was refused, or somebody should look twice. What would work instead? Every way here was tried on a copy of the hotel first, so it really does.
 import type { Day } from './days'
 import { step, type ArgsOf, type Step } from './jobs'
-import { datesError, keptOut, leaving, newNights, oldRoom, tooLate } from './jobs/guests'
+import { datesError, keptOut, leaving, moreOn, newNights, oldRoom, repriced, tooLate } from './jobs/guests'
 import { isOpen, Look, nightsOf } from './look'
 import type { Cents } from './money'
 import { promise, promiseHolds } from './place'
@@ -197,14 +197,14 @@ function* arrive(l: Look, booking: Id): Ideas {
   if (tooLate(l, b) || (b.to <= l.today && !l.theirs(b))) return yield* today(l, b, l.today + nightsOf(b), LATE)
   const enter = [...(b.idSeen ? [] : [step('seeId', { booking, seen: true })]), step('checkIn', { booking })]
   const missing = l.checklist(b).filter(c => !c.ok && !c.soft).map(c => c.key)
-  if (keptOut(l, b)) yield together([step('changeDates', { booking, from: l.today, to: b.to }), ...enter], `Take ${l.money(sum(b.prices.slice(0, l.today - b.from)))} off and check in`)
+  if (keptOut(l, b)) yield together([step('changeDates', { booking, from: l.today, to: b.to }), ...enter], `Take ${l.money(-newNights(l, b, l.today, b.to, 'off').diff)} off and check in`)
   const room = l.roomOf(b)
   if (room && !missing.some(k => k !== 'id')) return missing.length ? yield together(enter, `ID seen, check in to ${room.number}`) : undefined
   const inside = room && l.guestIn(room.id)
   // The guest lives in this room already, with the booking before this one.
   if (room && inside && inside.guestId === b.guestId && b.from === l.today) {
     const { due } = l.bill(inside)
-    if (inside.to < l.today) return yield together([step('changeDates', { booking: inside.id, to: l.today })], `Add ${l.today - inside.to === 1 ? `the night of ${l.day(inside.to)}` : `the ${l.today - inside.to} nights since ${l.day(inside.to)}`}, ${l.money(l.cost(inside.typeId, inside.to, l.today))}`)
+    if (inside.to < l.today) return yield together([step('changeDates', { booking: inside.id, to: l.today })], `Add ${l.today - inside.to === 1 ? `the night of ${l.day(inside.to)}` : `the ${l.today - inside.to} nights since ${l.day(inside.to)}`}, ${l.money(newNights(l, inside, inside.from, l.today, 'off').diff)}`)
     for (const [how, said] of due > 0 ? PAID : []) yield together([step('pay', { booking: inside.id, cents: due, how }), ...enter], `Record ${l.money(due)} ${said} and check in`)
     return
   }
@@ -403,7 +403,7 @@ function* book(l: Look, a: ArgsOf<'newBooking'>): Ideas {
   if (l.time >= 1440 && a.from === l.today + 1) yield together([step('newBooking', { ...a, from: l.today })], `From now, with the night of ${l.day(l.today)}`)
   const { room: _, ...any } = a
   const whole = l.pickRoom(type.id, a.from, a.to)
-  const cost = (t: Id) => l.cost(t, a.from, a.to)
+  const cost = (t: Id, n = a.people) => l.quote(t, a.from, a.to, n).total
   const wanted = l.room(a.room)
   const other = wanted && !wanted.retired && wanted.typeId !== type.id && sleeps(l, wanted) >= a.people ? wanted : null
   if (a.people <= type.sleeps) {
@@ -425,7 +425,7 @@ function* book(l: Look, a: ArgsOf<'newBooking'>): Ideas {
     yield together([step('newBooking', { ...any, type: t.id })], `${t.name}, ${l.money(cost(t.id), true)}`, 'another')
   const more = { ...any, guest: '#1', email: '', phone: '', note: '', thread: null }
   if (a.people > type.sleeps) {
-    if (a.people <= 2 * type.sleeps) yield together([step('newBooking', { ...any, people: type.sleeps }), step('newBooking', { ...more, people: a.people - type.sleeps })], `2 × ${type.name}, ${l.money(2 * cost(type.id), true)}`)
+    if (a.people <= 2 * type.sleeps) yield together([step('newBooking', { ...any, people: type.sleeps }), step('newBooking', { ...more, people: a.people - type.sleeps })], `2 × ${type.name}, ${l.money(cost(type.id, type.sleeps) + cost(type.id, a.people - type.sleeps), true)}`)
     return
   }
   if (whole) return
@@ -457,7 +457,7 @@ function* larger(l: Look, a: ArgsOf<'editBooking'>): Ideas {
   const rooms = l.roomsFor({ ...b, people: want }).slice(0, 2)
   for (const price of ['new', 'keep'] as const)
     for (const r of rooms) {
-      const more = sum(l.prices(r.typeId, from, b.to)) - sum(b.prices.slice(from - b.from, b.to - b.from))
+      const more = moreOn(l, b, { prices: repriced(l, b, r), people: want })
       if (price === 'keep' && (r.typeId === b.typeId || !more)) continue
       yield together([step('moveGuest', { booking: b.id, room: r.id, price }), change], `Room ${r.number}${r.typeId === b.typeId || !more ? '' : price === 'keep' ? ' at the old price' : `, ${l.money(Math.abs(more))} ${more > 0 ? 'more' : 'less'}`}`, price)
     }
@@ -465,7 +465,7 @@ function* larger(l: Look, a: ArgsOf<'editBooking'>): Ideas {
   const second = l.types.filter(t => t.sleeps >= rest && l.canSell(t.id, from, b.to) > 0).sort((x, y) => Number(y.id === b.typeId) - Number(x.id === b.typeId) || l.cost(x.id, from, b.to) - l.cost(y.id, from, b.to))[0]
   if (rest < 1 || !second) return
   const book = step('newBooking', { guest: b.id, name: '', type: second.id, from, to: b.to, people: rest, room: l.pickRoom(second.id, from, b.to)?.id ?? null, source: b.source })
-  yield together([...(b.people === now ? [] : [step('editBooking', { ...a, people: now })]), book], `A second room for ${people(rest)}, ${l.money(l.cost(second.id, from, b.to))}`)
+  yield together([...(b.people === now ? [] : [step('editBooking', { ...a, people: now })]), book], `A second room for ${people(rest)}, ${l.costs(second.id, from, b.to, rest)}`)
 }
 
 function* close(l: Look, a: ArgsOf<'block'>): Ideas {

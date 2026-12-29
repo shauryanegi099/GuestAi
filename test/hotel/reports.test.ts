@@ -166,14 +166,14 @@ describe('the numbers of a report', () => {
   })
   it('are easy to read, also when they are large', () => {
     expect([count(1, 'night'), count(999, 'night'), count(1715, 'night'), count(1234567, 'night'), count(1000, 'person', 'people')]).toEqual(['1 night', '999 nights', '1,715 nights', '1,234,567 nights', '1,000 people'])
-    const month: DayNumbers = { day: TODAY - 1, rooms: 1800, sold: 1362, closed: 85, room: 15371600, unused: 0, other: 0, received: 0 }
+    const month: DayNumbers = { day: TODAY - 1, rooms: 1800, sold: 1362, closed: 85, room: 15371600, unused: 0, other: 0, taxes: 0, received: 0 }
     expect(barLabel(barsOf([month], TODAY)[0]!, 'USD')).toBe('Wed 23 Dec: 79% full, 1,362 of 1,715 rooms, 85 closed, $153,716')
     expect(figuresOf(totals([month]), null, 'USD').map(f => f.value)).toEqual(['$153,716', '$112.86', '$89.63', '1,362 of 1,715'])
   })
   it('of a hotel without rooms, and of one where every room is closed', () => {
     const none = totals([])
     expect(answerOf(none, null, at(TODAY - 1, TODAY), TODAY).main).toBe('No rooms yet')
-    const shut: DayNumbers = { day: TODAY - 1, rooms: 4, sold: 0, closed: 4, room: 0, unused: 0, other: 0, received: 0 }
+    const shut: DayNumbers = { day: TODAY - 1, rooms: 4, sold: 0, closed: 4, room: 0, unused: 0, other: 0, taxes: 0, received: 0 }
     expect(answerOf(totals([shut]), null, at(TODAY - 1, TODAY), TODAY).main).toBe('All rooms closed')
     expect(barLabel(barsOf([shut], TODAY)[0]!, 'USD')).toBe('Wed 23 Dec: Closed, 4 rooms')
     expect(figuresOf(none, null, 'USD').map(f => f.value)).toEqual(['$0', '$0', '$0', '0 of 0'])

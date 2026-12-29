@@ -123,6 +123,20 @@ export interface Typed {
   unit: 'money' | 'percent'
 }
 export const FRESH: Typed = { how: 'set', text: null, unit: 'percent' }
+/** What somebody has begun. It is still there when they come back from another page. */
+export interface Begun {
+  choice: Choice
+  typed: Typed
+  /** The price when they began. */
+  seen: Cents | null
+  /** They began with many nights, so a phone asks which ones. */
+  many: boolean
+  /** They pressed this price on another page, so the field is ready for them. */
+  typing?: boolean
+}
+/** One price, ready to be typed anew. */
+export const begunWith = (l: Look, type: Id, day: Day): Begun => ({ choice: { types: [type], from: day, to: day, week: 'all' }, typed: FRESH, seen: l.price(type, day), many: false, typing: true })
+
 export interface Result {
   steps: readonly Step[]
   /** What every night would cost that gets another price, by its row in the table of rates. */

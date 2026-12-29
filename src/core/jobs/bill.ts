@@ -5,7 +5,7 @@ import type { Cents } from '../money'
 import { readReason } from '../read'
 import { STATUS, type Booking, type Line } from '../types'
 import { REMOVED } from './forget'
-import { feesOf, NO_BOOKING } from './guests'
+import { feesOf, moreOn, NO_BOOKING } from './guests'
 import { DESK, job, onNights, sentences, tooMuch, turnLine, zCents, zDay, zId, zText } from './kit'
 
 const HOW = { card: 'by card', cash: 'in cash', bank: 'by bank transfer', other: 'by other means' } as const
@@ -37,8 +37,8 @@ function twice(l: Look, booking: string, what: string, same: (x: Line) => boolea
 export const billJobs = {
   charge: job({
     name: 'Add to a bill', group: 'Money', rule: 'ask', locked: true, who: DESK, needs: 'a booking, what it is for, and the amount',
-    help: 'Adds something to the bill of a guest, such as breakfast, the minibar, or a fee after a booking was cancelled.',
-    args: z.object({ booking: zId, text: zText, cents: zCents }),
+    help: 'Adds something to the bill of a guest that is not in the list of extras, such as the minibar, or a fee after a booking was cancelled. taxed: the taxes on extras are charged on it.',
+    args: z.object({ booking: zId, text: zText, cents: zCents, taxed: z.boolean().default(false) }),
     check(l, a) {
       const b = l.booking(a.booking)
       if (!b) return NO_BOOKING
@@ -60,7 +60,7 @@ export const billJobs = {
     },
     run(w, a) {
       const id = w.id()
-      w.add('lines', { id, bookingId: a.booking, kind: 'extra', text: text(a.text, 80), cents: a.cents, at: w.now, by: w.by.name, voids: null, of: null })
+      w.add('lines', { id, bookingId: a.booking, kind: 'extra', text: text(a.text, 80), cents: a.cents, at: w.now, by: w.by.name, voids: null, of: null, taxed: a.taxed })
       return id
     },
   }),
@@ -82,7 +82,7 @@ export const billJobs = {
     },
     run(w, a) {
       const id = w.id()
-      w.add('lines', { id, bookingId: a.booking, kind: 'payment', text: `Paid ${HOW[a.how]}`, cents: -a.cents, at: w.now, by: w.by.name, voids: null, of: null })
+      w.add('lines', { id, bookingId: a.booking, kind: 'payment', text: `Paid ${HOW[a.how]}`, cents: -a.cents, at: w.now, by: w.by.name, voids: null, of: null, taxed: false })
       return id
     },
   }),
@@ -107,7 +107,7 @@ export const billJobs = {
     },
     run(w, a, l) {
       const { off, fee } = takenOff(l, l.booking(a.booking)!, a.cents)
-      const line = { bookingId: a.booking, at: w.now, by: w.by.name, voids: null }
+      const line = { bookingId: a.booking, at: w.now, by: w.by.name, voids: null, taxed: false }
       const id = w.id()
       w.add('lines', { ...line, id, kind: 'refund', text: `Refund: ${text(a.why, 120)}`, cents: a.cents, of: null })
       for (const [kind, cents] of [['fee', fee], ['discount', off - fee]] as const) if (cents) w.add('lines', { ...line, id: w.id(), kind, text: `Taken off: ${text(a.why, 120)}`, cents: -cents, of: id })
@@ -133,7 +133,7 @@ export const billJobs = {
     },
     run(w, a) {
       const id = w.id()
-      w.add('lines', { id, bookingId: a.booking, kind: 'discount', text: `Taken off: ${text(a.why, 120)}`, cents: -a.cents, at: w.now, by: w.by.name, voids: null, of: null })
+      w.add('lines', { id, bookingId: a.booking, kind: 'discount', text: `Taken off: ${text(a.why, 120)}`, cents: -a.cents, at: w.now, by: w.by.name, voids: null, of: null, taxed: false })
       return id
     },
   }),
@@ -156,7 +156,7 @@ export const billJobs = {
     say(l, a) {
       const b = l.booking(a.booking)!
       const prices = agreed(b, a)
-      const diff = prices.reduce((n, c, i) => n + c - b.prices[i]!, 0)
+      const diff = moreOn(l, b, { prices })
       const every = prices.slice(0, nightsOf(b)).every(c => c === a.cents)
       const t = `${l.whose(b)} price to ${l.money(a.cents)} ${every ? 'a night' : onNights(l, prices.flatMap((c, i) => (c === b.prices[i] ? [] : [b.from + i])))}, ${diff ? `${diff > 0 ? 'adds' : 'takes off'} ${l.money(Math.abs(diff))}` : 'the bill stays the same'}`
       return [`Change ${t}`, `Changed ${t}`]

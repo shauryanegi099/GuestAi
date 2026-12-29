@@ -1,9 +1,6 @@
 import type { ReactNode } from 'react'
-import { Hotel } from '@/hotel/hotel'
-import { enter } from '@/server/enter'
+import { Arrive } from '../../arrive'
 
-export default async function Layout({ children }: { children: ReactNode }) {
-  return (
-    <Hotel {...await enter(true)}>{children}</Hotel>
-  )
+export default function Layout({ children }: { children: ReactNode }) {
+  return <Arrive demo>{children}</Arrive>
 }

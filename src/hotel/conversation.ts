@@ -5,6 +5,7 @@
 //   a plan ──► done at once, if every rule of the hotel allows it ──► can be undone
 //          └─► shown first, worked out again whenever the hotel changes ──► yes or no
 import { buttonFor } from '@/ai/button'
+import type { Attached } from '@/ai/list'
 import type { Choice, Context, Reply, Show } from '@/ai/types'
 import type { Step } from '@/core/jobs'
 import type { Look } from '@/core/look'
@@ -33,6 +34,8 @@ export interface Plan {
 export interface Exchange {
   id: number
   asked: string
+  /** What was attached to it. */
+  file?: Attached | undefined
   /** When it was asked, or when it began to wait for a yes. */
   at: number
   /** line: waits for the one before it. thinking: Claude works on it. plan: waits for a yes. no: left alone. */
@@ -77,7 +80,7 @@ export interface Hint {
   /** What the hotel shows meanwhile. */
   stage?: Stage
 }
-export type Read = (text: string, x: { look: Look; by: Actor; context: Context; entries: readonly Entry[] }) => Reply
+export type Read = (text: string, x: { look: Look; by: Actor; context: Context; entries: readonly Entry[]; file?: Attached }) => Reply
 export interface Parts {
   store: HotelStore
   read: Read
@@ -87,6 +90,8 @@ export interface Parts {
 
 /** So many letters can be said at once. */
 export const LONGEST = 8000
+/** What a file without a word beside it means. */
+const BOOK_THEM = 'Book the guests in this list'
 /** While somebody types, nothing longer than this is read. */
 const TYPED = 200
 /** So many exchanges are kept on the screen. What was done stands in the record. */
@@ -305,6 +310,7 @@ const isOver = (x: Exchange) => !isBusy(x) && x.state !== 'plan' && (x.state !==
 /** What a sentence says next to a question that is on the screen. */
 interface Begin {
   asked: string
+  file?: Attached | undefined
   /** What the reader says to it. */
   reply?: Reply
   /** The exchange that goes on with it. */
@@ -405,17 +411,26 @@ export class Conversation {
   }
 
   // ---- asking
-  private read(text: string, context = this.context): Reply {
+  private read(text: string, context = this.context, file?: Attached): Reply {
     const { store } = this.parts
     const { look, entries } = store.state.getState()
-    const r = this.parts.read(text, { look, by: store.me, context: { ...context, nights: this.now.nights }, entries })
+    const r = this.parts.read(text, { look, by: store.me, context: { ...context, nights: this.now.nights }, entries, ...(file && { file }) })
     // Nobody has got it yet, and it can be on its way at any moment. So it is stopped without a question.
     return store.unsent(r.undo) ? { ...r, unsure: false, say: '' } : r
   }
-  ask(text: string): void {
+  /** file: a list of guests, or a picture of one. Then the sentence says what to do with it. */
+  ask(text: string, file?: Attached): void {
     const said = text.trim()
+    if (file) return this.begin({ asked: said || BOOK_THEM, file })
     if (!said) return
     const x = this.get(this.now.open)
+    // "On floor 2, please": the list stays, and what is said about it changes.
+    if (x?.file?.text && x.state === 'plan' && !yesOrNo(said) && this.read(said).lost) {
+      // What is said last counts first.
+      const asked = x.asked === BOOK_THEM ? said : `${said}\n${x.asked}`
+      const reply = this.read(asked, this.context, x.file)
+      if (this.claude || (reply.steps && !reply.lost)) return this.begin({ asked, file: x.file, id: x.id })
+    }
     const m = this.means(said)
     switch (m.is) {
       case 'yes':
@@ -564,14 +579,14 @@ export class Conversation {
   /** The same sentence once more. */
   again(id: number) {
     const x = this.get(id)
-    if (x && (x.state === 'failed' || x.state === 'stopped' || x.state === 'no')) this.begin({ asked: x.asked, id, careful: x.careful })
+    if (x && (x.state === 'failed' || x.state === 'stopped' || x.state === 'no')) this.begin({ asked: x.asked, file: x.file, id, careful: x.careful })
   }
   private get claude() {
     return this.parts.store.claude ? this.parts.claude : undefined
   }
-  private begin({ asked, reply, id = ++this.last, careful = false, aside = false, fresh = !reply }: Begin) {
+  private begin({ asked, file, reply, id = ++this.last, careful = false, aside = false, fresh = !reply }: Begin) {
     const from = { ...this.context, nights: this.now.nights }
-    const x: Exchange = { id, asked, at: this.parts.store.now(), state: 'answer', reply: null, progress: null, plan: null, did: [], saved: false, entries: [], error: '', seen: !aside, careful, from, fresh, line: null }
+    const x: Exchange = { id, asked, file, at: this.parts.store.now(), state: 'answer', reply: null, progress: null, plan: null, did: [], saved: false, entries: [], error: '', seen: !aside, careful, from, fresh, line: null }
     this.state.setState(({ list, open }) => {
       const all = list.some(y => y.id === id) ? list.map(y => (y.id === id ? x : y)) : [...list, x]
       // The oldest ones go, but never one that somebody still waits for.
@@ -580,7 +595,7 @@ export class Conversation {
     })
     // Half of a list would be worse than nothing, so nobody cuts it.
     if (asked.length > LONGEST) return this.set(id, { state: 'failed', error: tooLong(asked) })
-    const r = reply ?? this.read(asked)
+    const r = reply ?? this.read(asked, this.context, file)
     if (!r.lost || !this.claude) return this.settle(id, asking(r, careful))
     // If Claude cannot be reached, this is still better than nothing.
     this.set(id, { state: 'line', reply: r })
@@ -601,7 +616,7 @@ export class Conversation {
     const before = this.now.list.filter(y => y.id < x.id && !isBusy(y)).slice(-6).map(y => ({ asked: y.asked.slice(0, 2000), said: outcome(y).slice(0, 4000) }))
     let heard: Heard
     try {
-      heard = await this.claude!({ text: x.asked, context: { ...this.context, nights: this.now.nights }, before, demo: store.me.demo, me: store.me }, now => stop.signal.aborted || this.set(x.id, { progress: { ...now, since } }), stop.signal)
+      heard = await this.claude!({ text: x.asked, file: x.file, context: { ...this.context, nights: this.now.nights }, before, demo: store.me.demo, me: store.me }, now => stop.signal.aborted || this.set(x.id, { progress: { ...now, since } }), stop.signal)
     } catch {
       heard = { error: 'Something went wrong on our side. Nothing was changed.' }
     }
@@ -682,7 +697,7 @@ export class Conversation {
     if (x?.state !== 'answer' || !x.fresh || x.careful || !x.reply || x.reply.lost) return
     const { store } = this.parts
     const { look, entries } = store.state.getState()
-    const r = this.parts.read(x.asked, { look, by: store.me, context: x.from, entries })
+    const r = this.parts.read(x.asked, { look, by: store.me, context: x.from, entries, ...(x.file && { file: x.file }) })
     if (r.lost || r.steps?.length || r.undo || JSON.stringify(r) === JSON.stringify(x.reply)) return
     this.set(x.id, { reply: r })
   }
@@ -725,8 +740,10 @@ export class Conversation {
 
   // ---- while somebody types
   /** What Enter would do comes first. */
-  hints(text: string, most = 5): Hint[] {
+  hints(text: string, most = 5, file?: Attached): Hint[] {
     const said = text.trim()
+    // To work it out for a hundred guests takes too long for every letter that is typed.
+    if (file) return [{ key: 'file', kind: 'asks', text: `${file.text ? 'Book the guests in' : 'Read'} ${file.name}`, sub: '' }]
     if (!said) return []
     // The cut can go through the middle of a picture.
     if (said.length > TYPED) return [{ key: 'ask', kind: 'ask', text: said.length > LONGEST ? tooLong(said) : 'Ask Guest AI', sub: `${said.slice(0, 80).replace(/\p{Surrogate}/u, '')}…` }]

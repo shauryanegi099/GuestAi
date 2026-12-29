@@ -3,7 +3,7 @@ import { fullDay, iso, longDay, monthName, partsOf, weekdayName, type Day } from
 import { isLive, isOpen, type Look } from '@/core/look'
 import type { Outcome } from '@/core/run'
 import { SOURCES, type Booking, type Id, type Room, type RoomType } from '@/core/types'
-import { count, natural } from '@/core/words'
+import { count, natural, percent } from '@/core/words'
 import { noNight } from '../../parts/moving'
 
 // ---- what one look shows
@@ -26,19 +26,22 @@ export interface Head {
   date: number
   /** Only where a month begins. */
   month: string
+  /** How full the hotel is that night: "71%". Nothing where nobody knows yet, or where every room is closed. */
+  full: string
   /** For whoever cannot see it. */
   says: string
 }
 /** known: whoever stayed that night is here. Nights from long ago come a moment later. */
 export function headOf(l: Look, day: Day, known = true): Head {
   const { date } = partsOf(day)
-  const free = l.night(day).free
+  const { free, sold, closed, total } = l.night(day)
   const over = day < l.today
   return {
     day,
     week: day === l.today ? 'Tonight' : weekdayName(day, true),
     date,
     month: date === 1 ? monthName(day, true) : '',
+    full: known && total > closed ? percent(Math.min(1, sold / (total - closed))) : '',
     says: `${day === l.today ? 'Tonight, ' : ''}${longDay(day, l.today)}${!known ? '' : free > 0 ? `, ${count(free, 'room')} ${over ? 'stayed empty' : 'free'}` : `, ${over ? 'was ' : ''}full`}`,
   }
 }
@@ -62,7 +65,10 @@ export interface Bar {
   over: boolean
   /** The guest, or why the room is closed. */
   text: string
+  /** Somebody wrote something down about them. */
+  noted: boolean
 }
+const noted = (l: Look, b: Booking | null) => !!b && l.h.by('notes', 'booking', b.id).some(n => n.text.trim())
 /** Everything that stands in a room between two days, from left to right. */
 export function barsOf(l: Look, room: Id, from: number, to: number): Bar[] {
   const now = l.today + l.time / 1440
@@ -71,18 +77,18 @@ export function barsOf(l: Look, room: Id, from: number, to: number): Bar[] {
     if (s.from >= s.to || (b ? !isLive(b) : s.bookingId !== null)) return []
     const here = b?.status === 'in' && l.stayNow(b)?.id === s.id
     const over = here && b.to < l.leaveDay
-    const bar: Bar = { key: s.id, booking: b, from: s.from + 0.5, to: s.to + 0.5, kind: !b ? 'closed' : here ? 'in' : b.status === 'booked' ? 'later' : 'past', over, text: b ? l.name(b) : s.reason || 'Closed' }
+    const bar: Bar = { key: s.id, booking: b, from: s.from + 0.5, to: s.to + 0.5, kind: !b ? 'closed' : here ? 'in' : b.status === 'booked' ? 'later' : 'past', over, text: b ? l.name(b) : s.reason || 'Closed', noted: noted(l, b) }
     return bar.from < to && (over ? Math.max(bar.to, now) : bar.to) > from ? [bar] : []
   }).sort((a, b) => a.from - b.from)
 }
-const sameBar = (a: Bar, b: Bar | undefined) => a.key === b?.key && a.booking === b.booking && a.from === b.from && a.to === b.to && a.kind === b.kind && a.over === b.over && a.text === b.text
+const sameBar = (a: Bar, b: Bar | undefined) => a.key === b?.key && a.booking === b.booking && a.from === b.from && a.to === b.to && a.kind === b.kind && a.over === b.over && a.text === b.text && a.noted === b.noted
 /** Nothing in this row looks different, so it need not be drawn again. */
 export const sameBars = (a: readonly Bar[], b: readonly Bar[]) => a === b || (a.length === b.length && a.every((x, i) => sameBar(x, b[i])))
 
 // ---- rows
 export type Row =
-  /** A type and its rooms. */
-  | { kind: 'type'; key: string; type: RoomType; rooms: number }
+  /** A type and its rooms. shut: they are folded away. */
+  | { kind: 'type'; key: string; type: RoomType; rooms: number; shut: boolean }
   /** Guests who still need a room of this type. first: the word for it stands here. */
   | { kind: 'loose'; key: string; type: RoomType; bars: Bar[]; first: boolean }
   /** A type without rooms. */
@@ -110,15 +116,18 @@ function lanes(bars: readonly Bar[], least: number): Bar[][] {
   }
   return all
 }
-export function rowsOf(l: Look, least = 1): { rows: Row[]; above: Above[]; total: Above } {
+const OPEN: ReadonlySet<Id> = new Set()
+export function rowsOf(l: Look, least = 1, folded = OPEN): { rows: Row[]; above: Above[]; total: Above } {
   const rows: Row[] = []
   for (const type of l.types) {
     const mine = l.rooms.filter(r => r.typeId === type.id)
-    rows.push({ kind: 'type', key: type.id, type, rooms: mine.length })
-    const waiting = l.unplaced().filter(b => b.typeId === type.id).map((b): Bar => ({ key: b.id, booking: b, from: b.from + 0.5, to: b.to + 0.5, kind: 'loose', over: false, text: l.name(b) }))
+    const shut = mine.length > 0 && folded.has(type.id)
+    rows.push({ kind: 'type', key: type.id, type, rooms: mine.length, shut })
+    // Whoever still needs a room is seen in any case.
+    const waiting = l.unplaced().filter(b => b.typeId === type.id).map((b): Bar => ({ key: b.id, booking: b, from: b.from + 0.5, to: b.to + 0.5, kind: 'loose', over: false, text: l.name(b), noted: noted(l, b) }))
     lanes(waiting, least).forEach((bars, i) => rows.push({ kind: 'loose', key: `${type.id} loose ${i}`, type, bars, first: i === 0 }))
     if (!mine.length) rows.push({ kind: 'none', key: `${type.id} none`, type })
-    for (const room of mine) rows.push({ kind: 'room', key: room.id, room, type })
+    if (!shut) for (const room of mine) rows.push({ kind: 'room', key: room.id, room, type })
   }
   // What was booked in a room stays in it, also when the hotel has it no longer.
   const earlier = l.h.all('rooms').filter(r => r.retired && l.h.by('stays', 'room', r.id).some(s => s.from < s.to && s.bookingId !== null)).sort((a, b) => natural(a.number, b.number))
@@ -193,11 +202,11 @@ export function beside(bars: readonly Bar[], night: Day, by: 1 | -1): Day {
 /** The bars of one line, whatever it is. */
 export const barsIn = (l: Look, row: Row | undefined, from: number, to: number): readonly Bar[] => (row?.kind === 'loose' ? row.bars : row?.kind === 'room' ? barsOf(l, row.room.id, from, to) : [])
 
-/** Where the cursor of the keyboard is: in a line, on a night. null: at the number of the room. */
+/** Where the cursor of the keyboard is: in a line, on a night. null: at the number of the room, or at the name of a type. */
 export interface At {
   row: string
   day: Day | null
-  /** Among guests without a room the cursor had to go to another night. In the next line it is back at this one. */
+  /** Among guests without a room, or at the name of a type, the cursor had to leave its night. In the next line it is back at this one. */
   want?: Day | null
 }
 /** The line with the days, above all rooms. */
@@ -206,7 +215,7 @@ export const DAYS = 'days'
 const PAGE = 10
 /** Where a key leads from here. null: it means nothing here. seen: the first and the last night on the screen. all: the first night there is, and the last one. */
 export function walk(l: Look, rows: readonly Row[], at: At, key: string, seen: readonly [Day, Day], all: readonly [Day, Day]): At | null {
-  const stops = [-1, ...rows.flatMap((r, i) => (r.kind === 'room' || r.kind === 'loose' ? [i] : []))]
+  const stops = [-1, ...rows.flatMap((r, i) => (r.kind === 'room' || r.kind === 'loose' || r.kind === 'type' ? [i] : []))]
   const i = rows.findIndex(r => r.key === at.row)
   const row = rows[i]
   const near = (day: Day) => barsIn(l, row, day - 1, day + 2)
@@ -218,12 +227,15 @@ export function walk(l: Look, rows: readonly Row[], at: At, key: string, seen: r
     const to = rows[next]
     const want = at.want === undefined ? at.day : at.want
     if (!to) return { row: DAYS, day: want ?? seen[0] }
+    if (to.kind === 'type') return { row: to.key, day: null, want }
     if (to.kind !== 'loose') return { row: to.key, day: want }
     // Among guests without a room there is nothing between the bars.
     const day = want ?? seen[0]
     const best = to.bars.reduce((a, b) => (Math.abs(b.from - day) < Math.abs(a.from - day) ? b : a))
     return { row: to.key, day: barOn(to.bars, day) ? day : best.from - 0.5, want }
   }
+  // Its nights are only there to be seen.
+  if (row?.kind === 'type') return key === 'Home' || key === 'End' || key === 'ArrowLeft' || key === 'ArrowRight' ? at : null
   const by = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0
   if (row?.kind === 'loose') {
     if (!by) return null
@@ -247,7 +259,7 @@ export function saysOf(l: Look, bar: Bar, room: Room | null, money = false): str
   if (!b) return `${room?.number ?? ''} is closed, ${nights}. ${bar.text}`
   const due = money && (isOpen(b) || b.status === 'out') ? l.bill(b).due : 0
   const is = bar.kind === 'loose' ? 'no room yet' : bar.over ? 'should have left' : bar.kind === 'in' ? 'staying' : bar.kind === 'past' ? 'was here' : 'booked'
-  return `${bar.text}, ${nights}, ${is}${due > 0 ? `, ${l.money(due)} to pay` : ''}`
+  return `${bar.text}, ${count(b.people, 'person', 'people')}, ${nights}, ${is}${due > 0 ? `, ${l.money(due)} to pay` : ''}`
 }
 
 // ---- a guest in the hand
@@ -292,4 +304,15 @@ export function nightSays(l: Look, day: Day): string {
   if (!total) return `${fullDay(day)}. There are no rooms yet.`
   const all = [sold ? `${sold} of ${count(total, 'room')} ${be(sold)} taken` : day < l.today ? 'Nobody was here' : 'Nobody has booked yet', part(closed, 'closed'), free > 0 ? part(free, 'free') : free < 0 ? `${count(-free, 'guest')} too many` : ''].filter(Boolean).join(', ')
   return `${day === l.today ? 'Tonight' : `Night of ${longDay(day, l.today)}`}. ${all}.`
+}
+
+/** Stays that nobody knows yet, drawn as a quiet shape between two days. A line has the same ones every time. */
+export function ghostsOf(line: number, from: Day, to: Day): [number, number][] {
+  const out: [number, number][] = []
+  for (let week = Math.floor(from / 7); week * 7 < to; week++) {
+    const n = ((line + 3) * 7919 + week * 104729) % 97
+    const [a, b] = [week * 7 + 0.5 + (n % 3), Math.min(to, week * 7 + 2.5 + (n % 3) + (n % 4))]
+    if (n % 5 && b - a >= 1) out.push([a, b])
+  }
+  return out
 }

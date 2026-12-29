@@ -1,5 +1,5 @@
 'use client'
-// Seven questions, and the hotel grows while somebody answers them. The building comes first and the person last: nobody gives an address before they have seen their own hotel.
+// Seven questions, and the hotel grows while somebody answers them. The name comes first, because a registered hotel stands there at once. The person comes last: nobody gives an address before they have seen their own hotel.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
 import Link from 'next/link'
@@ -13,14 +13,19 @@ import type { Model as Hotel, Scene } from '@/hotel/theatre/theatre'
 import { useAwake } from '@/hotel/use-media'
 import { Button } from '@/ui/button'
 import { cx } from '@/ui/cx'
+import { leaveFor } from '@/ui/goes'
 import { Mark } from '@/ui/icon'
 import { Lit } from '@/ui/lit'
 import { still } from '@/ui/still'
 import { Code } from '../public/code'
 import { Title } from '../public/entry'
+import { readMet } from '@/guide/met'
+import { isThere, keepThere } from '@/guide/there'
+import { onTheWay, Under, useComing, type Coming } from './coming'
+import { useTour } from '@/guide/tour-store'
 import { send } from '../public/send'
 import { Fall, useOff, useReady, useSky } from '../public/sky'
-import { drawn, given, KEEP, KINDS, lampOf, newDraft, NUMBERS, setupOf, sizeText, STEP_OF, STEPS, wrongAt, type Draft, type Drawn, type Who, type Wrong } from './draft'
+import { drawn, fromThere, given, KEEP, KINDS, lampOf, NAME, named, newDraft, NUMBERS, PARTS, setupOf, SHAPE, SIZE, sizeText, STEP_OF, STEPS, stepsOf, wrongAt, type Draft, type Drawn, type Who, type Wrong } from './draft'
 import { zoneHere } from './guess'
 import { forget, keep, kept, type Saved } from './keep'
 import { Kinds } from './kinds'
@@ -28,11 +33,13 @@ import { Numbered, useChosen, type Chosen } from './numbers'
 import { Keep, Named, Parted, Shaped, Sized } from './questions'
 import s from './new.module.css'
 
-/** What the dark button says: the next question in a few words. */
-const NEXT = ['Next: how big is it', 'Next: what else is in it', 'Next: the room numbers', 'Next: the kinds of rooms', 'Next: its name', 'Next: keep it', 'Keep my hotel']
+/** What the dark button says before each question. */
+const NEXT: Record<number, string> = { [SHAPE]: 'Next: what it looks like', [SIZE]: 'Next: how big is it', [PARTS]: 'Next: what else is in it', [NUMBERS]: 'Next: the room numbers', [KINDS]: 'Next: the kinds of rooms', [KEEP]: 'Next: keep it' }
 /** The day goes by while somebody builds, from the morning to the first evening. */
 const HOURS = [9, 10.5, 12, 13.5, 15, 17, 18.5]
 const LOST = { owner: '', email: '', password: '' }
+/** What somebody has told Guest AI in the welcome need not be typed again. */
+const fresh = () => named(newDraft(zoneHere()), readMet().hotel ?? '', zoneHere())
 
 const modelOf = (plan: Drawn, step: number): Hotel => ({
   building: plan.building,
@@ -54,25 +61,39 @@ export function Setup({ other }: { other: string | null }) {
   const [making, setMaking] = useState(false)
   const [code, setCode] = useState('')
   const [open, setOpen] = useState<Id | null>('k1')
+  const coming = useComing()
 
   // Only the browser knows what was begun here, and where the hotel is.
   const awake = useAwake()
   const [began, setBegan] = useState(false)
   if (awake && !began) {
     setBegan(true)
-    const old = kept()
-    if (old) {
+    const [old, there] = [kept(), isThere()]
+    if (there) {
+      // They have just found it in Cloudbeds, together with Guest AI.
+      const { draft: filled, says } = fromThere(fresh(), there.hotel, zoneHere())
+      setDraft(filled)
+      setOpen(filled.kinds[0]!.id)
+      coming.comes(there.key, says)
+      setBefore(old)
+    } else if (old) {
       setDraft(old.draft)
       setOpen(old.draft.kinds[0]!.id)
       if (old.here) {
         setReached(old.step)
         setSaved(true)
       } else setFound(old)
-    } else setDraft(newDraft(zoneHere()))
+    } else setDraft(fresh())
+    setWho({ ...LOST, owner: readMet().name ?? '' })
   }
 
+  // It has arrived, so nobody else needs to know the key.
+  useEffect(() => keepThere(null), [])
+
   const asked = Number(useSearchParams().get('step'))
-  const step = Math.min(reached, Math.max(1, Number.isInteger(asked) ? asked : 1))
+  const steps = stepsOf(draft)
+  const step = steps.filter(n => n <= Math.min(reached, asked || 1)).at(-1) ?? NAME
+  const [last, next] = [steps.filter(n => n < step).at(-1), steps.find(n => n > step)]
   const plan = useMemo(() => drawn(draft), [draft])
   /** What a field has said when it was left a moment ago is not in the draft of this picture yet. */
   const latest = useRef(draft)
@@ -116,7 +137,7 @@ export function Setup({ other }: { other: string | null }) {
     if (bad) return (bad.matches('input, textarea, button') ? bad : bad.querySelector<HTMLElement>('input, button'))?.focus()
     if (step < KEEP) {
       const w = wrongAt(now, drawn(now), step)
-      return w ? point(w) : go(step + 1)
+      return w ? point(w) : go(stepsOf(now).find(n => n > step)!)
     }
     const r = setupOf(now, drawn(now), who, Date.now())
     if (!r.ok) return point(r.wrong)
@@ -125,7 +146,9 @@ export function Setup({ other }: { other: string | null }) {
     const a = (await send<{ code?: string }>('/api/new', { setup: r.setup, password: who.password })) as { ok: boolean; error?: string; field?: keyof typeof STEP_OF; at?: number; code?: string }
     if (a.ok) {
       forget()
-      return setCode(a.code ?? ' ')
+      setCode(a.code ?? ' ')
+      // Everybody who is booked there comes over while they write down the code.
+      return coming.bring(r.setup, now.kinds.map(k => k.there))
     }
     setMaking(false)
     point({ step: (a.field && STEP_OF[a.field]) ?? KEEP, field: a.field ?? '', error: a.error ?? '', taken: a.field === 'email', ...(a.at !== undefined && { at: a.at }) })
@@ -167,7 +190,9 @@ export function Setup({ other }: { other: string | null }) {
       <Lit as="main" ref={words} className={s.words} data-step={asks ? step : undefined}>
         <div className={s.column}>
           {code ? (
-            <Code code={code.trim()} onGo={() => location.replace('/today')} />
+            <Code code={code.trim()} wait={onTheWay(coming)} onGo={() => (useTour.getState().begin(), leaveFor('/today'))}>
+              <Under coming={coming} />
+            </Code>
           ) : found ? (
             <Found
               saved={found}
@@ -182,16 +207,16 @@ export function Setup({ other }: { other: string | null }) {
                 forget()
                 setBefore(found)
                 setFound(null)
-                setDraft(newDraft(zoneHere()))
+                setDraft(fresh())
                 setOpen('k1')
               }}
             />
           ) : (
             <>
-              <Progress step={step} reached={reached} onGo={go} />
+              <Progress steps={steps} step={step} reached={reached} onGo={go} />
               <form method="post" noValidate onSubmit={submit} className={s.form}>
                 <div key={step} className={s.question} data-question="">
-                  <Question step={step} draft={draft} plan={plan} change={change} wrong={wrong} chosen={chosen} who={who} setWho={w => (setWho(w), setWrong(null))} other={other} open={open} setOpen={setOpen} />
+                  <Question step={step} draft={draft} plan={plan} change={change} wrong={wrong} chosen={chosen} who={who} setWho={w => (setWho(w), setWrong(null))} other={other} open={open} setOpen={setOpen} coming={coming} />
                 </div>
                 <div className={s.foot}>
                   {wrong?.step === step && !wrong.field && (
@@ -201,14 +226,14 @@ export function Setup({ other }: { other: string | null }) {
                   )}
                   <div className={s.acts}>
                     <Button submit kind="go" size="tall" aria-busy={making}>
-                      {making ? 'Making your hotel' : NEXT[step - 1]!}
+                      {making ? 'Making your hotel' : next ? NEXT[next] : 'Keep my hotel'}
                     </Button>
-                    {step > 1 && !making && (
-                      <Button kind="bare" size="tall" onClick={() => go(step - 1)}>
+                    {last && !making && (
+                      <Button kind="bare" size="tall" onClick={() => go(last)}>
                         Back
                       </Button>
                     )}
-                    {step === 1 && before && (
+                    {step === NAME && before && (
                       <Button
                         kind="bare"
                         size="tall"
@@ -254,35 +279,38 @@ export interface QuestionProps {
   /** The kind of room whose line is open. */
   open: Id | null
   setOpen(kind: Id | null): void
+  /** Everything that comes from the program they have now. */
+  coming: Coming
 }
-const QUESTIONS = [Shaped, Sized, Parted, Numbered, Kinds, Named, Keep]
+const QUESTIONS = [Named, Shaped, Sized, Parted, Numbered, Kinds, Keep]
 function Question({ step, ...rest }: QuestionProps & { step: number }) {
   const One = QUESTIONS[step - 1]!
   return <One {...rest} />
 }
 
-/** Seven windows. Those of the answers that are there are lit. */
-function Progress({ step, reached, onGo }: { step: number; reached: number; onGo(step: number): void }) {
+/** A window for each question. Those of the answers that are there are lit. */
+function Progress({ steps, step, reached, onGo }: { steps: number[]; step: number; reached: number; onGo(step: number): void }) {
   return (
-    <nav className={s.steps} aria-label="The seven questions">
+    <nav className={s.steps} aria-label="The questions">
       <ol>
-        {STEPS.map((name, i) => (
-          <li key={name}>
-            <button type="button" aria-label={`Question ${i + 1}: ${name}`} title={name} aria-current={i + 1 === step ? 'step' : undefined} disabled={i + 1 > reached} onClick={() => i + 1 !== step && onGo(i + 1)} />
+        {steps.map((n, i) => (
+          <li key={n}>
+            <button type="button" aria-label={`Question ${i + 1}: ${STEPS[n - 1]}`} title={STEPS[n - 1]} aria-current={n === step ? 'step' : undefined} disabled={n > reached} onClick={() => n !== step && onGo(n)} />
           </li>
         ))}
       </ol>
       <span aria-hidden="true">
-        {step} of {STEPS.length}
+        {steps.indexOf(step) + 1} of {steps.length}
       </span>
     </nav>
   )
 }
 
 function Found({ saved, plan, onGo, onNew }: { saved: Saved; plan: Drawn; onGo(): void; onNew(): void }) {
+  const steps = stepsOf(saved.draft)
   return (
     <>
-      <Title below={`${saved.draft.name.trim() ? `${saved.draft.name.trim()}, ` : ''}${sizeText(plan)}. You were at question ${saved.step} of ${STEPS.length}.`}>Your hotel is still here</Title>
+      <Title below={`${saved.draft.name.trim() ? `${saved.draft.name.trim()}, ` : ''}${sizeText(plan)}. You were at question ${steps.filter(n => n <= saved.step).length} of ${steps.length}.`}>Your hotel is still here</Title>
       <div className={cx(s.acts, s.alone)}>
         <Button kind="go" size="tall" onClick={onGo}>
           Go on

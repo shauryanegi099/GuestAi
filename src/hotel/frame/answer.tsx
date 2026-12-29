@@ -58,7 +58,10 @@ function Answer({ x }: { x: Exchange }) {
   return (
     <section ref={pane} className={s.pane} aria-label="Answer">
       <header className={s.head}>
-        <p className={s.asked}>{x.asked}</p>
+        <p className={s.asked}>
+          {x.file ? x.asked.split('\n').map((line, i) => <span key={i}>{line}</span>) : x.asked}
+          {x.file && <span className={s.file}>{x.file.name}</span>}
+        </p>
         <Button kind="bare" size="low" round aria-label="Close the answer" onClick={close}>
           <Icon name="close" />
         </Button>
@@ -83,6 +86,7 @@ function Body({ x }: { x: Exchange }) {
     return (
       <>
         <Proposal plan={x.plan!} say={r?.say ?? ''} />
+        {!!r?.rows?.length && <Rows x={x} rows={r.rows} />}
         <Choose x={x} choices={r?.choose} />
       </>
     )
@@ -91,6 +95,7 @@ function Body({ x }: { x: Exchange }) {
       <>
         {r?.say && <Say live>{r.say}</Say>}
         <Did lines={x.did} />
+        {x.file && !!r?.rows?.length && <Rows x={x} rows={r.rows} />}
       </>
     )
   if (x.state === 'no') return <p>Left as it is.</p>

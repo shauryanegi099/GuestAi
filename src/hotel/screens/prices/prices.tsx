@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, 
 import { useStore } from 'zustand'
 import { fromIso, iso, type Day } from '@/core/days'
 import type { Step } from '@/core/jobs'
-import { amountText, type Cents } from '@/core/money'
+import { amountText } from '@/core/money'
 import { HORIZON, type Id } from '@/core/types'
 import { count } from '@/core/words'
 import { Button, buttonClass } from '@/ui/button'
@@ -27,22 +27,13 @@ import { roomsOn } from '../today/lists'
 import { Form, FormButtons, type FormHandle } from './form'
 import { Nights } from './nights'
 import { Table, type Point, type TableHandle } from './table'
-import { between, cellOf, FRESH, ideaSays, ideasOf, isOne, newsOf, nightsText, proposedBy, resultOf, resultOfIdeas, typesText, usualOf, type Choice, type Idea, type Typed } from './view'
+import { between, cellOf, FRESH, ideaSays, ideasOf, isOne, newsOf, nightsText, proposedBy, resultOf, resultOfIdeas, typesText, usualOf, type Begun, type Choice, type Idea, type Typed } from './view'
 import s from './prices.module.css'
 
 const views = viewsAt('guest-ai prices')
 /** The hotel above follows the pointer when it rests a moment, not on every night it crosses. */
 const RESTS = 80
 
-/** What somebody has begun. It is still there when they come back from another page. */
-interface Begun {
-  choice: Choice
-  typed: Typed
-  /** The price when they began. */
-  seen: Cents | null
-  /** They began with many nights, so a phone asks which ones. */
-  many: boolean
-}
 interface Was {
   day: Day | null
   depth: number
@@ -159,7 +150,7 @@ function Board() {
 
   // ---- choosing and typing
   /** The field gets the cursor in the next picture, when it is there. With a finger it would bring up the keyboard over the table. */
-  const wants = useRef(false)
+  const wants = useRef(!!work && work !== 'ideas' && !!work.typing && !finger)
   useLayoutEffect(() => {
     if (!wants.current || !form.current) return
     wants.current = false
@@ -412,7 +403,7 @@ function Board() {
         />
       )}
       {forPhone && (
-        <div className={cx(s.onPhone, s.list)}>
+        <div data-guide="work" className={cx(s.onPhone, s.list)}>
           <Nights look={look} type={type} proposed={proposed ?? (work === 'ideas' ? result!.next : null)} goTo={list} onPick={day => begin(between(look, { type: type.id, day }, { type: type.id, day }))} />
         </div>
       )}

@@ -1,0 +1,225 @@
+/* The lines are those of frame.module.css, head.module.css, work.module.css and today.module.css. */
+.page {
+  min-height: 100svh;
+  max-height: 100svh;
+  background: var(--ground);
+}
+.head {
+  display: flex;
+  align-items: center;
+  height: var(--head);
+  padding: 0 var(--edge);
+}
+.pages {
+  flex: 1;
+  display: flex;
+  gap: 24px;
+  margin-left: 41px;
+}
+.new {
+  margin-left: 32px;
+}
+
+/* Words that stand where the headline will be */
+.words {
+  max-width: 7.4em;
+  margin-top: -6px;
+}
+.title {
+  display: block;
+  height: 42px;
+  margin-top: -4px;
+  white-space: nowrap;
+}
+
+/* ---- Today and Rooms */
+.hotel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: calc(100svh - var(--head));
+  padding: 0 var(--edge);
+}
+.house {
+  position: absolute;
+  right: 6%;
+  top: 60px;
+  width: min(54%, 720px);
+}
+.lead {
+  display: grid;
+  gap: 10px;
+  padding-top: 40px;
+}
+.when {
+  margin-top: 14px;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 14px 40px;
+  margin-top: 22px;
+}
+.counts > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.counts span {
+  display: grid;
+  gap: 7px;
+}
+/* Here the light will fall. */
+.lit {
+  display: grid;
+  align-content: center;
+  gap: 13px;
+  height: 150px;
+  margin: auto calc(var(--edge) * -1) 0;
+  padding: 0 var(--edge);
+  background: linear-gradient(90deg, var(--light) 60%, rgb(251 246 243 / 0));
+}
+
+/* ---- the pages of work */
+.work {
+  height: calc(100svh - var(--head));
+  display: flex;
+  flex-direction: column;
+}
+.top {
+  position: relative;
+  flex: none;
+  height: 126px;
+  padding: 16px var(--edge) 0;
+  overflow: clip;
+}
+.controls {
+  display: flex;
+  gap: 6px;
+  margin: 18px 0 0 -2px;
+}
+.strip {
+  position: absolute;
+  right: 0;
+  top: -86px;
+  width: 44%;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 20%);
+  mask: linear-gradient(90deg, transparent, #000 20%);
+}
+.sheet {
+  --lead: 128px;
+  --col: calc((100vw - 2 * var(--edge) - var(--lead)) / 14);
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--edge) 108px;
+  border-radius: 14px;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px rgb(var(--shade) / 0.09);
+  overflow: clip;
+}
+.days {
+  display: flex;
+  height: 84px;
+  padding-left: var(--lead);
+  background: var(--sheet-head);
+  box-shadow: inset 0 -1px rgb(var(--shade) / 0.1);
+}
+.days span {
+  width: var(--col);
+  display: grid;
+  gap: 8px;
+  place-content: center;
+  justify-items: center;
+}
+.room {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 39px;
+  padding-left: 15px;
+  box-shadow: inset 0 -1px rgb(var(--shade) / 0.08);
+}
+.at {
+  position: absolute;
+  left: calc(var(--lead) + var(--from) * var(--col) + 2px);
+  width: calc(var(--long) * var(--col) - 4px);
+  transform: skewX(-33deg);
+}
+
+/* ---- rows */
+.lines {
+  padding: 14px calc(var(--ai) + var(--edge) + var(--gap)) 0 0;
+}
+.work .lines {
+  padding: 22px var(--edge) 0;
+}
+.hotel .lines {
+  height: 190px;
+}
+.box {
+  position: absolute;
+  right: var(--edge);
+  bottom: 16px;
+  width: var(--ai);
+  height: 48px;
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.42);
+  box-shadow: inset 0 0 0 1px rgb(var(--shade) / 0.16);
+}
+@media (max-width: 1140px) {
+  .pages i:nth-child(n + 8) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .pages i:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .pages > * {
+    visibility: hidden;
+  }
+  .find,
+  .new {
+    width: 20px !important;
+  }
+  .house {
+    position: static;
+    align-self: center;
+    order: -1;
+    width: 84%;
+    margin-top: 10px;
+  }
+  .lead {
+    padding-top: 16px;
+  }
+  .lit {
+    margin-top: 18px;
+  }
+  .strip {
+    display: none;
+  }
+  .controls i:last-child {
+    display: none;
+  }
+  .sheet {
+    --lead: 82px;
+    --col: calc((100vw - var(--lead)) / 7);
+    margin: 0;
+    border-radius: 0;
+  }
+  .room {
+    height: 46px;
+    padding-left: var(--edge);
+  }
+  .lines,
+  .work .lines {
+    padding-right: var(--edge);
+  }
+  .box {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}

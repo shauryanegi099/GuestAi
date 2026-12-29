@@ -9,7 +9,7 @@ import { show } from '@/ui/still'
 import { useApp, useLook, useMe, usePlace } from '../../app'
 import { Says } from '../../parts/work'
 import { Home, type HomeProps } from '../../theatre/hall'
-import { askWhom, type Shown } from './view'
+import { askWhom, INNER, isInner, type Shown } from './view'
 import s from './settings.module.css'
 
 export interface HalfProps {
@@ -37,7 +37,7 @@ export function Half({ part, hotel, says, over, children }: HalfProps) {
       <Home {...hotel} className={cx(s.hotel, hotel.className)} />
       {over}
       {says}
-      <div ref={own} id="settings-panel" role="tabpanel" aria-labelledby={part === 'building' ? undefined : `settings-${part}`} aria-label={part === 'building' ? 'The building' : undefined} className={s.words}>
+      <div ref={own} id="settings-panel" role="tabpanel" aria-labelledby={isInner(part) ? undefined : `settings-${part}`} aria-label={isInner(part) ? INNER[part].title : undefined} className={s.words}>
         {children}
       </div>
     </>

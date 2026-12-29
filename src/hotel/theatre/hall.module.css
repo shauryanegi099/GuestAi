@@ -19,4 +19,21 @@
   .home {
     position: absolute;
   }
+  .waits {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    transition:
+      opacity 0.4s,
+      visibility 0s 0.4s;
+  }
+  .waits svg {
+    width: 78%;
+    max-height: 78%;
+  }
+  .here {
+    opacity: 0;
+    visibility: hidden;
+  }
 }

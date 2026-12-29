@@ -1,0 +1,232 @@
+/* The list on the left, and beside it how the money came. An open booking covers the right 40 %, and the names stay. */
+.page {
+  display: grid;
+  grid-template:
+    'owing ways' auto
+    'list ways' auto
+    'list online' 1fr / minmax(0, 1fr) minmax(240px, 25%);
+  gap: 36px clamp(40px, 6cqw, 96px);
+  align-items: start;
+  padding-top: 6px;
+}
+.owing {
+  grid-area: owing;
+}
+.ways {
+  grid-area: ways;
+}
+.list {
+  grid-area: list;
+}
+.online {
+  grid-area: online;
+  display: grid;
+  gap: 8px;
+}
+.online ul {
+  display: grid;
+  gap: 4px;
+}
+.name {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.online > .name {
+  margin-bottom: 0;
+}
+.times {
+  display: inline-flex;
+  gap: 6px;
+}
+.menu {
+  gap: 7px;
+}
+.quiet {
+  color: var(--soft);
+}
+
+/* ---- one line: somebody who owes, or a payment. The name is the link, and it covers all of it. */
+.debt,
+.line {
+  display: grid;
+  align-items: center;
+  column-gap: 14px;
+}
+.debt {
+  position: relative;
+  grid-template-columns: minmax(0, 27%) minmax(0, 1fr) auto;
+  height: var(--row);
+}
+.line {
+  grid-template-columns: 78px minmax(0, 27%) 52px minmax(0, 1fr) minmax(0, 20%) minmax(96px, auto);
+}
+.debt > *,
+.line > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.debt b,
+.cents {
+  font-weight: 500;
+  text-align: right;
+}
+.debt::before,
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 1px -14px;
+  border-radius: 8px;
+  background: var(--light);
+  opacity: 0;
+  filter: blur(3px);
+  transition: opacity 0.35s;
+}
+.debt > *,
+.row > * {
+  isolation: isolate;
+}
+.guest {
+  font-weight: 500;
+}
+.guest::after {
+  content: '';
+  position: absolute;
+  inset: 0 -14px;
+  border-radius: 8px;
+}
+.guest:focus-visible {
+  outline: none;
+}
+.guest:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.time,
+.way,
+.by {
+  color: var(--soft);
+}
+.gone,
+.gone * {
+  color: var(--soft);
+  font-weight: 400;
+}
+.gone .cents {
+  text-decoration: line-through;
+}
+.head {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 5px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.head::before {
+  display: none;
+}
+.head span span {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.more {
+  margin-left: -14px;
+  color: var(--soft);
+}
+@media (hover: hover) {
+  .debt:hover::before,
+  .row:hover::before {
+    opacity: 0.62;
+  }
+}
+.debt:focus-within::before,
+.row:focus-within::before {
+  opacity: 0.62;
+}
+.debt:has([aria-current], .open)::before,
+.row:has([aria-current], .open)::before,
+.debt:active::before,
+.row:active::before {
+  opacity: 0.95;
+  transition-duration: 0.05s;
+}
+
+/* ---- how they paid */
+.ways table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ways th,
+.ways td {
+  height: var(--row);
+  font-weight: inherit;
+  text-align: right;
+}
+.ways th {
+  text-align: left;
+}
+.ways td {
+  padding-left: 14px;
+}
+.ways tfoot > tr > * {
+  font-weight: 600;
+}
+.ways tfoot > .before > * {
+  font-weight: inherit;
+  color: var(--soft);
+}
+
+@media (max-width: 1140px) {
+  .line {
+    grid-template-columns: 72px minmax(0, 1fr) 46px minmax(0, 30%) minmax(96px, auto);
+  }
+  .line > .by {
+    display: none;
+  }
+}
+/* ---- below each other. How it came stands before the long list. */
+@media (max-width: 900px) {
+  .page {
+    grid-template: 'ways' 'owing' 'list' 'online' / minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+/* ---- a phone: the name and the money, and below it when and how */
+@media (max-width: 720px) {
+  .ways {
+    --row: 36px;
+  }
+  .debt {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+  }
+  .debt > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    font-size: 13px;
+  }
+  .line {
+    grid-template: 'who cents' auto 'more more' auto / minmax(0, 1fr) auto;
+    align-content: center;
+  }
+  .line > .who {
+    grid-area: who;
+  }
+  .line > .cents {
+    grid-area: cents;
+  }
+  .line > .time,
+  .line > .room,
+  .line > .way {
+    grid-area: more;
+    font-size: 13px;
+  }
+  .line > .room {
+    display: none;
+  }
+  .line > .way {
+    padding-left: 76px;
+  }
+}

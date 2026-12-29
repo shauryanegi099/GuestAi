@@ -13,6 +13,7 @@ import { forget, goOn, talksLike } from './forget'
 import { announce } from './live'
 import { inTurn, type Busily, type Purses } from './pace'
 import { loadHotel, loadOlder, saveChanges } from './rows'
+import { later } from './where'
 
 /** Hotels that were used lately, as they were after their last saved change. Only trusted when the version in the database is the same, and was written at the same moment. */
 interface Known {
@@ -62,8 +63,8 @@ export interface Order {
 }
 export type Answer =
   | { ok: true; saved: Saved[] }
-  /** ask: the hotel has changed since the person looked, and this is what would happen now. newer: this has to be taken back first. */
-  | { ok: false; error: string; ask?: string[]; newer?: Entry }
+  /** ask: the hotel has changed since the person looked, and this is what would happen now. newer: this has to be taken back first. clash: PostgreSQL found something in the way that is too old to be in memory. */
+  | { ok: false; error: string; ask?: string[]; newer?: Entry; clash?: true }
 
 export const GONE = 'This hotel is not here any more.'
 
@@ -90,7 +91,8 @@ const doIt = (by: Actor, order: Order, busily: Busily) => (h: HotelState, now: n
   return { ok: true, state: o.state, entries: entriesOf(o.done, order.seed), changes: o.changes }
 }
 type Draft = Made & { about?: Id[] }
-type Outcome = { ok: true; state: HotelState; entries: Draft[]; changes: Change[] } | { ok: false; error: string; ask?: string[]; newer?: Entry }
+/** afresh: it brings so much from long ago that everybody loads the hotel again, and nobody has to keep all of it in memory. */
+type Outcome = { ok: true; state: HotelState; entries: Draft[]; changes: Change[]; afresh?: boolean } | { ok: false; error: string; ask?: string[]; newer?: Entry }
 
 /** What somebody wants to work on. It is read from the database if it is from long ago. */
 interface Needs {
@@ -116,9 +118,10 @@ export async function save({ hotelId, seed, by, via = 'hand', asked = '', needs 
   let after: Known | undefined
   /** The details of somebody were removed. */
   let gone = false
+  let afresh = false
   const answer = await tx(async (sql): Promise<Answer> => {
     after = undefined
-    gone = false
+    gone = afresh = false
     const now = Date.now()
     let h = await current(sql, hotelId, now, true)
     if (!h) return { ok: false, error: GONE }
@@ -152,7 +155,8 @@ export async function save({ hotelId, seed, by, via = 'hand', asked = '', needs 
         if (e.undoes) await sql.query(`update log set undo = 'undone' where hotel_id = $1 and id = $2`, [hotelId, e.undoes])
       }
       const event: Saved = { version, entries, changes: o.changes, ...(more.length && { more }) }
-      await announce(sql, { hotel: hotelId, version, body: event })
+      afresh ||= !!o.afresh
+      await announce(sql, { hotel: hotelId, version, body: o.afresh ? undefined : event })
       saved.push(event)
       h = o.state.fork(version)
       after = { h, savedAt: now }
@@ -172,6 +176,8 @@ export async function save({ hotelId, seed, by, via = 'hand', asked = '', needs 
 
     const o = await work(h, now, sql, who)
     if (!o.ok) return { ok: false, error: o.error, ...(o.ask && { ask: o.ask }), ...(o.newer && { newer: o.newer }) }
+    // Nothing has happened after all.
+    if (!o.entries.length && !o.changes.length) return { ok: true, saved }
     await write(o, who, via, asked, more)
     return { ok: true, saved }
   }).catch(async (e: unknown): Promise<Answer> => {
@@ -183,12 +189,11 @@ export async function save({ hotelId, seed, by, via = 'hand', asked = '', needs 
     if (!code.startsWith('23')) throw e
     console.error(`PostgreSQL refused a change of ${hotelId}:`, e)
     memory.delete(hotelId)
-    return { ok: false, error: CLASH[(e as { constraint?: string }).constraint ?? ''] ?? 'That does not fit with something older. Nothing was changed.' }
+    return { ok: false, clash: true, error: CLASH[(e as { constraint?: string }).constraint ?? ''] ?? 'That does not fit with something older. Nothing was changed.' }
   })
-  if (after && gone) {
-    memory.delete(hotelId)
-    void goOn()
-  } else if (after) remember(after)
+  if (after && (gone || afresh)) memory.delete(hotelId)
+  else if (after) remember(after)
+  if (after && gone) later(goOn)
   return answer
 }
 /** Somebody can be signed out, removed or given another role while their order is on its way. Null: another role. */

@@ -59,7 +59,8 @@ export function PeriodButtons({ look, chosen, onPreset, onPeriod }: Props) {
   )
 }
 
-function Own({ look, onPeriod }: Pick<Props, 'look' | 'onPeriod'>) {
+/** Any two days. words: what is asked for first and then. */
+export function Own({ look, onPeriod, words = ['Press the first night.', 'Now the last night.'], max = look.today + HORIZON }: Pick<Props, 'look' | 'onPeriod'> & { words?: readonly [string, string]; max?: Day }) {
   const phone = usePhone()
   const { today } = look
   const [from, setFrom] = useState<Day | null>(null)
@@ -67,7 +68,7 @@ function Own({ look, onPeriod }: Pick<Props, 'look' | 'onPeriod'>) {
   const [why, setWhy] = useState('')
   return (
     <div className={s.own}>
-      <p>{why || (from === null ? 'Press the first night.' : 'Now the last night.')}</p>
+      <p>{why || words[from === null ? 0 : 1]}</p>
       <p className="sr" role="status">
         {why}
       </p>
@@ -77,9 +78,9 @@ function Own({ look, onPeriod }: Pick<Props, 'look' | 'onPeriod'>) {
         to={last}
         today={today}
         min={beginsAt(look)}
-        max={today + HORIZON}
+        max={max}
         months={phone ? 1 : 2}
-        label="Nights of the report"
+        label={words[0].replace(/^Press the first (\w+)\.$/, 'The $1s')}
         mute
         onChange={(a, b) => {
           setWhy('')

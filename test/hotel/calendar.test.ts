@@ -1,12 +1,15 @@
 // The rules of the calendar: what it draws has to be what the hotel knows, for every room and every night.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { dayOf } from '@/core/days'
 import { Look } from '@/core/look'
 import { run } from '@/core/run'
 import type { HotelState } from '@/core/state'
-import { barOn, barsIn, barsOf, beside, DAYS, freeAround, isShown, nightAt, nightSays, nobodyIn, onlyOf, proposed, rowsOf, saysOf, stays, titleOf, walk, wordOf, type At } from '@/hotel/screens/calendar/grid'
+import { barOn, barsIn, barsOf, beside, DAYS, freeAround, ghostsOf, headOf, isShown, nightAt, nightSays, nobodyIn, onlyOf, proposed, rowsOf, saysOf, stays, titleOf, walk, wordOf, type At } from '@/hotel/screens/calendar/grid'
 import { fitting, moveTo, saidBy } from '@/hotel/parts/moving'
+import { ROOM } from '@/hotel/screens/calendar/carry'
 import { nameIn } from '@/hotel/screens/calendar/names'
+import { leanOf } from '@/hotel/screens/calendar/sight'
 import { book, demo, LENA, lively, NOW, tiny } from '../core/kit'
 import { dice } from '../core/play'
 
@@ -38,6 +41,41 @@ describe('the calendar', () => {
       for (const r of rows) if (r.kind === 'loose') r.bars.forEach((b, i) => i && expect(b.from).toBeGreaterThanOrEqual(Math.max(r.bars[i - 1]!.to, r.bars[i - 1]!.from + least)))
     }
   })
+  it.each(HOTELS)('folds the rooms of a type in %s away, but nobody who still needs one', (_, make) => {
+    const l = Look.at(make(), NOW)
+    const [first] = l.types
+    const [all, one, none] = [rowsOf(l, 2), rowsOf(l, 2, new Set([first!.id])), rowsOf(l, 2, new Set(l.types.map(t => t.id)))]
+    const rooms = (r: typeof all) => r.rows.flatMap(x => (x.kind === 'room' ? [x.room] : []))
+    expect(rooms(one).map(r => r.id)).toEqual(rooms(all).filter(r => r.typeId !== first!.id).map(r => r.id))
+    expect(rooms(none)).toEqual(rooms(all).filter(r => !l.types.some(t => t.id === r.typeId)))
+    for (const r of [all, one, none]) {
+      expect(r.rows.flatMap(x => (x.kind === 'type' ? [x.type.id] : []))).toEqual(l.types.map(t => t.id))
+      expect(r.rows.flatMap(x => (x.kind === 'loose' ? x.bars.map(b => b.key) : [])).sort()).toEqual(l.unplaced().map(b => b.id).sort())
+      expect(r.total.heads + r.total.loose + r.total.rooms).toBe(r.rows.length)
+    }
+    expect(one.rows.flatMap(x => (x.kind === 'type' && x.shut ? [x.type.id] : []))).toEqual(all.rows.some(x => x.kind === 'type' && x.type === first && x.rooms) ? [first!.id] : [])
+  })
+  it.each(HOTELS)('says how full %s is every night, of the rooms that are open', (_, make) => {
+    const l = Look.at(make(), NOW)
+    for (let d = l.today - 3; d < l.today + 40; d++) {
+      const { sold, closed, total } = l.night(d)
+      const { full } = headOf(l, d)
+      expect(full, l.day(d)).toMatch(total > closed ? /^(\d|\d\d|100)%$/ : /^$/)
+      if (full) expect(Math.abs(parseInt(full) - Math.min(100, (100 * sold) / (total - closed)))).toBeLessThanOrEqual(0.5)
+      expect(headOf(l, d, false).full).toBe('')
+    }
+  })
+  it('leans the bars as far as the style sheet does, and marks whoever has a note', () => {
+    const css = readFileSync('src/hotel/screens/calendar/calendar.module.css', 'utf8')
+    const [least, share, most] = /--lean: clamp\((\d+)px, calc\(var\(--col\) \* ([\d.]+)\), (\d+)px\)/.exec(css)!.slice(1).map(Number)
+    for (const col of [0, 24, 44, 78, 88, 176, 300]) expect(leanOf(col)).toBeCloseTo(Math.min(most!, Math.max(least!, col * share!)))
+    // The row under a guest in the hand is so much higher.
+    expect([...css.matchAll(/(?:, 1\) \* |var\(--rh\) \+ )(\d+)px/g)].map(m => Number(m[1]))).toEqual([ROOM, ROOM])
+    const l = Look.at(demo(), NOW)
+    const bars = l.rooms.flatMap(r => barsOf(l, r.id, l.today - 5, l.today + 30))
+    expect(new Set(bars.filter(b => b.noted).map(b => b.key))).toEqual(new Set(bars.filter(b => b.booking && l.h.by('notes', 'booking', b.booking.id).length).map(b => b.key)))
+    expect(bars.some(b => b.noted) && bars.some(b => !b.noted)).toBe(true)
+  })
   it('offers a guest in the hand only rooms that take them', () => {
     const l = Look.at(demo(), NOW)
     const some = [...l.unplaced(), ...l.staying().slice(0, 3), ...l.arriving().slice(0, 3)]
@@ -59,7 +97,7 @@ describe('the calendar', () => {
     const all = [l.today - 5, l.today + 60] as const
     const go = (at: At, ...keys: string[]) => keys.reduce((a, k) => walk(l, rows, a, k, seen, all) ?? a, at)
     const { next: roll, one: pick } = dice(3)
-    const lines = rows.filter(r => r.kind === 'room' || r.kind === 'loose')
+    const lines = rows.filter(r => r.kind === 'room' || r.kind === 'loose' || r.kind === 'type')
     let at: At = { row: DAYS, day: l.today }
     for (let n = 0; n < 1500; n++) {
       const key = pick(['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', 'Home', 'End', 'x'])
@@ -75,9 +113,10 @@ describe('the calendar', () => {
         expect(at.day).toBeLessThanOrEqual(all[1])
       }
       // Nobody can stand on nothing.
-      if (at.day === null) expect(row?.kind).toBe('room')
+      if (at.day === null) expect(['room', 'type']).toContain(row?.kind)
+      if (row?.kind === 'type') expect(at.day).toBeNull()
       if (row?.kind === 'loose') expect(barOn(row.bars, at.day!)).toBeTruthy()
-      // One line further and back again is the same night, also across a guest without a room.
+      // One line further and back again is the same night, also across a guest without a room, or the name of a type.
       if (row?.kind === 'room' && rows.at(-1) !== row && roll() < 0.3) expect(go(at, 'ArrowDown', 'ArrowUp')).toMatchObject({ row: at.row, day: at.day })
     }
     // Every line can be reached, one after the other.
@@ -134,7 +173,7 @@ describe('the calendar', () => {
       const room = l.roomOf(b)!
       return saysOf(l, barsOf(l, room.id, l.today - 5, l.today + 5).find(x => x.booking?.id === b.id)!, room, money)
     }
-    expect(says('Elena Ruiz', true)).toMatch(/^Elena Ruiz, \w{3} \d+ Dec to \w{3} \d+ Dec, staying, \$[\d.]+ to pay$/)
+    expect(says('Elena Ruiz', true)).toMatch(/^Elena Ruiz, 2 people, \w{3} \d+ Dec to \w{3} \d+ Dec, staying, \$[\d.]+ to pay$/)
     expect(says('Elena Ruiz')).toMatch(/, staying$/)
     for (const r of l.rooms) for (const b of barsOf(l, r.id, l.today - 60, l.today + 90)) expect(saysOf(l, b, r, true)).not.toMatch(/undefined|null|NaN| {2}/)
     for (let d = l.today - 9; d < l.today + 60; d++) expect(nightSays(l, d)).toMatch(d === l.today ? /^Tonight\. .+\.$/ : /^Night of \w+ \d+ \w+( \d+)?\. .+\.$/)
@@ -154,12 +193,28 @@ describe('the calendar', () => {
   })
   it('takes the whole name, then the last ones, and says nothing in a bar without space', () => {
     const wide = (t: string) => t.length * 7
-    expect(nameIn('Mei Tanaka', 0)).toEqual({ text: 'Mei Tanaka', cut: true })
-    expect(nameIn('Mei Tanaka', 86, wide)).toEqual({ text: 'Mei Tanaka', cut: false })
-    expect(nameIn('Mei Tanaka', 85, wide)).toEqual({ text: 'Tanaka', cut: false })
-    expect(nameIn('Maria del Mar', 80, wide)).toEqual({ text: 'del Mar', cut: false })
-    expect(nameIn('Mei Tanaka', 50, wide)).toEqual({ text: 'Tanaka', cut: true })
+    expect(nameIn('Mei Tanaka', 0)).toEqual({ text: 'Mei Tanaka', cut: true, rest: 0 })
+    expect(nameIn('Mei Tanaka', 86, wide)).toEqual({ text: 'Mei Tanaka', cut: false, rest: 0 })
+    expect(nameIn('Mei Tanaka', 85, wide)).toEqual({ text: 'Tanaka', cut: false, rest: 27 })
+    expect(nameIn('Maria del Mar', 80, wide)).toEqual({ text: 'del Mar', cut: false, rest: 15 })
+    expect(nameIn('Mei Tanaka', 50, wide)).toEqual({ text: 'Tanaka', cut: true, rest: 0 })
     expect(nameIn('Mei Tanaka', 43, wide)).toBeNull()
-    expect(nameIn('Madonna', 50, wide)).toEqual({ text: 'Madonna', cut: true })
+    expect(nameIn('Madonna', 50, wide)).toEqual({ text: 'Madonna', cut: true, rest: 0 })
+  })
+})
+
+describe('stays that nobody knows yet', () => {
+  it('are the same every time, lie between the two days, and never over each other', () => {
+    for (let line = 0; line < 60; line++) {
+      const [from, to] = [20_000 + line, 20_000 + line + 3 + (line % 40)]
+      const ghosts = ghostsOf(line, from, to)
+      expect(ghostsOf(line, from, to)).toEqual(ghosts)
+      ghosts.forEach(([a, b], i) => {
+        expect(b).toBeGreaterThan(a)
+        expect(b).toBeLessThanOrEqual(to)
+        if (i) expect(a).toBeGreaterThanOrEqual(ghosts[i - 1]![1])
+      })
+    }
+    expect(ghostsOf(1, 20_000, 20_000)).toEqual([])
   })
 })

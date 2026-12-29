@@ -3,7 +3,7 @@ import type { Day } from '@/core/days'
 import type { Step } from '@/core/jobs'
 import type { Id } from '@/core/types'
 
-export const SCREENS = ['today', 'calendar', 'rooms', 'bookings', 'housekeeping', 'messages', 'prices', 'reports', 'record', 'settings'] as const
+export const SCREENS = ['today', 'calendar', 'rooms', 'bookings', 'housekeeping', 'messages', 'prices', 'payments', 'reports', 'record', 'settings'] as const
 export type Screen = (typeof SCREENS)[number]
 
 /** What the person is looking at, or spoke about last, so that "her" and "it" mean something. */
