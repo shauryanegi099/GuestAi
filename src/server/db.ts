@@ -12,6 +12,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { attachDatabasePool } from '@vercel/functions'
 import { MongoClient, MongoError, type Binary, type ChangeStreamDocument, type ClientSession, type Collection, type Document, type Filter, type UpdateFilter } from 'mongodb'
 import type { Change, Entry, Hotel, Id, Table, Tables } from '@/core/types'
+import { databaseAddress } from './address'
 import { sleeps } from './where'
 
 // ---- What is kept
@@ -121,7 +122,7 @@ function clear(e: unknown, name: Name): unknown {
 // ---- Connections
 
 export function address(): string {
-  const uri = process.env.MONGODB_URI
+  const uri = databaseAddress()
   if (!uri) throw new Error('MONGODB_URI is not set. Start the site with "pnpm dev" or "pnpm start", which also start the database.')
   return uri
 }

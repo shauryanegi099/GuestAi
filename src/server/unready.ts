@@ -1,5 +1,7 @@
+import { databaseAddress } from './address'
+
 // What everybody sees as long as this site has no database. It stands on its own, because nothing else works yet.
-export const hasDatabase = () => !!process.env.MONGODB_URI
+export const hasDatabase = () => !!databaseAddress()
 
 export const UNREADY = `<!doctype html>
 <html lang="en">

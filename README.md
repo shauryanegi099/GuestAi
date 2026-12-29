@@ -17,7 +17,7 @@ Then open http://localhost:3700. The first start builds the site, which takes ab
 ## Put it on Vercel
 
 1. On [vercel.com/new](https://vercel.com/new), import this repository and press **Deploy**. Nothing has to be filled in. The page that opens says that a database is missing.
-2. In the project, open **Storage**, choose **MongoDB Atlas**, create a database in the region "Virginia (us-east-1)", and connect it to the project. Vercel then knows its address by itself, as `MONGODB_URI`. The free size is enough to try it. For a hotel that works with it, choose one with backups. If the log of the site ever says that the database user may not change rules, give that user the role "Atlas admin" in MongoDB Atlas under **Database Access**, and redeploy.
+2. In the project, open **Storage**, choose **MongoDB Atlas**, create a database in the region "Virginia (us-east-1)", and connect it to the project. Vercel then knows its address by itself, as `MONGODB_URI`. With a prefix, such as `SHOP_MONGODB_URI`, it works too. The free size is enough to try it. For a hotel that works with it, choose one with backups. If the log of the site ever says that the database user may not change rules, give that user the role "Atlas admin" in MongoDB Atlas under **Database Access**, and redeploy.
 3. Open **Deployments** and choose **Redeploy** for the newest one. Guest AI sets up its database at the first visit.
 
 What can be added under **Settings, Environment Variables** (then redeploy):

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { Db } from 'mongodb'
 import { afterEach, expect, test, vi } from 'vitest'
+import { databaseAddress } from '@/server/address'
 import { raw } from '@/server/db'
 import { migrate, SHAPES, type Shape } from '@/server/migrate'
 import { FIELDS } from '@/server/rows'
@@ -90,6 +91,19 @@ test('MongoDB knows every field that the program writes, and no other one', () =
     const name = t === 'hotel' ? 'hotels' : t
     expect(Object.keys(SHAPES[name]!.fields).filter(f => f !== 'hotel' && f !== 'id').sort(), t).toEqual([...fields, ...(more[name] ?? [])].sort())
   }
+})
+
+test('on Vercel the name of the address may have a word in front', () => {
+  const [a, b] = ['mongodb+srv://a:b@one.test/?w=majority', 'mongodb+srv://a:b@two.test/']
+  const VERCEL = '1'
+  expect(databaseAddress({ VERCEL, BOSS_MONGODB_URI: a })).toBe(a)
+  expect(databaseAddress({ VERCEL, BOSS_MONGODB_URI: a, MONGODB_URI: b })).toBe(b)
+  expect(databaseAddress({ VERCEL, ONE_MONGODB_URI: a, TWO_MONGODB_URI: a })).toBe(a)
+  // Nobody guesses between two databases, or takes something that is no address.
+  expect(databaseAddress({ VERCEL, ONE_MONGODB_URI: a, TWO_MONGODB_URI: b })).toBeUndefined()
+  expect(databaseAddress({ VERCEL, BOSS_MONGODB_URI: '', MONGODB_URI: '' })).toBeUndefined()
+  // At home it could belong to another project.
+  expect(databaseAddress({ BOSS_MONGODB_URI: a })).toBeUndefined()
 })
 
 test('where there is no database, every page says what is missing', async () => {

@@ -194,9 +194,8 @@ async function setUp(db: Db, name: string, shape: Shape, there: Map<string, Docu
 }
 
 /** What the server does when it starts (src/instrumentation.ts). An error here must end it: Next would go on, and answer every page with an error. */
-export async function prepare() {
+export async function prepare(uri: string | undefined) {
   try {
-    const uri = process.env.MONGODB_URI
     if (!uri) throw new Error('MONGODB_URI is not set. Start the site with "pnpm dev" or "pnpm start", which also start the database.')
     // A database far away can need a moment to wake up.
     const done = await migrate(uri).catch(async (e: unknown) => {
