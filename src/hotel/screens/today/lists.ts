@@ -3,13 +3,12 @@ import { epochAt, sayTime, type Day, type Minutes } from '@/core/days'
 import { step, type Step } from '@/core/jobs'
 import { billed, type Look } from '@/core/look'
 import type { Booking, Id, RoomState } from '@/core/types'
-import { natural, people } from '@/core/words'
+import { people } from '@/core/words'
 import type { TubePart } from '@/ui/tube'
 import { roomDay } from '../../parts/day'
 import { canCheckIn, checkIn, missing, money, readyText } from '../../parts/guest'
 
-export type Tab = 'arriving' | 'missed' | 'leaving' | 'staying' | 'new' | 'unplaced' | 'cancelled' | 'nights'
-export type Sort = 'time' | 'name' | 'room'
+export type Tab = 'arriving' | 'missed' | 'leaving' | 'staying' | 'new' | 'unplaced' | 'cancelled'
 
 export interface Row {
   id: Id
@@ -47,7 +46,7 @@ interface List {
   row(l: Look, b: Booking, to: Minutes): Partial<Row>
 }
 /** The moment a day begins. It is asked once, because a large hotel has thousands of bookings and asking the clock about each of them takes long. */
-const begins = (l: Look, day: Day) => epochAt(l.hotel.timezone, day, 0) - l.hotel.clockShift
+export const begins = (l: Look, day: Day) => epochAt(l.hotel.timezone, day, 0) - l.hotel.clockShift
 /** Booked today or yesterday. */
 const newOnes = (l: Look) => {
   const since = begins(l, l.today - 1)
@@ -58,7 +57,7 @@ const cancelledToday = (l: Look) => {
   return l.h.by('bookings', 'status', 'cancelled').filter(b => b.endedAt !== null && b.endedAt >= since && b.endedAt < until)
 }
 
-const LISTS: Record<Exclude<Tab, 'nights'>, List> = {
+const LISTS: Record<Tab, List> = {
   arriving: {
     of(l) {
       const here = (b: Booking) => (b.waitingSince === null ? 1 : 0)
@@ -119,11 +118,11 @@ const LISTS: Record<Exclude<Tab, 'nights'>, List> = {
     row: (l, b) => ({ at: l.day(b.from), room: '', roomId: null, more: `${who(l, b)}, ${b.source}`, words: `Cancelled at ${sayTime(l.clock(b.endedAt!).minutes)}`, open: l.bill(b).due ? money(l, b) : '' }),
   },
 }
-export const guestsIn = (l: Look, tab: Exclude<Tab, 'nights'>) => LISTS[tab].of(l)
-export const rowOf = (l: Look, tab: Exclude<Tab, 'nights'>, b: Booking, to: Minutes): Row => row(l, b, LISTS[tab].row(l, b, to))
-export const listOf = (l: Look, tab: Exclude<Tab, 'nights'>, to: Minutes): Row[] => guestsIn(l, tab).map(b => rowOf(l, tab, b, to))
+export const guestsIn = (l: Look, tab: Tab) => LISTS[tab].of(l)
+export const rowOf = (l: Look, tab: Tab, b: Booking, to: Minutes): Row => row(l, b, LISTS[tab].row(l, b, to))
+export const listOf = (l: Look, tab: Tab, to: Minutes): Row[] => guestsIn(l, tab).map(b => rowOf(l, tab, b, to))
 
-const EMPTY: Record<Exclude<Tab, 'nights'>, string> = {
+const EMPTY: Record<Tab, string> = {
   arriving: 'Everyone expected today has arrived.',
   missed: 'Everybody who was expected has come.',
   leaving: 'Everyone leaving today has checked out.',
@@ -133,7 +132,7 @@ const EMPTY: Record<Exclude<Tab, 'nights'>, string> = {
   cancelled: 'No cancellations today.',
 }
 /** What an empty list says. That everybody has come is only true when somebody was expected. */
-export function emptyText(l: Look, tab: Exclude<Tab, 'nights'>): string {
+export function emptyText(l: Look, tab: Tab): string {
   const gone = (is: (b: Booking) => boolean) => l.h.by('bookings', 'status', 'out').some(is)
   if (tab === 'arriving') {
     const came = (b: Booking) => b.from === l.today
@@ -148,32 +147,8 @@ export function emptyText(l: Look, tab: Exclude<Tab, 'nights'>): string {
 /** How many are in each list, without writing them all. */
 export const sizes = (l: Look): Record<Tab, number> => ({
   arriving: l.arriving().length, missed: l.missed().length, leaving: l.leaving().length, staying: l.staying().length,
-  new: newOnes(l).length, unplaced: l.unplaced().length, cancelled: cancelledToday(l).length, nights: 0,
+  new: newOnes(l).length, unplaced: l.unplaced().length, cancelled: cancelledToday(l).length,
 })
 
-export function sorted(rows: Row[], by: Sort): Row[] {
-  if (by === 'time') return rows
-  const first = (r: Row) => (r.at === 'Here' ? 0 : 1)
-  return [...rows].sort((a, b) => first(a) - first(b) || (by === 'name' ? natural(a.name, b.name) : (a.room ? 0 : 1) - (b.room ? 0 : 1) || natural(a.room, b.room)))
-}
-
-export interface NightRow {
-  id: string
-  day: Day
-  at: string
-  sold: number
-  closed: number
-  free: number
-  total: number
-  arriving: number
-}
-/** So many nights stand in the list of the next ones. */
-export const NIGHTS = 14
-export const nights = (l: Look, many = NIGHTS): NightRow[] =>
-  Array.from({ length: many }, (_, i) => {
-    const day = l.today + i
-    const n = l.night(day)
-    return { id: `n${day}`, day, at: i === 0 ? 'Tonight' : l.day(day), sold: n.sold, closed: n.closed, free: n.free, total: n.total, arriving: l.h.by('bookings', 'status', 'booked').filter(b => b.from === day).length }
-  })
 /** What the hotel looks like on that night. */
 export const roomsOn = (l: Look, day: Day): Record<Id, RoomState> => Object.fromEntries(l.rooms.map(r => [r.id, l.stateOn(r, day)]))

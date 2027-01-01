@@ -32,7 +32,48 @@
   white-space: nowrap;
 }
 
-/* ---- Today and Rooms */
+/* ---- Today: its cards, empty */
+.board {
+  display: grid;
+  grid-template: 76px auto / 250px minmax(0, 1fr);
+  gap: 0 24px;
+  height: calc(100svh - var(--head));
+  padding: 0 var(--edge);
+  overflow: clip;
+}
+.says {
+  grid-column: 1 / -1;
+  align-self: center;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.side,
+.sheets {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+.side > *,
+.sheets > * {
+  min-height: 140px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--light);
+  box-shadow: 0 0 0 1px rgb(var(--shade) / 0.13);
+}
+.side > :last-child {
+  height: 380px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  margin: 42px 0 18px;
+}
+
+/* ---- Rooms */
 .hotel {
   position: relative;
   display: flex;
@@ -180,6 +221,14 @@
   }
 }
 @media (max-width: 1380px), (max-height: 850px) {
+  .board {
+    grid-template: 64px auto / 216px minmax(0, 1fr);
+    gap: 0 18px;
+  }
+  .side,
+  .sheets {
+    gap: 18px;
+  }
   .lead {
     height: 344px;
     padding-top: 26px;
@@ -200,6 +249,14 @@
 }
 @media (max-width: 900px) {
   .pages i:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
     display: none;
   }
 }

@@ -174,7 +174,7 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       const { page, newest } = v
       await v.demo()
       // Somebody leaves, but it was the wrong one.
-      await press(page, /^Leaving/, 'tab')
+      await press(page, /^Departures/, 'tab')
       await press(page, /Yusuf Demir/, 'link')
       await press(open(page, 'Yusuf Demir'), 'Check out')
       await soon(newest).toBe('Checked out Yusuf Demir from 124')
@@ -187,7 +187,7 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await soon(newest).toMatch(/^Booked Vera Klein/)
       await soon(async () => page.url()).toMatch(/[?&]b=\d+/)
       await press(open(page, 'Vera Klein'), 'Done')
-      await press(page, /^Arriving/, 'tab')
+      await press(page, /^Arrivals/, 'tab')
       await press(page, /Vera Klein/, 'link')
       await press(open(page, 'Vera Klein'), /check in to \d+$/)
       await soon(newest).toMatch(/Checked in Vera Klein/)
@@ -317,7 +317,7 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await other.goto(`${SITE}/demo/rooms?room=124`)
       const room = open(other, /124/)
       await soon(() => room.innerText()).toMatch(/Yusuf Demir/)
-      await press(page, /^Leaving/, 'tab')
+      await press(page, /^Departures/, 'tab')
       await press(page, /Yusuf Demir/, 'link')
       await press(open(page, 'Yusuf Demir'), 'Check out')
       await later(() => room.innerText()).not.toMatch(/Yusuf Demir/)
@@ -437,6 +437,8 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
         await card.getByRole('button', { name: 'Next' }).click()
         await soon(() => card.innerText()).toMatch(new RegExp(`${i} of 9`))
         seen.push(new URL(page.url()).pathname.replace('/demo/', ''))
+        // What it talks about has to be in the window, also where the page is longer than that.
+        if (i === 2 && device === 'computer') await soon(() => page.locator('[data-guide="first"]').evaluate(el => el.getBoundingClientRect().bottom < innerHeight && el.getBoundingClientRect().top > 0)).toBe(true)
       }
       expect(seen).toEqual(['today', 'today', 'housekeeping', 'calendar', 'messages', 'prices', 'record', 'today'])
       expect(await card.innerText()).toMatch(/That is all, Maya/)
@@ -452,7 +454,8 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
       await soon(() => card.innerText()).toMatch(/1 of 9/)
       await page.keyboard.press('Escape')
       await soon(() => card.count()).toBe(0)
-      expect(await page.locator('[inert]').count()).toBe(0)
+      // The page before fades for a moment, and nobody can press it.
+      await soon(() => page.locator('[inert]').count()).toBe(0)
     },
     120,
   )
@@ -724,7 +727,7 @@ describe.each(['computer', 'phone'] as const)('on a %s', device => {
     }
     await watch('a page', () => press(page, device === 'computer' ? /^Bookings/ : 'New booking', device === 'computer' ? 'link' : 'button'))
     await v.go('/demo/today')
-    await watch('a tab', () => press(page, /^Leaving/, 'tab'))
+    await watch('a tab', () => press(page, /^Departures/, 'tab'))
     await watch('a guest', () => press(page, /Yusuf Demir/, 'link'))
     await watch('closed', () => page.keyboard.press('Escape'))
     await watch('an answer', () => v.ask('who still has to pay'))

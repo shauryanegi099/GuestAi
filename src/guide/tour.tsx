@@ -93,6 +93,21 @@ export default function Tour() {
   useEffect(() => {
     if (places.get().page !== stop.page || Object.keys(places.get().params).some(k => ['b', 'room', 'new', 'line'].includes(k))) places.go(stop.page)
     window.scrollTo(0, 0)
+    // What stands further down a page comes into view, and the page goes back to its top afterwards.
+    let back = () => {}
+    const frame = requestAnimationFrame(() => {
+      if (!stop.at || first(stop.at)) return
+      const el = document.querySelector(`[data-guide="${stop.at}"]`)
+      const box = el?.parentElement?.closest('[data-guide="work"]')
+      if (!el || !box) return
+      const was = box.scrollTop
+      el.scrollIntoView({ block: 'center' })
+      back = () => void (box.scrollTop = was)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      back()
+    }
   }, [places, stop])
 
   // Everything else waits. Whoever goes on with the keyboard stays in the card.

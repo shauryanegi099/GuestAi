@@ -10,8 +10,8 @@ export interface Stop {
   title: string
   text: string
 }
-const HOTEL: Stop = { page: 'today', at: null, title: 'Your hotel, right now', text: 'Every window is a room. Amber is taken, green is free, blue is being cleaned, and grey is closed.' }
-const FIRST: Stop = { page: 'today', at: 'first', title: 'The light shows what comes first', text: 'I look through everything and put the most important thing here. One press, and it is done.' }
+const HOTEL: Stop = { page: 'rooms', at: null, title: 'Your hotel, right now', text: 'Every window is a room. Amber is taken, green is free, blue is being cleaned, and grey is closed.' }
+const FIRST: Stop = { page: 'today', at: 'first', title: 'Here I say what comes first', text: 'I look through everything and put the most important thing here. One press, and it is done.' }
 const BOX: Stop = { page: 'today', at: 'box', title: 'Here you talk to me', text: 'Type it or say it in your own words, such as "Who leaves tomorrow?". Before I change anything I show you what I will do, and you say yes.' }
 const CALENDAR: Stop = { page: 'calendar', at: 'sheet', title: 'Every booking on one sheet', text: 'Drag a guest to another room or to other nights. Press an empty night, and you have begun a new booking.' }
 const CLEANING: Stop = { page: 'housekeeping', at: 'work', title: 'The cleaning is in order', text: 'Rooms for guests who arrive today come first. Your cleaners see the same list on their phones.' }

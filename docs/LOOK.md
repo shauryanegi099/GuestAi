@@ -11,8 +11,8 @@ The pictures in `design/images`, one folder up, show it. This page is what count
 ## 1. The rules that hold everywhere
 
 1. **One light, one dark button.** Both are in the same place: at the thing to do next. Everything else is quiet.
-2. **White** (`#FFFFFF`) is the only surface. What lies on it is what you are working on: the one card on Today, an open booking, the conversation with a guest, the box. Everything else stands directly on the ground (`#F6F4F3`). A white card has corners of 24 and the soft shadow `--card`. There is one on a page, never a grid of them. The calendar is the one exception: it is a sheet, see section 5.
-3. **The light always comes from a room of the real 3D hotel.** On Rooms the room is on the left and its light falls to the right. On Today, in a panel on every other page, and on a phone, the room is on top and its light falls down. If nothing concerns a room, there is no beam, only the surface.
+2. **White** (`#FFFFFF`) is the only surface. What lies on it is what you are working on: the one card on Today, an open booking, the conversation with a guest, the box. Everything else stands directly on the ground (`#F6F4F3`). A white card has corners of 24 and the soft shadow `--card`. There is one on a page, never a grid of them. Two pages are exceptions: Today is a dashboard and the calendar is a sheet, see section 5.
+3. **The light always comes from a room of the real 3D hotel.** On Rooms the room is on the left and its light falls to the right. In a panel on every other page, and on a phone, the room is on top and its light falls down. If nothing concerns a room, there is no beam, only the surface.
 4. **Amber, green, blue and dark grey mean room states, never anything else.** Late, wrong, chosen, new, focus and links are said with words, weight and place. There is no red.
 5. **Full colour only where the light is.** Rooms in the light are strong, everything else is calm (the pale tones below).
 6. **Words first.** Every state, every colour and every movement is also said in words. The picture never has to be understood.
@@ -61,7 +61,6 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 | `--gap` between columns | 40 | 32 | 24 | 20 |
 | `--ai` the column of Guest AI | 400 | 372 | 320 | full |
 | Head of the page | 64 | 64 | 64 | 52 |
-| The card on Today | 92 | 80 | as high as needed | as high as needed |
 | Row in a list | 34 | 30 | 34 | 60, two lines |
 
 - **Alignment is the only frame.** Everything on a page stands on at most four vertical lines, and the same things on two pages stand on the same line. Text begins exactly at `--edge`. A button that needs room around its words hangs over the edge by its own padding, so that its words stand on the line.
@@ -85,9 +84,9 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 
 ### Two kinds of pages
 
-**Today and Rooms: the hotel is the page.** The building stands large on the right (Today) or in the middle (Rooms), comes out of the ground without an edge, and the words stand beside and below it. Opening a booking or a room is a journey: the view travels into that room, the room is then large on the left, its light falls to the right, and the booking stands in it. What was a list becomes a short list at the bottom left, so the next guest is one press away. Closing travels back.
+**Rooms: the hotel is the page.** The building stands large in the middle, comes out of the ground without an edge, and the words stand beside and below it. Opening a booking or a room is a journey: the view travels into that room, the room is then large on the left, its light falls to the right, and the booking stands in it. What was a list becomes a short list at the bottom left, so the next guest is one press away. Closing travels back.
 
-**Today reads from top to bottom and has nothing at its side:** the hotel with the headline and four small numbers below each other, then one white card with the one thing that needs somebody (what it is, why, the button that says what it does, Details, Not now, and the others in a menu), then the lists as one line of words with their numbers, then a table with rows of 60 px (56 on a laptop): guest, time, room, what is missing.
+**Today is a dashboard** (since 2 January 2027, because the hotel's owner finds the order of Cloudbeds simpler). It has no 3D hotel. At the left the date and a ring with tonight's occupancy, beside them a card with one number for arrivals, departures, in-house, stayovers, bookings, cancellations and bookings without a room, and below the numbers the guests behind the chosen one: guest, room and whether it is clean, stay, and one button. Under it the one thing that Guest AI suggests, as a calm line, and then the next two weeks. The arrows at the top show another day. It is the one page with several white cards, thin outlines, and a blue (`--blue` in `today.module.css`) for what can be pressed and what is chosen. A filled button does it at once. An outlined one means that something is missing, and opens the booking that says what.
 
 **The chat (Ask AI) is a page of its own:** a column of 760 px in the middle, the box below it, what a person said at the right, what Guest AI says without a frame. Papers stand in it as white sheets with a button that prints them. Before the first sentence it shows sentences that work right now.
 

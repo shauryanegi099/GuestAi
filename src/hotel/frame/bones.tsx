@@ -12,7 +12,7 @@ const between = ([from, long]: string[]) => ({ '--from': from, '--long': long })
 
 /** words: a sentence in the place of the headline, if there is something to say. */
 export function HotelBones({ page = 'today', words }: { page?: Screen; words?: string }) {
-  const kind = page === 'today' || page === 'rooms' ? 'hotel' : page === 'calendar' || page === 'prices' ? 'sheet' : 'list'
+  const kind = page === 'today' ? 'board' : page === 'rooms' ? 'hotel' : page === 'calendar' || page === 'prices' ? 'sheet' : 'list'
   const outline = (
     <Bones className={s.page} data-bones={kind}>
       <div className={s.head}>
@@ -25,7 +25,26 @@ export function HotelBones({ page = 'today', words }: { page?: Screen; words?: s
         <Bone w={72} className={s.find} />
         <Bone w={110} className={s.new} />
       </div>
-      {kind === 'hotel' ? (
+      {kind === 'board' ? (
+        <div className={s.board}>
+          {words ? <span className={s.says}>{words}</span> : <Bone w={176} h={28} round={8} className={s.says} />}
+          <div className={s.side}>
+            <div />
+            <div />
+          </div>
+          <div className={s.sheets}>
+            <div>
+              <div className={s.tiles}>
+                {Array.from({ length: 7 }, (_, i) => (
+                  <Bone key={i} w="auto" h={74} round={8} />
+                ))}
+              </div>
+              <Lines many={4} high={70} />
+            </div>
+            <div />
+          </div>
+        </div>
+      ) : kind === 'hotel' ? (
         <div className={s.hotel}>
           <Rooms className={s.house} />
           <div className={s.lead}>

@@ -1,102 +1,355 @@
-/* docs/LOOK.md. From top to bottom: the hotel with a few numbers, the one thing that needs somebody, and a table with much space. Nothing stands beside anything else. */
+/* docs/LOOK.md, "Today is a dashboard". White cards on the ground: the day and the ring at the left, the guests at the right, the next two weeks below. */
 .today {
-  --cols: minmax(220px, 1.5fr) minmax(90px, 0.7fr) minmax(180px, 1.3fr) minmax(130px, 0.8fr) 170px;
-  position: relative;
-  /* The hotel lies under the words, and it still takes every press that hits no word. */
-  isolation: isolate;
-  display: grid;
-  grid-template: 'lead' auto 'now' auto 'tabs' auto 'list' 1fr / minmax(0, 1fr);
-  min-height: calc(100svh - var(--head));
-  padding: 0 var(--edge) 130px;
+  /* Only this page has a blue for what can be pressed and for what is chosen. */
+  --blue: #2b62f0;
+  --blue-deep: #1f4fcb;
+  --blue-pale: #eaf0ff;
+  --green: #2fbf9b;
+  --edge-line: rgb(var(--shade) / 0.13);
 }
-/* What scrolls below the box fades out over the whole width, as on every other page. */
-.today::after {
-  content: '';
-  position: fixed;
-  z-index: 5;
-  inset: auto 0 0;
-  height: 96px;
-  background: linear-gradient(rgb(246 244 243 / 0), var(--ground) 40px);
-  pointer-events: none;
-}
-.hotel {
-  z-index: -1;
-  top: -56px;
-  right: calc(var(--edge) * -1);
-  left: 25%;
-  height: 530px;
-}
-
-.lead {
-  grid-area: lead;
-  justify-self: start;
-  min-height: 424px;
-  padding: 30px 0 0;
-}
-.when {
-  margin-top: 16px;
-  color: var(--soft);
-}
-.counts {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  margin-top: 26px;
-}
-.count {
+.today > header {
   display: flex;
   align-items: center;
-  gap: 7px;
-  color: var(--soft);
+  justify-content: space-between;
+  height: 76px;
+  padding-top: 0;
 }
-.count b {
+.today > header h1 {
+  font-size: 32px;
+  line-height: 40px;
   font-weight: 600;
-  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.today > header > div {
+  margin: 0;
+  --press: 36px;
+}
+.today > header button,
+.steps button {
+  background: var(--light);
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+}
+/* What is open lies over the place of these. */
+@media (min-width: 721px) {
+  :global([data-open]) .today > header > div {
+    visibility: hidden;
+  }
 }
 
-/* ---- the one thing, on a white card. The light of its room falls on it. */
-.now {
-  grid-area: now;
+.board {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  /* The outline of the first cards */
+  padding-top: 1px;
+}
+.side,
+.main {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.card {
+  border-radius: 12px;
+  background: var(--light);
+  box-shadow: 0 0 0 1px var(--edge-line), 0 1px 3px rgb(var(--shade) / 0.06);
+}
+.card h2 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+/* ---- the day, and how full the hotel is */
+.date {
+  display: grid;
+  padding: 20px 22px;
+  font-size: 19px;
+  line-height: 26px;
+}
+.date b {
+  font-size: 64px;
+  line-height: 68px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--soft);
+}
+.date span:last-child {
+  color: var(--soft);
+}
+.ring {
+  position: relative;
+  width: 178px;
+  margin: 24px auto;
+}
+.ring svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke: rgb(var(--shade) / 0.11);
+  stroke-width: 3.6;
+}
+.ring circle + circle {
+  stroke: var(--green);
+  transition: stroke-dasharray 0.6s var(--settle);
+}
+.ring p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+.ring b {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.occupancy ul {
+  display: grid;
+  gap: 12px;
+  padding: 20px 22px;
+  border-top: 1px solid var(--edge-line);
+}
+.occupancy li b {
+  display: inline-block;
+  min-width: 34px;
+  font-weight: 600;
+}
+
+/* ---- the numbers of the day, and the guests behind them */
+.activity {
+  padding: 20px 24px 24px;
+}
+.tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.tile {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  min-height: 74px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  text-align: left;
+  box-shadow: inset 0 0 0 1px var(--edge-line);
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.tile > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile[aria-selected='true'] {
+  font-weight: 600;
+  background: var(--blue-pale);
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+.number {
   display: flex;
   align-items: center;
-  gap: 16px 40px;
-  min-height: 92px;
-  margin: 0;
-  padding: 18px 22px 18px 28px;
-  border-radius: 24px;
-  background: var(--light);
-  box-shadow: var(--card);
+  gap: 8px;
 }
-/* The card is the lit surface itself: the light of the room ends on it. */
-.now > [data-pool] {
-  inset: 0;
-  opacity: 0;
+.number b {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+}
+.number i {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  font-style: normal;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
+  text-align: center;
+  background: var(--blue);
+  color: var(--light);
+}
+.line {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.15fr) minmax(140px, 1.25fr) minmax(138px, 1fr) 176px 108px;
+  align-items: center;
+  column-gap: 16px;
+  padding: 0 14px;
+}
+.heads {
+  min-height: 42px;
+  border-radius: 8px;
+  font-weight: 600;
+  background: rgb(var(--shade) / 0.055);
+}
+.heads button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  min-height: 32px;
+  font-weight: 600;
+}
+.heads svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.45;
+}
+.heads [aria-pressed='true'] svg {
+  color: var(--blue);
+  opacity: 1;
+}
+.row {
+  min-height: 78px;
+  border-bottom: 1px solid var(--edge-line);
+}
+.who,
+.cell {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-width: 0;
+}
+.who {
+  align-content: center;
+  align-self: stretch;
+}
+.who > *,
+.cell > span:first-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who b {
+  font-weight: 600;
+}
+.who span {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+.tag,
+.chips > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 22px;
+}
+.tag {
+  background: #fdebec;
+}
+.good {
+  background: #e0f5ee;
+}
+.chips {
+  display: flex;
+  gap: 5px;
+}
+.chips > span {
+  background: rgb(var(--shade) / 0.065);
+}
+.chips svg,
+.number svg {
+  width: 15px;
+  height: 15px;
+}
+.status {
+  color: var(--soft);
+}
+.status .act {
+  width: 100%;
+  padding: 0 10px;
+  background: var(--blue);
+  color: var(--light);
+  font-weight: 500;
+}
+/* Something is missing first, so this one leads to the booking. */
+.status .opens {
+  background: var(--light);
+  color: var(--blue-deep);
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+}
+.signs {
+  display: flex;
+  justify-content: flex-end;
+}
+.sign {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+.sign[data-dot]::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--occupied);
+}
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  margin-top: 14px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: rgb(var(--shade) / 0.055);
+}
+.foot b {
+  font-weight: 600;
+}
+.empty {
+  padding: 26px 14px;
+  color: var(--soft);
+}
+
+/* ---- what Guest AI suggests, as one calm line */
+.now {
+  display: flex;
+  align-items: center;
+  gap: 12px 28px;
+  min-height: 76px;
+  padding: 14px 16px 14px 24px;
 }
 .what {
   flex: 1;
   min-width: 0;
 }
 .what h2 {
-  font-size: 19px;
-  line-height: 26px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  line-height: 22px;
 }
 .what > p {
-  max-width: 860px;
-  color: var(--soft);
   display: -webkit-box;
   overflow: hidden;
+  color: var(--soft);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
-  text-wrap: pretty;
 }
 .details {
   display: grid;
   gap: 12px;
   justify-items: start;
   max-width: 780px;
-  margin-top: 14px;
+  margin-top: 12px;
   white-space: pre-line;
 }
 .details li + li {
@@ -106,7 +359,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .also {
   color: var(--soft);
@@ -136,158 +389,142 @@
   }
 }
 
-/* ---- the lists, each with its number */
-.tabs {
-  grid-area: tabs;
-  margin: 30px 0 10px -12px;
+/* ---- the next two weeks */
+.forecast {
+  grid-column: 1 / -1;
+  padding: 20px 24px 22px;
 }
-
-.list {
-  grid-area: list;
-}
-.line {
-  position: relative;
-  display: grid;
-  grid-template-columns: var(--cols);
-  align-items: center;
-  column-gap: 24px;
-  min-height: 60px;
-}
-.line:focus-visible {
-  outline-offset: -2px;
-  border-radius: 10px;
-}
-.heads {
-  min-height: 34px;
-  font-size: 13px;
-  color: var(--soft);
-}
-.heads button {
+.forecast header {
   display: flex;
   align-items: center;
-  gap: 4px;
-  width: max-content;
-  min-height: 30px;
+  justify-content: space-between;
 }
-.heads svg {
-  width: 13px;
-  height: 13px;
+.steps {
+  display: flex;
+  gap: 6px;
 }
-.row {
-  position: relative;
-  border-top: 1px solid rgb(var(--shade) / 0.12);
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0 24px;
 }
-.row::before {
-  content: '';
-  position: absolute;
-  inset: 0 -16px;
-  border-radius: 10px;
-  background: var(--light);
-  opacity: 0;
-  transition: opacity 0.25s;
+.figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 128px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--edge-line);
 }
-.cell {
-  display: grid;
-  min-width: 0;
-}
-.cell > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cell > :last-child:not(.room) {
+.figures dt {
   font-size: 13px;
   line-height: 18px;
   color: var(--soft);
 }
-.row b,
-.room,
-.urgent {
+.figures dd {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
   font-weight: 600;
 }
-.open {
+.bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.bars a {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  font-size: 13px;
+  line-height: 18px;
   white-space: nowrap;
+  border-radius: 8px;
 }
-.act {
+.bars i {
+  position: relative;
+  width: 100%;
+  height: 120px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgb(var(--shade) / 0.065);
+}
+.bars i::after {
+  content: '';
   position: absolute;
-  z-index: 1;
-  top: 50%;
-  right: 0;
-  min-width: 146px;
-  margin-top: -14px;
-  opacity: 0;
-  --quiet: rgb(var(--shade) / 0.08);
-  --quiet-hover: rgb(var(--shade) / 0.14);
+  inset: 0;
+  background: var(--green);
+  transform: scaleY(var(--full));
+  transform-origin: 0 100%;
+  transition: transform 0.4s var(--settle);
 }
-.always .act,
-.row:focus-within .act {
-  opacity: 1;
-}
-.gone {
+.bars span:last-child {
   color: var(--soft);
 }
-.gone .open {
-  color: var(--ink);
-}
-.empty {
-  padding: 16px 0;
-  color: var(--soft);
-}
-.all {
-  margin: 8px 0 0 -14px;
-}
+
 @media (hover: hover) {
-  .count:hover,
-  .heads button:hover {
-    color: var(--ink);
+  .tile:hover:not([aria-selected='true']) {
+    background: var(--blue-pale);
   }
-  .row:hover::before {
-    opacity: 0.7;
+  .who:hover b {
+    color: var(--blue-deep);
   }
-  .row:hover .act {
-    opacity: 1;
+  .status .act:hover:not(.opens) {
+    background: var(--blue-deep);
   }
-}
-.row:focus-within::before {
-  opacity: 0.7;
-}
-.row:active::before {
-  opacity: 1;
+  .status .opens:hover {
+    background: var(--blue-pale);
+  }
+  .sign:hover {
+    background: rgb(var(--shade) / 0.075);
+  }
+  .bars a:hover i {
+    background: rgb(var(--shade) / 0.13);
+  }
 }
 
 @media (max-width: 1380px), (max-height: 850px) {
-  .hotel {
-    top: -48px;
-    height: 440px;
+  .today > header {
+    height: 64px;
   }
-  .lead {
-    min-height: 344px;
-    padding-top: 20px;
+  .board,
+  .side,
+  .main {
+    gap: 18px;
   }
-  .when {
-    margin-top: 12px;
+  .board {
+    grid-template-columns: 216px minmax(0, 1fr);
   }
-  .counts {
-    gap: 6px;
-    margin-top: 18px;
+  .activity {
+    padding: 16px 18px 18px;
   }
-  .now {
-    min-height: 80px;
-    padding: 14px 18px 14px 24px;
+  .tiles {
+    gap: 8px;
   }
-  .tabs {
-    margin: 20px 0 8px -12px;
+  .tile {
+    padding: 9px 10px;
   }
-  .line:not(.heads) {
-    min-height: 56px;
+  .ring {
+    width: 158px;
+    margin: 18px auto;
+  }
+  .row {
+    min-height: 70px;
   }
 }
-@media (max-width: 1140px) {
-  .hotel {
-    left: 30%;
+@media (max-width: 1240px) {
+  .tiles {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .today {
-    --cols: minmax(180px, 1.4fr) 90px minmax(130px, 1fr) 120px;
+  .line {
+    grid-template-columns: minmax(110px, 1fr) minmax(110px, 1fr) 138px 160px;
+    column-gap: 12px;
+  }
+  .signs {
+    display: none;
   }
   .now {
     flex-wrap: wrap;
@@ -296,44 +533,42 @@
     flex-basis: 100%;
   }
 }
+@media (max-width: 960px) {
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 @media (max-width: 720px) {
-  .today {
-    --cols: minmax(0, 1fr) auto;
-    grid-template: 'lead' auto 'hotel' 186px 'now' auto 'tabs' auto 'list' 1fr / minmax(0, 1fr);
-    padding-bottom: calc(var(--dock-high) + 24px);
-  }
-  .today::after {
-    content: none;
-  }
-  .hotel {
-    position: relative;
-    grid-area: hotel;
-    inset: auto;
+  .today > header {
     height: auto;
-    margin: 0 calc(var(--edge) * -1);
   }
-  .lead {
-    min-height: 0;
-    padding: 6px 0 0;
+  .today > header > div {
+    width: auto;
+    --press: 44px;
   }
-  .offer {
-    flex-wrap: wrap;
+  .side {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .tabs {
-    margin: 10px calc(var(--edge) * -1);
+  .tiles {
+    grid-template-columns: 1fr 1fr;
   }
-  .heads,
-  .act {
+  .heads {
     display: none;
   }
   .line {
-    row-gap: 2px;
-    padding: 10px 0;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+    padding: 14px 0;
   }
-  .always .act {
-    display: inline-flex;
-    position: relative;
-    top: 0;
-    margin: 0 0 10px;
+  .offer,
+  .forecast header {
+    flex-wrap: wrap;
+  }
+  .bars {
+    overflow-x: auto;
+    grid-auto-columns: 48px;
   }
 }

@@ -1,112 +1,107 @@
 'use client'
-// Today: who comes and who leaves, and the one thing that needs somebody now. The front desk works on this page all day.
-import { useMemo, useState } from 'react'
-import { longDay, sayTime } from '@/core/days'
-import { count } from '@/core/words'
+// Today: the dashboard of the front desk. The day and how full the hotel is at the left, who comes and goes at the right, what Guest AI suggests, and the next two weeks.
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { partsOf, longDay, monthName, weekdayName, type Day } from '@/core/days'
+import { HORIZON } from '@/core/types'
+import { Button } from '@/ui/button'
 import { cx } from '@/ui/cx'
-import { Glass } from '@/ui/glass'
-import { Tabs, type Tab as OneTab } from '@/ui/tabs'
-import { useKept, useLook, useMe, useOpen } from '../../app'
-import { fillsTheCorner } from '../../building/drawing'
-import { Go } from '../../frame/go'
-import { Home } from '../../theatre/hall'
-import type { Scene } from '../../theatre/theatre'
-import { brief } from '../../open/room/state'
-import { scaleEnd } from '../../parts/day'
-import { Over } from '../../parts/over'
-import { NIGHTS, roomsOn, sizes, type Sort, type Tab } from './lists'
-import { List, Nights } from './list'
-import { Now } from './now'
+import { Icon } from '@/ui/icon'
+import { useLook, useNights } from '../../app'
 import { useCards } from '../../parts/use-cards'
+import { Work } from '../../parts/work'
+import { useNumbers } from '../reports/numbers'
+import { Activity } from './activity'
+import { Forecast } from './forecast'
+import { Now } from './now'
 import s from './today.module.css'
 
-const STATES = [
-  { state: 'occupied', long: 'occupied' },
-  { state: 'available', long: 'available' },
-  { state: 'service', long: 'being prepared' },
-  { state: 'closed', long: 'closed' },
-] as const
-
-const some = (n: number, does: string) => `${n || 'No one'} ${does}`
+/** So many days back the browser knows everything. */
+const BACK = 30
+/** The ring is drawn with a length of 100. */
+const RADIUS = 100 / (2 * Math.PI)
 
 export function Today() {
   const look = useLook()
-  const me = useMe()
-  const open = useOpen()
   const { lit, others, choose, later } = useCards()
-  const [tab, setTab] = useKept<Tab>('today tab', 'arriving')
-  const [sort, setSort] = useKept<Sort>('today sort', 'time')
-  const [night, setNight] = useState<number | null>(null)
-  const next = look.arriving()[0] ?? null
-  // The light falls out of the room it is about: of the card, or of the next guest.
-  const about = lit ? (lit.show.booking ? look.roomOf(look.booking(lit.show.booking)!)?.id : lit.show.rooms?.[0]) : next && look.roomOf(next)?.id
-  const lamp = about ?? null
-  const many = useMemo(() => sizes(look), [look])
-  // Whoever points at another night sees that night, in the building and in the numbers beside it.
-  const counts = look.counts(night ?? undefined)
-  const sold = look.night(night ?? look.today)
-  const to = scaleEnd(look)
-  const scene: Scene = { shot: { kind: 'building' }, lamp: night === null ? lamp : null, ...(night !== null && { rooms: roomsOn(look, night) }) }
-
-  const TABS: (OneTab<Tab> & { always?: boolean })[] = [
-    { key: 'missed', text: 'Did not come' },
-    { key: 'arriving', text: 'Arriving', always: true },
-    { key: 'leaving', text: 'Leaving', always: true },
-    { key: 'staying', text: 'Staying', always: true },
-    { key: 'new', text: 'New', always: true },
-    { key: 'unplaced', text: 'No room yet' },
-    { key: 'cancelled', text: 'Cancelled' },
-    { key: 'nights', text: 'Next nights', always: true },
-  ]
-  // A list that has just become empty stays until somebody looks at another one.
-  const tabs = TABS.filter(t => t.always || many[t.key] > 0 || t.key === tab).map(({ key, text }) => ({ key, text, count: key === 'nights' ? NIGHTS : many[key] }))
-  const quiet = !many.arriving && !many.leaving
-  const fresh = look.h.all('bookings').length === 0
+  const [chosen, setChosen] = useState<Day | null>(null)
+  const day = chosen ?? look.today
+  const go = (to: Day) => setChosen(to === look.today ? null : to)
+  // The key for today: from another day back to this one first.
+  const back = useEffectEvent((e: Event) => {
+    if (chosen === null) return
+    e.preventDefault()
+    setChosen(null)
+  })
+  useEffect(() => {
+    const on = (e: Event) => back(e)
+    window.addEventListener('guest-ai:today', on)
+    return () => window.removeEventListener('guest-ai:today', on)
+  }, [])
+  useNights(chosen, chosen === null ? null : chosen + 1)
   return (
-    <div className={cx(s.today, fillsTheCorner(look.hotel.building) && s.fills)}>
-      <Home data-guide="hotel" className={s.hotel} scene={scene} bind={{ hover: true, pick: true }} onRoom={open.room} waits />
-      <Over says={id => brief(look, look.room(id)!, me, night)} />
-      <section className={s.lead}>
-        <h1 className="answer large">
-          {fresh ? (
-            <>
-              Your hotel <br />
-              is ready
-            </>
-          ) : quiet ? (
-            <>
-              Everyone is <br />
-              where they should be
-            </>
-          ) : (
-            <>
-              {some(many.arriving, 'arriving')}, <br />
-              {some(many.leaving, 'leaving').toLowerCase()}
-            </>
-          )}
-        </h1>
-        <p className={s.when}>
-          {night === null ? `${longDay(look.today)}, ${sayTime(look.time)}` : `Night of ${longDay(night)}`}
-          <br />
-          <span>{fresh ? `${count(sold.free, 'room')} ${sold.free === 1 ? 'is' : 'are'} free tonight` : `${sold.sold} of ${sold.total} rooms sold${night === null ? ' tonight' : ''}`}</span>
-        </p>
-        <ul className={s.counts} aria-label={night === null ? 'Rooms now' : 'Rooms that night'}>
-          {STATES.map(({ state, long }) => (
-            <li key={state}>
-              <Go to="rooms" params={{ state }} className={s.count}>
-                <Glass state={state} size="dot" />
-                <b>{counts[state]}</b> {long}
-              </Go>
-            </li>
-          ))}
-        </ul>
-      </section>
+    <Work
+      className={s.today}
+      title="Dashboard"
+      controls={
+        <>
+          <Button round aria-label="The day before" why={day <= look.today - BACK ? 'Older days are in Reports.' : null} onClick={() => go(day - 1)}>
+            <Icon name="back" />
+          </Button>
+          <Button onClick={() => setChosen(null)}>
+            <Icon name="day" />
+            {chosen === null ? 'Today' : 'Back to today'}
+          </Button>
+          <Button round aria-label="The day after" why={day >= look.today + HORIZON - 1 ? 'Nobody can book further ahead than this.' : null} onClick={() => go(day + 1)}>
+            <Icon name="next" />
+          </Button>
+        </>
+      }
+    >
+      <div className={s.board}>
+        <aside className={s.side}>
+          <p data-rise="" className={cx(s.card, s.date)} aria-label={longDay(day, look.today)} role="status">
+            <span>{weekdayName(day)}</span>
+            <b>{partsOf(day).date}</b>
+            <span>{monthName(day)}</span>
+          </p>
+          <Occupancy day={day} />
+        </aside>
+        <div className={s.main}>
+          <Activity day={day} />
+          <Now card={lit} others={others} guest={look.arriving()[0] ?? null} onLater={later} onChoose={choose} />
+        </div>
+        <Forecast />
+      </div>
+    </Work>
+  )
+}
 
-      <Now card={lit} others={others} guest={next} room={lamp} onLater={later} onChoose={choose} />
-      <Tabs id="today" label="Guests" className={s.tabs} tabs={tabs} value={tab} onChange={setTab} />
-      <section id="today-panel" role="tabpanel" aria-labelledby={`today-${tab}`} className={s.list}>
-        {tab === 'nights' ? <Nights look={look} onPoint={setNight} /> : <List key={tab} tab={tab} to={to} sort={sort} onSort={setSort} />}
-      </section>
-    </div>
+/** How full the hotel is that night. */
+function Occupancy({ day }: { day: Day }) {
+  const { report } = useNumbers(useMemo(() => ({ from: day, to: day + 1 }), [day]))
+  const n = report?.days[0]
+  const open = n ? n.rooms - n.closed : 0
+  const full = n && open > 0 ? Math.min(1, n.sold / open) : 0
+  const rows: [number, string][] = n ? [[n.rooms, 'Rooms'], [n.sold, 'Booked'], [Math.max(0, open - n.sold), 'Free'], [n.closed, 'Out of service']] : []
+  return (
+    <section data-rise="" className={cx(s.card, s.occupancy)} aria-label="Occupancy">
+      <div className={s.ring}>
+        <svg viewBox="0 0 38 38" aria-hidden="true">
+          <circle cx="19" cy="19" r={RADIUS} />
+          <circle cx="19" cy="19" r={RADIUS} strokeDasharray={`${full * 100} 100`} />
+        </svg>
+        <p>
+          <b>{(full * 100).toFixed(2)}%</b>
+          <span>Occupancy</span>
+        </p>
+      </div>
+      <ul>
+        {rows.map(([many, text]) => (
+          <li key={text}>
+            <b>{many}</b> {text}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

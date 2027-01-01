@@ -1,13 +1,12 @@
 'use client'
-// The one thing that needs somebody now, as one calm line on a white card: what is the matter and what would be done, and the button for it. Everything else is one press away.
+// The one thing that needs somebody now, as one calm line on a white card below the guests: what is the matter and what would be done, and the button for it. Everything else is one press away.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { sayTime } from '@/core/days'
-import type { Booking, Id } from '@/core/types'
+import type { Booking } from '@/core/types'
 import { Button, buttonClass } from '@/ui/button'
 import { cx } from '@/ui/cx'
 import { Menu } from '@/ui/float'
 import { Icon } from '@/ui/icon'
-import { Lit } from '@/ui/lit'
 import { useDark, useLook, useOpen } from '../../app'
 import type { Card } from '../../cards'
 import { Go } from '../../frame/go'
@@ -16,16 +15,14 @@ import { useChanged } from '../../parts/changed'
 import { canCheckIn, checkIn, sentence } from '../../parts/guest'
 import { useUnder } from '../../parts/under'
 import { useOffer } from '../../parts/use-cards'
-import { useFall } from '../../theatre/hall'
 import s from './today.module.css'
 
-export function Now({ card, others, guest, room, onLater, onChoose }: { card: Card | null; others: readonly Card[]; guest: Booking | null; room: Id | null; onLater(card: Card): void; onChoose(id: string): void }) {
+export function Now({ card, others, guest, onLater, onChoose }: { card: Card | null; others: readonly Card[]; guest: Booking | null; onLater(card: Card): void; onChoose(id: string): void }) {
   const look = useLook()
   const el = useRef<HTMLElement>(null)
   const acts = useRef<HTMLDivElement>(null)
   const offer = useOffer(card)
   const under = useUnder(acts)
-  useFall(el, room)
   const what = card?.id ?? guest?.id ?? 'nothing'
   const comes = useChanged(what)
   /** The one that is unfolded. */
@@ -41,11 +38,12 @@ export function Now({ card, others, guest, room, onLater, onChoose }: { card: Ca
     if (inside.current && document.activeElement === document.body) el.current?.querySelector<HTMLElement>('[data-go]')?.focus({ preventScroll: true })
   }, [what])
   return (
-    <Lit
+    <section
       ref={el}
       id="now"
       data-guide="first"
-      className={s.now}
+      data-rise=""
+      className={cx(s.card, s.now)}
       aria-label="Needs you now"
       onFocus={() => {
         inside.current = true
@@ -89,7 +87,7 @@ export function Now({ card, others, guest, room, onLater, onChoose }: { card: Ca
           />
         )}
       </div>
-    </Lit>
+    </section>
   )
 }
 

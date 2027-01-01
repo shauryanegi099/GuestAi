@@ -85,7 +85,7 @@ export function Frame() {
         To the box
       </button>
       <Hall opens={me.hotelId} />
-      <div className={s.frame} data-kind={page === 'today' || page === 'rooms' ? 'hotel' : 'work'} data-page={page ?? undefined} data-open={open ?? undefined}>
+      <div className={s.frame} data-kind={page === 'rooms' ? 'hotel' : 'work'} data-page={page ?? undefined} data-open={open ?? undefined}>
         <Head />
         <main ref={main} className={s.main} tabIndex={-1} aria-label={page ? NAMES[page] : undefined}>
           {Screen && <Screen key={`${page} ${loads}`} />}
