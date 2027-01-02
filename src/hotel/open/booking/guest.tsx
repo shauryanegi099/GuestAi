@@ -2,6 +2,7 @@
 // Who they are and how to reach them. Every field saves itself.
 import { useMemo, useState } from 'react'
 import { step } from '@/core/jobs'
+import { homeName, readHome } from '@/core/places'
 import { readCount, readEmail, readName, readPhone } from '@/core/read'
 import { SOURCES, STATUS, type Booking } from '@/core/types'
 import { Button } from '@/ui/button'
@@ -33,6 +34,7 @@ export function Guest({ b }: { b: Booking }) {
         <Saves label="Name" className={s.wide} autoComplete="off" now={g.name} read={t => readName(t)} steps={name => [step('editGuest', { guest: g.id, name })]} />
         <Saves label="Email" type="email" autoComplete="off" now={g.email} read={t => readEmail(t)} steps={email => [step('editGuest', { guest: g.id, email })]} />
         <Saves label="Phone" type="tel" autoComplete="off" now={g.phone} read={readPhone} steps={phone => [step('editGuest', { guest: g.id, phone })]} />
+        <Saves label="Home" className={s.wide} autoComplete="off" placeholder="State or country" now={homeName(g.home || '')} read={readHome} steps={home => [step('editGuest', { guest: g.id, home })]} />
         {open && (
           <>
             <Saves

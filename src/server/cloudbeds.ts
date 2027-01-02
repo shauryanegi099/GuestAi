@@ -3,7 +3,7 @@
 import 'server-only'
 import { iso, type Day } from '@/core/days'
 import type { Moved } from '@/core/moved'
-import { bookingFrom, closedFrom, dirtyFrom, hotelFrom, isLast, notesFrom, ratesFrom, rows, usualPrices, type Closed, type Rated, type Theirs } from '@/move/cloudbeds'
+import { bookingFrom, closedFrom, dirtyFrom, hotelFrom, isLast, itemsFrom, notesFrom, ratesFrom, rows, taxesFrom, usualPrices, type Closed, type Item, type Levies, type Rated, type Theirs } from '@/move/cloudbeds'
 import { noKey } from '@/move/key'
 import { PRACTICE } from '@/move/practice'
 import { practice } from './practice'
@@ -216,4 +216,19 @@ export async function theirCleaning(key: string, hotel: string): Promise<Got<str
   const raw = r.value.flatMap(rows)
   odd('getHousekeepingStatus', raw, raw.filter(x => x['roomCondition']).length)
   return { ok: true, value: dirtyFrom(raw, hotel) }
+}
+/** An account can have several hotels. Where they do not take the question for one of them, it is the one of the key. */
+const ofHotel = (key: string, name: string, hotel: string) => (hotel ? more(key, name, { propertyID: hotel }, {}) : more(key, name, {}))
+/** types: the ids of all room types there. A tax can be for some of them only. */
+export async function theirTaxes(key: string, o: { hotel: string; currency: string; types: readonly string[]; today: Day }): Promise<Got<Levies>> {
+  const r = await ofHotel(key, 'getTaxesAndFees', o.hotel)
+  if (!r.ok) return r
+  odd('getTaxesAndFees', rows(r.value.data), rows(r.value.data).filter(t => t['name'] && t['amountType']).length)
+  return { ok: true, value: taxesFrom(r.value.data, o.currency, o.types, o.today) }
+}
+export async function theirItems(key: string, o: { hotel: string; currency: string }): Promise<Got<Item[]>> {
+  const r = await ofHotel(key, 'getItems', o.hotel)
+  if (!r.ok) return r
+  odd('getItems', rows(r.value.data), rows(r.value.data).filter(x => x['name']).length)
+  return { ok: true, value: itemsFrom(r.value.data, o.currency) }
 }

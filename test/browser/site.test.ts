@@ -757,6 +757,70 @@ describe('on a computer', () => {
     await press(page, /^Undo/)
     await soon(newest).toMatch(/^Undone: .*Callum Reid/)
   })
+  visit('computer', 'an answer with a map, and the whole hotel leaves and comes back', async v => {
+    const { page, newest } = v
+    await v.demo()
+    await v.go('/demo/chat')
+    const say = async (words: string) => {
+      await page.locator('#box').click()
+      await page.keyboard.type(words)
+      await page.keyboard.press('Enter')
+    }
+    await say('Where do most of our guests come from?')
+    const map = page.getByRole('img', { name: /^A map of the US\. Most guests come from / })
+    await map.waitFor()
+    expect(await map.locator('span').count()).toBe(51)
+    expect(await map.locator('[data-lit]').count()).toBeGreaterThan(5)
+    // It is saved with the chat.
+    await page.waitForTimeout(800)
+    await page.reload()
+    await map.waitFor()
+
+    await say('Remove everyone from the hotel')
+    await page.getByRole('button', { name: /^Check out \d+ guests$/ }).click()
+    await soon(newest).toMatch(/^Checked out .+ Checked out /)
+    await v.go('/demo/today')
+    const inside = page.getByRole('tab', { name: /^In-house/ })
+    await soon(() => inside.innerText()).toMatch(/\s0$/)
+    await page.getByRole('button', { name: 'Undo' }).first().click()
+    await soon(() => inside.innerText()).not.toMatch(/\s0$/)
+    expect(await newest()).not.toMatch(/^Checked out .+ Checked out /)
+  })
+
+  visit('computer', 'other nights in the hand', async v => {
+    const { page, newest } = v
+    await v.demo()
+    await v.go('/demo/calendar')
+    const night = (await page.locator('[data-head]').first().boundingBox())!.width
+    const of = (name: string) => page.locator('[data-bar]').filter({ hasText: name }).first()
+    const carry = async (name: string, dx: number, dy: number, then?: () => Promise<void>) => {
+      const bar = of(name)
+      await still(bar)
+      const box = (await bar.boundingBox())!
+      await page.mouse.move(box.x + box.width - 30, box.y + 12)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width - 30 + dx, box.y + 12 + dy, { steps: 12 })
+      await page.waitForTimeout(250)
+      await then?.()
+      await page.mouse.up()
+      return box
+    }
+    const says = page.locator('[class*=says]').first()
+    // One night later, without a room as before. The price of the new nights is said before anybody lets go.
+    const was = await carry('Callum Reid', night, 3, () => soon(() => says.innerText()).toMatch(/ to .*(Adds|Takes off|Same price)/))
+    await soon(newest).toMatch(/^Changed Callum Reid's dates/)
+    await soon(async () => Math.round(((await of('Callum Reid').boundingBox())!.x - was.x) / night)).toBe(1)
+    // A slip of the hand: one press takes it back.
+    await press(page, /^Undo/)
+    await soon(newest).toMatch(/^Undone: Changed Callum Reid's dates/)
+    await soon(async () => Math.round(((await of('Callum Reid').boundingBox())!.x - was.x) / night)).toBe(0)
+    // A hand that drifts a little changes no nights, and somebody who is here already has come.
+    const before = await newest()
+    await carry('Callum Reid', 25, 3)
+    await carry('Elena Ruiz', 2 * night, 3, () => soon(() => says.innerText()).toMatch(/is here already, so the day they came stays/))
+    await page.waitForTimeout(400)
+    expect(await newest()).toBe(before)
+  })
   visit('computer', 'the calendar gives everybody a room, and the chat makes a paper', async v => {
     const { page, newest } = v
     await v.demo()

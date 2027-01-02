@@ -2,6 +2,7 @@
 import 'server-only'
 import { shortDate, type Day } from '@/core/days'
 import { step, type Step } from '@/core/jobs'
+import { taxesNow } from '@/core/jobs/costs'
 import { squash } from '@/core/jobs/kit'
 import { Look } from '@/core/look'
 import { bookingsIn, outsideOf, statusOf, type Moved } from '@/core/moved'
@@ -9,7 +10,8 @@ import { readEmail } from '@/core/read'
 import { run, type Done } from '@/core/run'
 import type { HotelState } from '@/core/state'
 import type { Change, Id } from '@/core/types'
-import { count, list } from '@/core/words'
+import { count, list, sameName } from '@/core/words'
+import type { Behind, Levied, Sold } from '@/move/cloudbeds'
 import type { Me } from './accounts'
 import { db, within, type Db } from './db'
 import { save } from './hotel'
@@ -152,10 +154,20 @@ export interface Rest {
   /** What a night costs, and how long somebody has to stay at least. */
   rates: readonly { type: Id; day: Day; cents: number; least: number }[]
   dirty: readonly Id[]
+  taxes: readonly Levied[]
+  extras: readonly Sold[]
+}
+/** behind: what the hotel could not take, and why. */
+export interface Came {
+  closed: number
+  nights: number
+  taxes: number
+  extras: number
+  behind: Behind[]
 }
 /** Each thing by itself: a room that cannot be closed, because somebody sleeps in it, does not stop the others. In the record it is one line, and all of it can be taken back together. */
-export async function takeRest(me: Me, a: Rest, purses: Purses): Promise<{ ok: true; closed: number; nights: number } | { ok: false; error: string }> {
-  let told = { closed: 0, nights: 0 }
+export async function takeRest(me: Me, a: Rest, purses: Purses): Promise<({ ok: true } & Came) | { ok: false; error: string }> {
+  let told: Came = { closed: 0, nights: 0, taxes: 0, extras: 0, behind: [] }
   const r = await inTurn(purses, busily =>
     save({
       hotelId: me.hotelId, seed: a.seed, by: me,
@@ -163,9 +175,14 @@ export async function takeRest(me: Me, a: Rest, purses: Purses): Promise<{ ok: t
         busily(() => {
           const l = Look.at(h, now)
           const [nights, prepare] = [new Set<Day>(), new Set<Id>()]
-          told = { closed: 0, nights: 0 }
+          told = { closed: 0, nights: 0, taxes: 0, extras: 0, behind: [] }
+          // A hotel that charges taxes already would charge them twice, under two names.
+          const taxes = taxesNow(l).length ? [] : a.taxes
+          const extras = a.extras.filter(x => !l.hotel.extras.some(e => sameName(e.name, x.name)))
           const types = [...new Set(a.rates.map(x => x.type))].filter(t => l.h.get('types', t))
           const steps: Step[] = [
+            ...taxes.map(t => step('setTax', { ...t, tax: null, from: l.today })),
+            ...extras.map(x => step('setExtra', { ...x, extra: null, per: 'once', online: false })),
             ...a.closed.map(c => step('block', { room: c.room, from: Math.max(c.from, l.today), to: c.to, why: c.why.slice(0, 80) || 'Closed' })),
             ...types.map(type => step('setPrice', { cells: a.rates.filter(x => x.type === type && x.day >= l.today).map(x => ({ type, day: x.day, cents: x.cents })) })),
             ...types.flatMap(type => {
@@ -179,10 +196,15 @@ export async function takeRest(me: Me, a: Rest, purses: Purses): Promise<{ ok: t
           const done: Done[] = []
           steps.forEach((s, i) => {
             const o = run(state, [s], { now, by, seed: `${a.seed}-${i + 1}` })
-            if (!o.ok) return
+            if (!o.ok) {
+              if (s.job === 'setTax' || s.job === 'setExtra') told.behind.push({ name: s.args.name, why: o.error })
+              return
+            }
             state = o.state
             done.push(...o.done)
             if (s.job === 'block') told.closed++
+            if (s.job === 'setTax') told.taxes++
+            if (s.job === 'setExtra') told.extras++
             for (const c of o.changes) {
               if (s.job === 'setPrice' && c.t === 'rates') nights.add((c.now ?? c.was)!.day)
               if (s.job === 'clean') prepare.add(c.id)
@@ -190,6 +212,8 @@ export async function takeRest(me: Me, a: Rest, purses: Purses): Promise<{ ok: t
           })
           told.nights = nights.size
           const parts = [
+            told.taxes && count(told.taxes, 'tax', 'taxes'),
+            told.extras && count(told.extras, 'extra'),
             told.closed && count(told.closed, 'closed room'),
             nights.size && `the ${nights.size === 1 ? 'price' : 'prices'} of ${count(nights.size, 'night')}`,
             prepare.size && `${count(prepare.size, 'room')} to clean`,

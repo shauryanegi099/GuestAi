@@ -12,6 +12,7 @@ import type { Exchange, Plan } from '../conversation'
 import { fromDraft, keyOf } from '../open/new/form'
 import { useMark } from '../parts/mark'
 import { Papers } from '../parts/paper'
+import { Homes } from '../parts/homes'
 import { stageFor, stageOf } from '../scene'
 import { opens } from '../shows'
 import { keyName } from './keys'
@@ -124,6 +125,7 @@ function Body({ x }: { x: Exchange }) {
   return (
     <>
       {r.say && <Say live>{r.say}</Say>}
+      {r.map && <Homes map={r.map} />}
       {!!r.papers?.length && <Papers asks={r.papers} />}
       {!!r.rows?.length && <Rows x={x} rows={r.rows} />}
       <Choose x={x} choices={r.choose} />

@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEve
 import Link from 'next/link'
 import { useStore } from 'zustand'
 import { fromIso } from '@/core/days'
+import { movesBills, taxesNow } from '@/core/jobs/costs'
 import { currencyNames } from '@/core/money'
-import { count, list, upperFirst } from '@/core/words'
+import { taxText } from '@/core/tax'
+import { count, list, sameName, upperFirst } from '@/core/words'
 import { bagFrom } from '@/move/bag'
 import { fitter, tellOf, unknownIn } from '@/move/fit'
-import { asker, freshIn, gapsIn, Mover, type Bag, type Moving } from '@/move/mover'
+import type { Behind } from '@/move/cloudbeds'
+import { asker, costsText, freshIn, gapsIn, Mover, type Bag, type Moving } from '@/move/mover'
 import { Way, WhereIsTheKey } from '@/move/where'
 import m from '@/move/move.module.css'
 import { Button, buttonClass } from '@/ui/button'
@@ -166,7 +169,13 @@ function Ready({ mover, now, bag }: { mover: Mover; now: Moving; bag: Bag }) {
   const day = (iso: string) => look.day(fromIso(iso)!)
   const nowhere = plain.rooms.reduce((n, r) => n + r.now, 0)
   const nights = new Set(bag.rates.map(r => r.day)).size
-  const more = list([bag.closed.length ? count(bag.closed.length, 'closed room') : '', nights ? `the prices of ${count(nights, 'night')}` : '', bag.dirty.length ? `${count(bag.dirty.length, 'room')} to clean` : ''].filter(Boolean))
+  // What the hotel charges here already stays, and nothing stands there twice.
+  const own = taxesNow(look).length > 0
+  const taxes = own ? [] : bag.taxes
+  const extras = bag.extras.filter(x => !look.hotel.extras.some(e => sameName(e.name, x.name)))
+  const bills = useMemo(() => movesBills(look, [...look.hotel.taxes, ...taxes.map((t, i) => ({ ...t, id: `new${i}`, from: look.today, until: null }))]).bookings, [look, own, bag]) // eslint-disable-line react-hooks/exhaustive-deps -- the taxes follow from these
+  const replaces = bag.closed.length + nights + bag.dirty.length > 0
+  const more = list([bag.closed.length ? count(bag.closed.length, 'closed room') : '', nights ? `the prices of ${count(nights, 'night')}` : '', bag.dirty.length ? `${count(bag.dirty.length, 'room')} to clean` : '', costsText(taxes.length, extras.length)].filter(Boolean))
   return (
     <>
       <p className="name">
@@ -184,6 +193,12 @@ function Ready({ mover, now, bag }: { mover: Mover; now: Moving; bag: Bag }) {
           </li>
         )}
         {more && !known && <li>{told.bookings ? `Also ${more}` : upperFirst(more)}.</li>}
+        {taxes.length > 0 && now.rest && (
+          <li>
+            From tonight on {taxes.length === 1 ? 'this tax is' : 'these taxes are'} charged: {list(taxes.map(t => taxText(t, look.hotel.currency)))}. Bookings that come over keep the sum they had{bills > 0 && `, and ${count(bills, 'booking')} made here ${bills === 1 ? 'gets' : 'get'} a new one`}.
+          </li>
+        )}
+        {own && bag.taxes.length > 0 && now.rest && <li>The taxes of this hotel stay as they are here.</li>}
         {known > 0 && <li>{known === told.bookings ? 'All of them' : known} {known === 1 ? 'is' : 'are'} here already and {known === 1 ? 'stays' : 'stay'} as {known === 1 ? 'it is' : 'they are'}.</li>}
         {gapsIn(bag) && <li>{gapsIn(bag)}{(told.bookings > 0 || more) && ' Everything else comes over.'}</li>}
         {bag.unclear.length > 0 && (
@@ -202,6 +217,7 @@ function Ready({ mover, now, bag }: { mover: Mover; now: Moving; bag: Bag }) {
           </li>
         )}
       </ul>
+      {now.rest && !other && <Stays all={bag.behind} />}
       {plain.types.length > 0 && !other && (
         <div className={m.asks}>
           {plain.types.map(u => (
@@ -211,7 +227,7 @@ function Ready({ mover, now, bag }: { mover: Mover; now: Moving; bag: Bag }) {
       )}
       {((more && known > 0) || (told.open > 0 && known < told.bookings)) && !other && (
         <div className={m.asks}>
-          {more && known > 0 && <Switch text={`${upperFirst(list([bag.closed.length && 'closed rooms', bag.rates.length && 'prices'].filter(x => typeof x === 'string'))) || 'Rooms to clean'} too`} second={`${more.replace(/^./, c => c.toUpperCase())}. They replace what is here now.`} on={now.rest} onChange={mover.withRest} />}
+          {more && known > 0 && <Switch text={`${upperFirst(list([bag.closed.length && 'closed rooms', bag.rates.length && 'prices', costsText(taxes.length, extras.length)].filter((x): x is string => typeof x === 'string' && !!x))) || 'Rooms to clean'} too`} second={`${more.replace(/^./, c => c.toUpperCase())}.${replaces ? ' Prices and closed rooms replace what is here now.' : ''}`} on={now.rest} onChange={mover.withRest} />}
           {told.open > 0 && known < told.bookings && <Switch text="Close old balances" second={`${told.open === 1 ? 'One stay that is over still has' : `${told.open} stays that are over still have`} something open. With this it counts as settled in ${bag.from}, and nobody is reminded of it.`} on={now.settle} onChange={mover.settle} />}
         </div>
       )}
@@ -235,12 +251,31 @@ function Ready({ mover, now, bag }: { mover: Mover; now: Moving; bag: Bag }) {
   )
 }
 
+/** Taxes and extras that cannot be charged here in the same way. Whoever knows the hotel decides about them. */
+function Stays({ all }: { all: readonly Behind[] }) {
+  if (!all.length) return null
+  return (
+    <section className={s.section}>
+      <p className="soft">{all.length === 1 ? 'One tax or extra does not come over' : `${all.length} taxes or extras do not come over`}. Add {all.length === 1 ? 'it' : 'them'} here yourself</p>
+      <ul className={m.names}>
+        {all.slice(0, FEW).map((x, i) => (
+          <li key={i}>
+            <span>{x.name}</span>
+            <span className="soft">{x.why}</span>
+          </li>
+        ))}
+        {all.length > FEW && <li className="soft">And {all.length - FEW} more.</li>}
+      </ul>
+    </section>
+  )
+}
+
 const FEW = 40
 function Done({ mover, now, error }: { mover: Mover; now: Moving; error: string | null }) {
   const look = useLook()
   const dark = useDark('page')
   const { places } = useApp()
-  const { brought, known, left, differs, closed, nights } = now.result
+  const { brought, known, left, differs, closed, nights, taxes, extras, behind } = now.result
   const from = now.bag?.from ?? 'there'
   return (
     <>
@@ -255,8 +290,17 @@ function Done({ mover, now, error }: { mover: Mover; now: Moving; error: string 
           </li>
         )}
         {known > 0 && <li>{known === 1 ? 'One was' : `${known} were`} here already.</li>}
+        {taxes + extras > 0 && (
+          <li>
+            {upperFirst(costsText(taxes, extras))} {taxes + extras === 1 ? 'is' : 'are'} in place.{' '}
+            <Go to="settings" params={{ part: taxes ? 'taxes' : 'extras' }} className={s.link}>
+              Look at {taxes + extras === 1 ? 'it' : 'them'}
+            </Go>
+          </li>
+        )}
         {(closed > 0 || nights > 0) && <li>{list([...(closed ? [`${count(closed, 'room')} ${closed === 1 ? 'is' : 'are'} closed as before`] : []), ...(nights ? [`the prices of the coming year are in place`] : [])]).replace(/^./, c => c.toUpperCase())}.</li>}
       </ul>
+      <Stays all={behind} />
       {left.length > 0 && (
         <section className={s.section}>
           <p className="soft">{left.length === 1 ? 'One could not come' : `${left.length} could not come`}</p>

@@ -154,7 +154,8 @@
 .card {
   width: 300px;
   margin-top: 34px;
-  animation: come 0.32s 0.1s var(--settle) both;
+  /* It waits until the hotel has gone past. */
+  animation: come 0.4s 0.5s var(--settle) both;
 }
 .cardSays > div {
   font-size: 17px;

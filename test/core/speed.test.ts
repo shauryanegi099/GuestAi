@@ -36,7 +36,7 @@ function large(): HotelState {
       const to = from + d.int(1, 6)
       const status = to < today || (to === today && n % 2) ? 'out' : from < today ? 'in' : 'booked'
       const [id, at] = [`b${n}`, NOW - 86_400_000 * 30]
-      guests.push({ id: `g${n}`, name: `Guest${n % 900} Family${n}`, email: `g${n}@example.com`, phone: '', forgotten: false })
+      guests.push({ id: `g${n}`, name: `Guest${n % 900} Family${n}`, email: `g${n}@example.com`, phone: '', home: '', forgotten: false })
       const prices = Array.from({ length: to - from }, () => 12_000)
       bookings.push({ id, ref: 5000 + n, guestId: `g${n}`, status, typeId: r.typeId, from, to, people: 2, eta: 960, source: 'Phone', prices, idSeen: status !== 'booked', madeAt: at, inAt: status === 'booked' ? null : at, outAt: status === 'out' ? at : null, endedAt: null, bookedTo: null, letOff: false, waitingSince: null, leaveBy: null, outside: null, leadId: null, taxedNights: 0, taxFree: '' })
       stays.push({ id: `s${n}`, roomId: r.id, bookingId: id, from, to, reason: '' })

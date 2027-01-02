@@ -5,8 +5,8 @@ import { dayOf } from '@/core/days'
 import { Look } from '@/core/look'
 import { run } from '@/core/run'
 import type { HotelState } from '@/core/state'
-import { barOn, barsIn, barsOf, beside, DAYS, freeAround, ghostsOf, headOf, isShown, nightAt, nightSays, nobodyIn, onlyOf, proposed, rowsOf, saysOf, stays, titleOf, walk, wordOf, type At } from '@/hotel/screens/calendar/grid'
-import { fitting, moveTo, saidBy } from '@/hotel/parts/moving'
+import { barOn, barsIn, barsOf, beside, DAYS, freeAround, ghostsOf, headOf, isShown, nightAt, nightSays, nobodyIn, onlyOf, proposed, pulledBy, rowsOf, saysOf, stays, titleOf, walk, wordOf, type At } from '@/hotel/screens/calendar/grid'
+import { fitting, fittingThen, moveTo, saidBy, saidThen, shiftOf, shiftTo } from '@/hotel/parts/moving'
 import { ROOM } from '@/hotel/screens/calendar/carry'
 import { nameIn } from '@/hotel/screens/calendar/names'
 import { leanOf } from '@/hotel/screens/calendar/sight'
@@ -89,6 +89,55 @@ describe('the calendar', () => {
       expect(places.map(p => [p.room, p.text])).toEqual([[id, l.name(b)]])
       expect(leaving.has(b.id)).toBe(!!l.roomOf(b) && b.status === 'booked')
     }
+  })
+  it('holds on to the first night, then goes from night to night without trembling', () => {
+    for (const col of [30, 44, 78, 120]) {
+      // On the way to a room further down the hand drifts a little, and nobody gets other nights for that.
+      for (const px of [0, 12, -30, 43]) expect(pulledBy(px / col, col, 0), `${px} of ${col}`).toBe(0)
+      for (const way of [1, -1]) {
+        expect(pulledBy(way * Math.max(0.8, 45 / col), col, 0)).toBe(way * Math.max(1, Math.round(45 / col)))
+        expect(pulledBy(way * 3.1, col, way)).toBe(way * 3)
+        expect([1.45, 1.55, 1.45].reduce((was, x) => pulledBy(way * x, col, was), way)).toBe(way)
+        expect(Object.is(pulledBy(way * 0.1, col, way), 0)).toBe(true)
+      }
+    }
+  })
+  it.each(HOTELS)('moves a guest of %s only to nights they can have, and says what that costs', (_, make) => {
+    const l = Look.at(make(), NOW)
+    const open = l.h.all('bookings').filter(b => (b.status === 'booked' || b.status === 'in') && b.to > l.today).slice(0, 40)
+    const [seen, end] = [{ moved: 0, more: 0, refused: 0 }, l.today + 400]
+    for (const b of open) for (const by of [-60, -2, -1, 1, 2, 5, 9000]) {
+      const far = shiftOf(l, b, by, end)
+      if (b.status === 'in') {
+        expect(far).toBe(0)
+        continue
+      }
+      expect(b.from + far >= l.today || far === 0, `${l.name(b)} by ${by}`).toBe(true)
+      expect(b.to + far).toBeLessThanOrEqual(Math.max(end, b.to))
+      if (!far) continue
+      const fit = fittingThen(l, b, far)
+      const own = l.roomOf(b)
+      for (const r of [...l.rooms.filter(x => fit.has(x.id)).slice(0, 3), ...l.rooms.filter(x => !fit.has(x.id)).slice(0, 2), ...(own ? [own] : [null])]) {
+        const o = run(l.h, [shiftTo(b, far, r?.id ?? null)], { now: NOW, by: LENA, seed: 'x' })
+        if (r) expect(o.ok, `${l.name(b)} by ${far} in ${r.number}: ${o.ok ? '' : o.error}`).toBe(fit.has(r.id))
+        const said = saidThen(l, b, far, r, o)
+        expect(said).not.toMatch(/undefined|null|NaN| {2}|\.\./)
+        if (!o.ok) {
+          seen.refused++
+          expect(said).toBe(o.error)
+          continue
+        }
+        const then = Look.at(o.state, NOW)
+        const after = then.booking(b.id)!
+        expect([after.from, after.to]).toEqual([b.from + far, b.to + far])
+        expect(then.roomOf(after)?.id).toBe(r?.id)
+        const more = then.bill(after).charged - l.bill(b).charged
+        expect(said).toContain(more ? `${more > 0 ? 'Adds' : 'Takes off'} ${l.money(Math.abs(more))}.` : 'Same price.')
+        seen.moved++
+        if (more) seen.more++
+      }
+    }
+    if (make === demo) for (const n of Object.values(seen)) expect(n).toBeGreaterThan(5)
   })
   it.each(HOTELS)('leads the keyboard through %s, from every place to the next and back', (_, make) => {
     const l = Look.at(make(), NOW)

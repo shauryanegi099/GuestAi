@@ -1,7 +1,8 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { amountText, CURRENCIES, money } from '@/core/money'
-import { emailHint, readCount, readEmail, readMoney, readName, readPassword, readPercent, readPhone, readText, type Read } from '@/core/read'
+import { percentText } from '@/core/tax'
+import { emailHint, readCount, readEmail, readMoney, readName, readPassword, readPercent, readPhone, readRate, readText, type Read } from '@/core/read'
 
 const got = <T>(r: Read<T>) => (r.ok ? r.value : r.error)
 
@@ -92,4 +93,11 @@ describe('what people type', () => {
       }
     }), { numRuns: 4000 })
   })
+})
+
+it('a percentage of a tax is read to the last of its three digits', () => {
+  const ok: [string, number][] = [['6', 6000], ['8.875', 8875], ['6,25%', 6250], ['6.5 percent', 6500], ['0.125', 125], ['100', 100_000], ['+7', 7000], ['6.', 6000], ['6.8750', 6875]]
+  for (const [t, n] of ok) expect(readRate(t), t).toEqual({ ok: true, value: n })
+  for (const t of ['', '%', '0', '-6', '6.8755', '100.001', '1000', 'six', '6 7', '1e3', '9'.repeat(500)]) expect(readRate(t).ok, t.slice(0, 20)).toBe(false)
+  for (let n = 1; n <= 100_000; n += 37) expect(readRate(percentText(n))).toEqual({ ok: true, value: n })
 })

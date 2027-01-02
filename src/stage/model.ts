@@ -1,5 +1,5 @@
-// The building itself: white boxes, champagne roofs, thin glass roofs, the ground and a few trees. All of it is a handful of draw calls.
-import { Group, Vector2, Vector4, type BufferGeometry } from 'three'
+// The building itself: white lacquer, roofs of polished copper, clear windows, thin glass roofs, a floor that shows it all as a polished stone does, and a few trees of glass. All of it is a handful of draw calls.
+import { Group, type Mesh, Vector2, Vector4, type BufferGeometry } from 'three'
 import type { LiveBoard } from './board'
 import { GONE, TOP } from './deal'
 import { BAKE_FACE, BOX, CAST, COMMON, WINGS } from './glsl'
@@ -161,14 +161,16 @@ vec3 window(vec3 wall, vec2 p, vec2 h, vec3 v, float deep, vec2 bars, float seed
   vec3 reveal = wall * (0.80 + 0.24 * low - 0.26 * high);
   /* Glass: a pale sky above, the ground below, and a soft shadow under the lintel. */
   float t = clamp(q.y / h.y * 0.5 + 0.5, 0.0, 1.0);
-  vec3 day = mix(uBack * vec3(0.60, 0.585, 0.605), uBack * vec3(0.80, 0.80, 0.84), smoothstep(0.0, 0.9, t) * 0.75) * (0.55 + 0.45 * light);
+  vec3 day = mix(vec3(0.115, 0.125, 0.150), vec3(0.300, 0.335, 0.395), smoothstep(-0.1, 1.0, t)) * (0.6 + 0.4 * light);
+  /* The bright sky lies on it as one slanted gleam. */
+  float slant = q.x / h.x * 0.55 + q.y / h.y * 0.45 + 0.3 * (seed - 0.5);
+  day += vec3(0.24, 0.26, 0.29) * light * smoothstep(-0.05, 0.05, slant) * smoothstep(1.1, 0.0, slant);
   day *= 1.0 - 0.22 * smoothstep(0.62, 1.0, t);
   float edge = pow(1.0 - clamp(v.z, 0.0, 1.0), 3.0);
   day = mix(day, uBack * 1.05 * light, 0.65 * edge);
   day = mix(day, vec3(1.35, 0.95, 0.60) * (0.90 + 0.16 * t), on);
   vec2 cell = abs(fract(q / (2.0 * h) * bars + 0.5) - 0.5) * 2.0 * h / bars;
-  float bar = max(bars.x > 1.5 ? 1.0 - inside(0.035 - cell.x) : 0.0, bars.y > 1.5 ? 1.0 - inside(0.035 - cell.y) : 0.0);
-  bar = 1.0 - (1.0 - (bars.x > 1.5 ? inside(cell.x - 0.035) : 0.0)) * (1.0 - (bars.y > 1.5 ? inside(cell.y - 0.035) : 0.0));
+  float bar = 1.0 - (1.0 - (bars.x > 1.5 ? inside(cell.x - 0.035) : 0.0)) * (1.0 - (bars.y > 1.5 ? inside(cell.y - 0.035) : 0.0));
   vec3 c = mix(reveal, mix(day, wall * 0.98, bar), glass);
   return mix(wall, c, near);
 }
@@ -191,7 +193,14 @@ void main() {
   vec3 glow = glowAt(vP, level) * vMore.z;
   if (level < 0.5) glow += spill(vP) * 0.6;
   vec3 c = base * light * uQuiet + base * glow * (vFace < 0.5 ? 1.0 : 0.55);
-  if (vMake > 1.5 && vMake < 2.5) c = keep(c);
+  vec3 back = reflect(-see, n);
+  float gloss = fresnel(n, see, 5.0);
+  if (vMake > 1.5 && vMake < 2.5) c = keep(c / base * base * base * vec3(0.98, 0.93, 0.90) * 0.74 + mix(base * base, base, 0.62) * vec3(1.05, 1.0, 0.96) * 0.80 * studio(vP, back) * (0.35 + 0.65 * l.x) * uQuiet);
+  else {
+    /* White lacquer: it takes the light of the page at a flat angle, and its round edges catch the sun. */
+    c = mix(c, around(back), 0.03 + 0.42 * gloss);
+    c += base * uSunE * l.y * 0.9 * glint(n, see, 46.0) + base * 0.07 * studio(vP, back) * l.x * uQuiet;
+  }
 
   if (vMake > 2.5) {
     /* A quiet pool. The water lies lower than its border, so one looks over the edge at the inner side and down onto the water. What moves on it are the same fine lines of light as in the free rooms. */
@@ -210,7 +219,7 @@ void main() {
     vec2 blocked = max(-(q + toSun), q + toSun - size);
     float shade = smoothstep(-0.35, 0.12, max(blocked.x, blocked.y)) * dot(uSunE, vec3(0.7));
     float deep = smoothstep(0.0, 1.0, size.x > size.y ? 1.0 - q.x / size.x : 1.0 - q.y / size.y) * smoothstep(0.0, 2.6, shore);
-    vec3 water = uBack * mix(vec3(0.950, 0.985, 1.000), vec3(0.735, 0.810, 0.850), deep);
+    vec3 water = uBack * mix(vec3(0.800, 0.945, 0.965), vec3(0.480, 0.745, 0.805), deep);
     /* The sun draws a net of fine bright lines on the bottom. */
     float net = lightNet(q * 0.50 + 3.0, uTime * 0.30, 0.50 * max(length(dFdx(q)), length(dFdy(q))));
     water *= light * (1.0 - 0.26 * shade) * mix(1.0, uQuiet, 0.5);
@@ -396,6 +405,8 @@ flat in vec4 vMore;
 flat in float vPart;
 flat in vec2 vHalf;
 out vec4 result;
+/* Along the ridge, on the ground. */
+vec3 roofAlong(vec3 p) { vec3 a = normalize(cross(vN, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0)); return a; }
 void main() {
   vec3 n = normalize(vN);
   vec3 l = vPart > 7.5 ? vec3(0.9, 0.0, 0.0) : baked(vTile / uLightSize);
@@ -427,7 +438,21 @@ void main() {
     float ridge = smoothstep(0.34, 0.1, vHalf.y - vRun.y) * step(0.3, vMore.z);
     c += 0.05 * ridge * light;
   }
-  if (!wall) c = keep(c);
+  vec3 see = normalize(uEye - vP);
+  if (!wall) {
+    /* Polished metal. Every sheet between two seams is bent a little, so each of them catches the lights of the studio in its own way. */
+    float wave = vPart < 1.5 ? sin(6.2832 * fract(vRun.x / (small ? 1.05 : 1.44))) * smoothstep(0.62, 0.2, fwidth(vRun.x)) : 0.0;
+    vec3 along = roofAlong(vP), m = normalize(n + along * 0.0018 * wave);
+    vec3 back = reflect(-see, m);
+    float open = 0.35 + 0.65 * l.x;
+    /* Metal has no colour of its own in the shade: it is as bright as what it shows. */
+    vec3 deep = base * base * vec3(0.98, 0.93, 0.90);
+    float shine = studio(vP, back), rise = clamp(vRun.y / max(vHalf.y, 0.1), 0.0, 1.0);
+    c = c / base * deep * (0.66 + 0.12 * rise) + mix(deep, base, 0.62) * vec3(1.05, 1.0, 0.96) * 0.80 * shine * open * uQuiet;
+    c = mix(c, around(back) * mix(base, vec3(1.0), 0.25) * open, 0.55 * fresnel(m, see, 5.0));
+    c += base * uSunE * l.y * 0.7 * glint(m, see, 30.0);
+    c = keep(c);
+  } else c = mix(c, around(reflect(-see, n)), 0.03 + 0.42 * fresnel(n, see, 5.0));
   result = vec4(paint(c, 1.0 - 0.6 * l.x * l.y), vMore.x);
 }`
 const ROOF_CAST = /* glsl */ `
@@ -552,7 +577,9 @@ void main() {
   float f = fresnel(n, v, 5.0);
   /* Clear panes that only show themselves where the sky glances off them. */
   vec3 r = around(reflect(-v, n));
-  float pane = 0.04 + 0.26 * f;
+  float gleam = studio(vP, reflect(-v, n));
+  r += 0.35 * gleam * uQuiet;
+  float pane = 0.05 + 0.30 * f + 0.16 * gleam;
   float strut;
   if (vSize.w < 0.5) {
     float bay = vRafters.y;
@@ -609,6 +636,10 @@ uniform vec2 uFeetWalls[${FEET}];
 /* All of them together, and whether one of them is see-through at the moment. */
 uniform vec4 uSite;
 uniform float uThin;
+uniform sampler2D uMirror;
+uniform vec2 uMirrorPart;
+uniform float uMirrored;
+uniform mat4 uView;
 in vec3 vP;
 out vec4 result;
 /* Four samples that together make a very smooth curve. */
@@ -646,6 +677,29 @@ vec4 breath(vec3 see) {
   all.a *= 0.20 + 0.45 * pow(1.0 - r.y, 3.0);
   return all;
 }
+/* The polished floor: the hotel upside down, clear at the foot of a wall and softer with every metre. Returns by how much the floor changes: 1 is none at all, so that open ground stays exactly the page. */
+vec3 polished() {
+  float near = 0.0, far = 1e3;
+  for (int i = 0; i < ${FEET}; i++) {
+    if (uFeetWalls[i].y < 0.004) break;
+    float d = length(max(max(uFeet[i].xy - vP.xz, vP.xz - uFeet[i].zw), 0.0));
+    near = max(near, uFeetWalls[i].y * exp(-d / 9.5) * smoothstep(34.0, 18.0, d));
+    far = min(far, d);
+  }
+  float k = 0.58 * near * uMirrored;
+  if (k < 0.003) return vec3(1.0);
+  vec4 lens = uView * vec4(vP, 1.0);
+  vec2 at = (lens.xy / lens.w * 0.5 + 0.5) * uMirrorPart, size = vec2(textureSize(uMirror, 0));
+  /* So many of its dots are as wide as the blur at this place. */
+  float wide = (0.02 + 0.085 * far) / max(length(dFdx(vP.xz)), 1e-4) * 0.5;
+  float lod = clamp(log2(max(wide * 0.62, 1.0)), 0.0, 5.0);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    float r = sqrt((float(i) + 0.5) / 12.0), a = float(i) * 2.39996;
+    sum += linear(textureLod(uMirror, clamp(at + wide * r * vec2(cos(a), sin(a)) / size, vec2(0.002), uMirrorPart - 0.002), lod).rgb);
+  }
+  return mix(vec3(1.0), clamp(sum / 12.0 / uBack, 0.0, 1.25), k);
+}
 /* Whoever looks through a part that appears or dissolves sees the ground it stands on. That is as bright as open ground until the part is solid, or it would look like a dark hole. */
 float under() {
   float all = 0.0;
@@ -666,20 +720,23 @@ void main() {
   float k = e.x * e.y * (1.0 - under());
   float open = mix(1.0, clamp(t.r / max(t.g, 1e-3), 0.0, 1.0), k);
   float sun = mix(1.0, clamp(t.b, 0.0, 1.0), k);
-  open = 0.06 + 0.94 * open;
+  /* The shade right beside a wall is a little deeper than the sky alone would make it. */
+  open = 0.06 + 0.94 * open * mix(1.0, open, 0.35);
   vec3 soft = vec3(open) / (1.0 - vec3(0.60, 0.565, 0.55) * (1.0 - open));
   vec3 light = uSunE * reach(sun, open) + uSkyE * soft;
-  vec3 glow = glowAt(vP, 1.0) * k * 0.7 + spill(vP) * k;
+  vec3 glow = glowAt(vP, 1.0) * k * 0.95 + spill(vP) * k;
   float dark = 1.0 - min(light.r, min(light.g, light.b));
-  vec4 wall = breath(normalize(uEye - vP));
-  if (dark < 0.0015 && glow.r + glow.g + glow.b < 0.0015 && wall.a < 0.002) { result = vec4(uBackShown, 1.0); return; }
+  vec3 seen = uMirrored > 0.004 ? mix(vec3(1.0), polished(), 1.0 - under()) : vec3(1.0);
+  vec4 wall = uMirrored > 0.004 ? vec4(0.0) : breath(normalize(uEye - vP));
+  float shown = max(abs(seen.r - 1.0), max(abs(seen.g - 1.0), abs(seen.b - 1.0)));
+  if (dark < 0.0015 && glow.r + glow.g + glow.b < 0.0015 && wall.a < 0.002 && shown < 0.0015) { result = vec4(uBackShown, 1.0); return; }
   /* The shadow starts from exactly nothing, so nobody can see where. */
   light = mix(vec3(1.0), light, smoothstep(0.001, 0.012, dark));
   vec3 c = uBack * light + uBack * glow;
-  c = mix(c, wall.rgb, wall.a);
+  c = mix(c, wall.rgb, wall.a) * mix(vec3(1.0), seen, smoothstep(0.0, 0.006, shown));
   vec2 p = gl_FragCoord.xy + uGrain;
   /* Even the faintest shadow gets its grain, or it would end in steps. */
-  result = vec4(display(c) + (grain(p) + grain(p + 17.31) - 1.0) / 255.0 * smoothstep(0.0012, 0.004, dark + glow.r + wall.a), 1.0);
+  result = vec4(display(c) + (grain(p) + grain(p + 17.31) - 1.0) / 255.0 * smoothstep(0.0012, 0.004, dark + glow.r + wall.a + shown), 1.0);
 }`
 const GROUND_TAKE = /* glsl */ `
 precision highp float;
@@ -742,6 +799,7 @@ const TREE_FRAGMENT = /* glsl */ `
 ${COMMON}
 uniform vec4 uGround;
 uniform vec4 uGroundTile;
+uniform vec3 uEye;
 in vec3 vP;
 in vec3 vN;
 in vec2 vRoot;
@@ -766,7 +824,20 @@ void main() {
   /* A tree in the shadow of the building is still a white one: light that passes the walls reaches it. */
   float sun = wrap * mix(0.30, 1.0, smoothstep(0.05, 0.75, l.y));
   vec3 light = uSunE * (sun * 1.2 * mix(0.6, 1.0, vShade) + (1.0 - sun) * 0.8 * passed(open)) + uSkyE * (n.y * 0.14 + 0.9) * open + uGroundE * (0.34 - 0.2 * n.y) * open;
-  result = vec4(paint(uPlaster * vec3(1.0, 0.985, 0.962) * light * uQuiet, 0.6), vFade);
+  /* Solid clear glass: one sees the bright page through its middle, its sides bend in what is darker around it, light gathers low on the side away from the sun, and a window of the studio stands on it. */
+  vec3 see = normalize(uEye - vP), back = reflect(-see, n);
+  float face = clamp(dot(n, see), 0.0, 1.0), side = 1.0 - face;
+  vec3 day = mix(vec3(dot(light, vec3(0.33))), light, 0.5) * uQuiet;
+  vec3 c = uBack * mix(vec3(0.945, 0.955, 0.960), vec3(0.50, 0.545, 0.575), smoothstep(0.30, 0.92, side)) * mix(vec3(1.0), day, 0.75);
+  c *= 0.90 + 0.10 * smoothstep(0.0, 0.7, vHigh);
+  float low = max(dot(normalize(n.xz + 1e-4), -normalize(uSunDir.xz + 1e-4)), 0.0);
+  c += uSunE * mix(0.25, 1.0, l.y) * vec3(1.0, 0.93, 0.84) * 0.42 * sq(low) * smoothstep(0.55, 0.05, vHigh) * face;
+  c = mix(c, around(back) * 1.03, 0.05 + 0.75 * pow(side, 5.0));
+  vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), see));
+  float s = dot(n, across);
+  c = mix(c, vec3(1.0) * uQuiet, 0.62 * smoothstep(-0.62, -0.54, s) * smoothstep(-0.30, -0.40, s) * smoothstep(0.06, 0.16, vHigh) * smoothstep(0.92, 0.75, vHigh));
+  c += uSunE * mix(0.3, 1.0, l.y) * 0.5 * glint(n, see, 40.0);
+  result = vec4(paint(c, 0.6), vFade);
 }`
 const TREE_CAST = /* glsl */ `
 ${CAST}
@@ -826,26 +897,23 @@ function glassShape(): BufferGeometry {
   g.setIndex(index)
   return g
 }
-/** A simple white spruce: a few soft skirts, one above the other. */
+/** A tree as an architect puts it beside a model: one smooth, slender drop. */
 /** plain: only its outline, for shadows. They are soft anyway. */
 function treeShape(plain = false): BufferGeometry {
   const [position, normal, shade, index]: number[][] = [[], [], [], []] as unknown as number[][]
-  const around = plain ? 8 : 18
-  const tiers = 5
+  const around = plain ? 8 : 32
   const rings: [r: number, y: number, nr: number, ny: number, s: number][] = []
-  for (let i = 0; i < tiers; i++) {
-    // It stands on its lowest skirt.
-    const low = -0.012 + (i / tiers) * 0.88
-    const high = i === tiers - 1 ? 1 : -0.012 + ((i + 1) / tiers) * 0.88 + 0.055
-    const wide = Math.pow(1 - i / tiers, 0.86) * 0.5 + 0.035
-    const top = i === tiers - 1 ? 0.004 : (Math.pow(1 - (i + 1) / tiers, 0.86) * 0.5 + 0.035) * 0.52
-    const slope = Math.atan2(wide - top, high - low)
-    if (plain) {
-      rings.push([wide, low, 0, 1, 1], [top, high, 0, 1, 1])
-      continue
-    }
-    rings.push([wide * 0.6, low + 0.035, 0.2, -0.98, 0.25], [wide * 0.985, low, 0.5, -0.86, 0.62], [wide, low + 0.014, Math.cos(slope), Math.sin(slope), 1])
-    rings.push([mix(wide, top, 0.5) * 0.97, mix(low, high, 0.5), Math.cos(slope), Math.sin(slope), 0.86], [top, high, Math.cos(slope), Math.sin(slope), i === tiers - 1 ? 1 : 0.4])
+  // One slender drop: a round foot, the widest place just above it, and a fine tip.
+  const steps = plain ? 5 : 18
+  const outline = (t: number): [number, number] => {
+    const y = t * t * (1.6 - 0.6 * t)
+    return [0.36 * Math.pow(Math.max(0, 1 - y), 0.96) * Math.pow(ease(-0.045, 0.075, y), 0.6), y]
+  }
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const [[r, y], [r0, y0], [r1, y1]] = [outline(t), outline(Math.max(0, t - 0.01)), outline(Math.min(1, t + 0.01))]
+    const l = Math.hypot(r1 - r0, y1 - y0) || 1
+    rings.push([Math.max(r, 0.003), y, (y1 - y0) / l, (r0 - r1) / l, mix(0.55, 1, ease(0, 0.22, y))])
   }
   rings.forEach(([r, y, nr, ny, s]) => {
     for (let a = 0; a < around; a++) {
@@ -925,6 +993,8 @@ export function treesOf(plan: Plan): { x: number; z: number; high: number; wide:
 export class Model {
   readonly scene = new Group()
   readonly glass = new Group()
+  /** The floor, which shows the rest of it as a mirror does. */
+  readonly ground: Mesh
   readonly fades = new Group()
   private boxes = new Map<string, LiveBox>()
   private roofs = new Map<string, LiveRoof>()
@@ -979,7 +1049,7 @@ export class Model {
       mesh(this.boxCopies.shape.draw, material('box', { ...u, ...more }, BOX_VERTEX, BOX_FRAGMENT), 1),
       mesh(this.roofCopies.shape.draw, material('roof', { ...u, ...more }, ROOF_VERTEX, ROOF_FRAGMENT, both), 2),
       mesh(this.treeCopies.shape.draw, material('tree', { ...u, ...more }, TREE_VERTEX, TREE_FRAGMENT, both), 3),
-      mesh(flat, material('ground', { ...u, ...this.feet }, GROUND_VERTEX, GROUND_FRAGMENT), 9),
+      (this.ground = mesh(flat, material('ground', { ...u, ...this.feet }, GROUND_VERTEX, GROUND_FRAGMENT), 9)),
     )
     // Floors that fade are drawn twice: first only their depth, so that one never sees their inside.
     this.fades.add(

@@ -3,6 +3,7 @@ import { iso, sayTime, weekdayName, type Day, type Minutes } from '@/core/days'
 import { jobOf } from '@/core/jobs'
 import { taxesNow, taxSays } from '@/core/jobs/costs'
 import { nightsOf, type Look } from '@/core/look'
+import { homesOf } from '@/core/places'
 import { totals, type Paid, type Report } from '@/core/report'
 import { extraRate } from '@/core/tax'
 import { CLEAN, ROLE, STATUS, type Booking, type Entry, type Role, type Room, type Staff, type Thread } from '@/core/types'
@@ -209,5 +210,19 @@ export function hotelNow(l: Look, by: { name: string; role: Staff['role'] }, on:
     ...(b ? [`Open in front of them, or spoken about last: ${bookingLine(l, b)}`] : []),
     ...(room ? [`${b ? 'And' : 'Open in front of them, or spoken about last:'} ${roomLine(l, room)}`] : []),
     ...(thread ? [`Open in front of them: conversation ${thread.id} with ${masked(thread.name, l)}`] : []),
+  ].join('\n')
+}
+
+/** Who they are together, without a name. */
+export function guestKinds(l: Look, all: readonly Booking[]): string {
+  const { places, parts, known, unknown } = homesOf(l, all)
+  const by = new Map<string, number>()
+  for (const b of all) by.set(b.source || 'unknown', (by.get(b.source || 'unknown') ?? 0) + 1)
+  const line = (x: readonly { name: string; count: number }[]) => x.map(p => `${p.name} ${p.count}`).join(', ')
+  return [
+    `${all.length} bookings, ${all.reduce((n, b) => n + b.people, 0)} people, ${(all.reduce((n, b) => n + b.to - b.from, 0) / all.length).toFixed(1)} nights on average.`,
+    `Alone ${all.filter(b => b.people < 2).length}, two together ${all.filter(b => b.people === 2).length}, three or more ${all.filter(b => b.people > 2).length}.`,
+    `Booked through: ${line([...by].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count))}.`,
+    known ? `Live in (bookings): ${line(places)}. By part of the country: ${line(parts)}. Not known for ${unknown}.` : 'Nobody has written down where they live. editGuest can write it down.',
   ].join('\n')
 }

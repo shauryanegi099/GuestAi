@@ -301,7 +301,7 @@ describe('finding somebody', () => {
     const like = d.bookings[0]!
     const others = Array.from({ length: 300 }, (_, i) => [`${['Collin', 'Olivia', 'Hong', 'Yoong', 'Eliot'][i % 5]} ${['Lindqvist', 'Young', 'Singh', 'Molina', 'Longo', 'Wong'][i % 6]}`] as const)
     for (const [i, [name, email = '', phone = '']] of [...others, ...guests].entries()) {
-      d.guests.push({ id: `g${i}`, name, email, phone, forgotten: false })
+      d.guests.push({ id: `g${i}`, name, email, phone, home: '', forgotten: false })
       d.bookings.push({ ...like, id: `b${i}`, ref: 4000 + i, guestId: `g${i}`, status: i < 300 ? 'in' : 'out' })
     }
     return Look.at(HotelState.from(d, 1), NOW)

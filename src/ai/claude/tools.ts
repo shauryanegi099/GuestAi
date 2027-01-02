@@ -197,6 +197,17 @@ export const TOOLS: readonly Tool[] = [
     },
   }),
   tool({
+    name: 'guest_kinds', who: DESK,
+    help: 'What kind of guests they are, for everybody who is here on any of these nights or arrives then: how many come together, how long they stay, how they booked, and in which states and countries they live. For questions about where guests come from. For the last two months and everything to come.',
+    args: z.object({ from, to: until, arriving: z.boolean().optional().describe('true: only those who arrive on these days') }),
+    about: (a, l) => `where the guests come from, ${span(l, dayBy(l, a.from), dayBy(l, a.to))}`,
+    run(a, { look: l }) {
+      const [x, y] = [dayBy(l, a.from), dayBy(l, a.to)]
+      const all = l.h.all('bookings').filter(b => (b.status === 'in' || b.status === 'out' || b.status === 'booked') && b.from < y && (a.arriving ? b.from >= x : b.to > x))
+      return all.length ? view.guestKinds(l, all) : 'Nobody.'
+    },
+  }),
+  tool({
     name: 'payments', who: DESK,
     help: 'Every payment and every refund of these days, the newest first: when, how much, how, from whom, and who wrote it down. For the last two months.',
     args: z.object({ from, to: z.string().describe('The day after the last one, YYYY-MM-DD') }),

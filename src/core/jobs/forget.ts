@@ -27,7 +27,7 @@ export function typedIn(t: Table, row: object): string {
 export const isTheirs = (row: object, ids: ReadonlySet<Id>) => ['id', 'bookingId', 'threadId'].some(k => ids.has((row as Record<string, Id>)[k]!))
 /** What becomes of the rows that say who they are and what was said. */
 const LEFT: { [T in Table]?: (row: Tables[T]) => Partial<Tables[T]> } = {
-  guests: () => ({ name: FORGOTTEN, email: '', phone: '', forgotten: true }),
+  guests: () => ({ name: FORGOTTEN, email: '', phone: '', home: '', forgotten: true }),
   threads: () => ({ name: FORGOTTEN, open: false, enquiry: null, forgotten: true }),
   messages: m => ({ text: EMPTIED, ...(m.from === 'guest' && { by: FORGOTTEN }) }),
   notes: () => ({ text: EMPTIED }),

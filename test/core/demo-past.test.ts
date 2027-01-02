@@ -26,7 +26,7 @@ function story(now: number) {
   return { end, past, steps: steps.reverse() }
 }
 /** Which list a cleaner's room is on, the number of a booking and the words on a bill can differ. Everything else must be the same. */
-const FREE: Record<string, string[]> = { rooms: ['cleanerId', 'cleanOrder'], lines: ['id', 'text'], bookings: ['id', 'ref', 'guestId'], guests: ['id'], stays: ['id', 'bookingId'] }
+const FREE: Record<string, string[]> = { rooms: ['cleanerId', 'cleanOrder'], lines: ['id', 'text'], bookings: ['id', 'ref', 'guestId'], guests: ['id', 'home'], stays: ['id', 'bookingId'] }
 const plain = (changes: readonly Change[]) =>
   changes.filter(c => c.t !== 'hotel').map(c => {
     const [was, now] = [c.was, c.now].map(r => r && Object.fromEntries(Object.entries(r).filter(([k]) => !FREE[c.t]?.includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))))

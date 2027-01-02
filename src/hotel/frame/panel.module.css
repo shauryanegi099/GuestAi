@@ -21,7 +21,7 @@
   bottom: 14px;
   width: min(600px, calc(100% - var(--panel) - 30px));
   padding: 0 24px 0 var(--edge);
-  animation: come 0.32s 0.12s var(--settle) both;
+  animation: come 0.55s 0.36s var(--settle) both;
 }
 
 .panel {
@@ -50,7 +50,14 @@
   z-index: -1;
   inset: 0;
   background: linear-gradient(90deg, rgb(255 255 255 / 0), var(--light) 60px);
-  animation: light 0.6s 0.1s var(--glide) both;
+  /* A little ahead of the hotel, so that no word ever stands on it. */
+  animation: sheet calc(var(--with-for) * 0.74) var(--with) both;
+}
+/* The sheet comes in as fast as the hotel makes room for it. --sheet-from: where the last one was, if it had not left yet. */
+@keyframes sheet {
+  from {
+    transform: translateX(var(--sheet-from, 100%));
+  }
 }
 @keyframes light {
   from {
@@ -60,7 +67,7 @@
 @keyframes come {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(14px);
   }
 }
 .scroll {
@@ -74,7 +81,7 @@
   /* What scrolls fades out before it gets to the buttons. */
   -webkit-mask: linear-gradient(#000 calc(100% - 34px), transparent);
   mask: linear-gradient(#000 calc(100% - 34px), transparent);
-  animation: come 0.32s 0.12s var(--settle) both;
+  animation: come 0.55s 0.36s var(--settle) both;
 }
 .head {
   margin-right: 48px;
@@ -126,6 +133,7 @@
   width: 44px;
   height: 44px;
   border-radius: 22px;
+  animation: light 0.3s 0.36s backwards;
   transition:
     transform 0.32s var(--settle),
     background-color 0.2s;
@@ -137,7 +145,7 @@
 .foot {
   flex: none;
   padding: 12px var(--edge) calc(var(--dock-high) + var(--line-more, 0px) + 14px) calc(var(--panel-left) + 34px);
-  animation: come 0.32s 0.12s var(--settle) both;
+  animation: come 0.55s 0.36s var(--settle) both;
 }
 
 @media (max-width: 1380px), (max-height: 850px) {
@@ -223,6 +231,7 @@
   .pool,
   [data-kind='work'] .pool {
     inset: -46px 0 0;
+    animation: light 0.6s 0.1s var(--glide) both;
     background: linear-gradient(rgb(255 255 255 / 0), rgb(255 255 255 / 0.07) 12px, rgb(255 255 255 / 0.24) 24px, rgb(255 255 255 / 0.56) 36px, rgb(255 255 255 / 0.88) 46px, var(--light) 54px);
     -webkit-mask: none;
     mask: none;

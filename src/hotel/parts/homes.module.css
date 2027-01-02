@@ -1,0 +1,49 @@
+.homes {
+  margin: 4px 0 6px;
+}
+.map {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 520px;
+}
+.state {
+  grid-column: var(--x);
+  grid-row: var(--y);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.12;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--occupied) calc(var(--light) * 100%), rgb(var(--shade) / 0.07));
+  color: rgb(var(--shade) / 0.62);
+  font-size: 11px;
+  line-height: 1;
+  cursor: default;
+  transition: scale 0.18s ease-out;
+}
+.state[data-lit] {
+  color: var(--ink);
+  font-weight: 600;
+  animation: light 0.5s cubic-bezier(0.22, 1, 0.36, 1) var(--late) backwards;
+}
+.state[data-at] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 10px;
+}
+@keyframes light {
+  from {
+    background: rgb(var(--shade) / 0.07);
+    scale: 0.82;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state[data-lit] {
+    animation: none;
+  }
+}

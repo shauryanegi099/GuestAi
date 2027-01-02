@@ -2,6 +2,9 @@
 import { fromIso, iso, type Day, type Minutes } from '@/core/days'
 import { unitOf, type Cents } from '@/core/money'
 import type { Moved, MovedRoom } from '@/core/moved'
+import { homeFrom } from '@/core/places'
+import type { Tax } from '@/core/types'
+import { list } from '@/core/words'
 
 type Raw = Record<string, unknown>
 const isRaw = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -114,7 +117,7 @@ export function bookingFrom(raw: unknown, hotel = ''): Moved | null {
   const eta = minutesIn(raw['estimatedArrivalTime'])
   const [source, other] = [first(raw['sourceName'], isRaw(raw['source']) && raw['source']['name']), text(raw['thirdPartyIdentifier'])]
   return {
-    id: id.slice(0, 60), name, email: text(main['guestEmail']), phone: first(main['guestCellPhone'], main['guestPhone']), source,
+    id: id.slice(0, 60), name, email: text(main['guestEmail']), phone: first(main['guestCellPhone'], main['guestPhone']), home: homeFrom(text(main['guestState']), text(main['guestCountry'])), source,
     made: Math.max(0, momentIn(first(raw['dateCreatedUTC'], raw['dateCreated'])) ?? rooms[0]!.from * 86_400_000),
     ended: momentIn(first(raw['dateCancelledUTC'], raw['dateCancelled'])),
     // Somebody who comes at one in the morning belongs to the evening before.
@@ -175,3 +178,117 @@ export function usualPrices(rates: readonly Rated[]): Map<string, Cents> {
 }
 /** The names of the rooms that wait for somebody to clean them. */
 export const dirtyFrom = (raw: unknown, hotel = ''): string[] => mine(rows(raw), hotel).filter(r => text(r['roomCondition']) === 'dirty').map(r => text(r['roomName'])).filter(Boolean)
+
+// ---- taxes, fees and what they sell besides rooms
+/** Something that stays there, and why. */
+export interface Behind {
+  name: string
+  why: string
+}
+/** A tax or a fee, from the first night here on. */
+export type Levied = Omit<Tax, 'id' | 'from' | 'until'>
+export interface Levies {
+  taxes: Levied[]
+  behind: Behind[]
+}
+const PER: Record<string, Tax['per']> = { percentage: 'percent', fixed: 'night', fixed_per_person: 'person', fixed_per_accomodation: 'stay', fixed_per_accommodation: 'stay', fixed_per_reservation: 'stay' }
+/** Only what a bill here charges to the cent as theirs does. Everything else would be a wrong bill that nobody notices, so it stays behind and is named. types: the ids of all their room types. */
+export function taxesFrom(raw: unknown, currency: string, types: readonly string[], today: Day): Levies {
+  const all = rows(raw).filter(t => !isTrue(t['isDeleted']) && text(t['name']) && (dayIn(t['expiredAt']) ?? today + 1) > today)
+  const out: Levies = { taxes: [], behind: [] }
+  const come: { t: Raw; tax: Levied }[] = []
+  const ids = (v: unknown) => (Array.isArray(v) ? v.map(text).filter(Boolean) : [])
+  const isFee = (t: Raw) => text(t['type']) === 'fee'
+  // Fees first, because taxes can be charged on them.
+  for (const t of [...all].sort((a, b) => Number(isFee(b)) - Number(isFee(a)))) {
+    const name = text(t['name'])
+    const stays = (why: string) => void out.behind.push({ name, why })
+    const [how, on] = [text(t['amountType']), ids(t['availableFor'])]
+    const per = PER[how]
+    const percent = per === 'percent'
+    const [rooms, extras] = [on.includes('rate'), percent && on.includes('product')]
+    // One that is only for single things that somebody writes on a bill by hand.
+    if (!rooms && !on.includes('product')) continue
+    if (!rooms && !extras) stays('It is a fixed sum on extras, and here only a percentage can be charged on them.')
+    else if (!per) stays('It depends on what the night costs.')
+    else if (text(t['expiredAt'])) stays('It is about to end.')
+    else if (!always(t, today)) stays('It is only charged on some days of the year, or changes with them.')
+    else if (ids(rows(t['roomTypes']).map(r => r['roomTypeID'])).length && !types.every(id => rows(t['roomTypes']).some(r => text(r['roomTypeID']) === id))) stays('It is only charged in some types of room.')
+    else {
+      const [adult, child] = [number(t['amountAdult']), number(t['amountChild'])]
+      const amount = per === 'person' && adult !== null ? adult : number(t['amount'])
+      const value = amount === null ? null : percent ? Math.round(amount * 1000) : cents(amount, currency)
+      const most = mostOf(t, amount)
+      const inside = text(t['inclusiveOrExclusive']) === 'inclusive'
+      // Here a percentage is charged on every fee that stands beside it: on those on top when it comes on top, and on those in the price when it is in it.
+      const beside = percent && !isFee(t) ? come.filter(c => c.tax.fee && c.tax.included === inside && ((c.tax.rooms && rooms) || (c.tax.extras && extras))) : []
+      const isCharged = (c: { t: Raw }) => ids(t['feesCharged']).includes(text(c.t['feeID']))
+      const [more, less] = [beside.filter(c => !isCharged(c)), come.filter(c => c.tax.fee && isCharged(c) && !beside.includes(c) && !(percent && !inside && c.tax.included))]
+      if (per === 'person' && adult !== null && (child ?? 0) !== adult) stays('It is another sum for children than for adults.')
+      else if (how === 'fixed_per_reservation') stays('It is charged once for a booking of several rooms, and here once for every room.')
+      else if (!value || value < 0 || (percent && (Math.abs(value - amount! * 1000) > 1e-6 || value > 100_000))) stays('Its amount cannot be read.')
+      else if (most === undefined) stays('It depends on how long somebody stays.')
+      else if (ids(t['taxesCharged']).length) stays('It is charged on other taxes too.')
+      else if (more.length) stays(`Here it would also be charged on ${list(more.map(c => c.tax.name))}.`)
+      else if (less.length) stays(`Here it would not be charged on ${list(less.map(c => c.tax.name))}.`)
+      else if (percent && !inside && text(t['exclusiveBase']) === 'net' && all.some(x => text(x['inclusiveOrExclusive']) === 'inclusive')) stays('It is charged on the price without the taxes in it.')
+      else come.push({ t, tax: { name: name.slice(0, 200), per, amount: value, included: inside, fee: isFee(t), rooms: percent ? rooms : true, extras, most: per === 'stay' ? null : most } })
+    }
+  }
+  // A fee that is charged as before needs the taxes on it, and a tax without its fee would be too low: together or not at all.
+  const kept = come.filter(({ t, tax }) => {
+    const gone = ids(t['feesCharged']).filter(id => !come.some(c => text(c.t['feeID']) === id)).flatMap(id => all.filter(x => isFee(x) && text(x['feeID']) === id).map(x => text(x['name'])))
+    if (gone.length) out.behind.push({ name: tax.name, why: `It is also charged on ${list(gone)}, which stays behind.` })
+    return !gone.length
+  })
+  out.taxes = all.flatMap(t => kept.find(c => c.t === t)?.tax ?? [])
+  return out
+}
+/** It has days, and they have begun and never end, with the same sum: then it is as good as one without days. */
+function always(t: Raw, today: Day): boolean {
+  const days = rows(t['dateRanges'])
+  if (!days.length) return true
+  const [only] = days
+  const sum = number(only!['amountAdult']) ?? number(only!['amount'])
+  const [from, to] = text(only!['range']).split('/')
+  return days.length === 1 && (dayIn(from) ?? today + 1) <= today && !to && !number(only!['maxLength']) && (sum === null || sum === (number(t['amountAdult']) ?? number(t['amount'])))
+}
+/** For how many nights of a stay. null: for all of them. undefined: it is not the same for all of these. */
+function mostOf(t: Raw, amount: number | null): number | null | undefined {
+  const rules = isRaw(t['lengthOfStaySettings']) ? t['lengthOfStaySettings'] : {}
+  const spans = rows(rules['ranges'])
+  if (!spans.length) return null
+  const [only] = spans
+  const [from, to] = [number(only!['minimumNights']) ?? 0, number(only!['maximumNights'])]
+  const sum = number(only!['amountAdult']) ?? number(only!['amount'])
+  if (spans.length > 1 || from > 1 || text(rules['applicationType']) !== 'progressive_application' || (sum !== null && sum !== amount)) return undefined
+  return to === null ? null : to >= 1 && to <= 365 ? to : undefined
+}
+
+/** Something that they sell. on: the names of the taxes and fees on it. */
+export interface Item {
+  name: string
+  cents: Cents
+  on: string[]
+}
+export const itemsFrom = (raw: unknown, currency: string): Item[] =>
+  rows(raw).flatMap(x => {
+    const [name, price] = [text(x['name']), cents(x['price'], currency)]
+    // What costs nothing changes no bill, and something below zero is a discount.
+    return !name || !price || price < 0 ? [] : [{ name: name.slice(0, 200), cents: price, on: [...rows(x['taxes']).map(t => text(t['taxName'])), ...rows(x['fees']).map(f => text(f['feeName']))].filter(Boolean) }]
+  })
+export interface Sold {
+  name: string
+  price: Cents
+  taxed: boolean
+}
+/** Here all taxes on extras are charged on an extra, or none of them. */
+export function extrasFrom(items: readonly Item[], taxes: readonly Levied[]): { extras: Sold[]; behind: Behind[] } {
+  const ours = taxes.filter(t => t.extras).map(t => t.name)
+  const [extras, behind]: [Sold[], Behind[]] = [[], []]
+  for (const x of items) {
+    if (x.on.length && (x.on.some(n => !ours.includes(n)) || ours.some(n => !x.on.includes(n)))) behind.push({ name: x.name, why: 'Its taxes are not the same as those on the other extras.' })
+    else extras.push({ name: x.name, price: x.cents, taxed: x.on.length > 0 })
+  }
+  return { extras, behind }
+}

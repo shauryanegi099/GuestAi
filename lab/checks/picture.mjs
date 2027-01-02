@@ -299,14 +299,15 @@ const checks = {
         must(Math.abs(ground - 96.3) < 0.3, 'the ground has another colour than the page')
         must(Math.max(...faces) <= 95.6, 'a wall is as white as paper')
         must(small - bright >= 6, 'the dormers do not stand out from their roof')
-        must(shadow > 70, 'a shadow is too dark')
+        must(shadow > 64, 'a shadow is too dark')
         if (hour < 20) {
-          must(bright > 76 && bright < 81, 'the sunlit roof is not champagne')
-          must(bright - dark > 5, 'both sides of the roof look the same')
+          must(bright > 57 && bright < 68, 'the sunlit roof is not copper')
+          // Metal is as bright as what it shows, so in the flat light of the morning its sides come close to each other.
+          must(bright - dark > (hour === 7.5 ? 1 : 5), 'both sides of the roof look the same')
           must(ground - shadow > (hour === 7.5 ? 0.5 : 8), 'the building stands there without a shadow')
         } else {
-          must(bright > 69 && bright < 76, 'the roof at night has another tone')
-          must(bright - dark < 2, 'the sun shines at night')
+          must(bright > 54 && bright < 63, 'the roof at night has another tone')
+          must(bright - dark < 4, 'the sun shines at night')
           const lit = Math.max(...Array.from({ length: 120 }, (_, i) => light(data, [box[0] + (i / 119) * (box[3] - box[0]), (box[1] + box[4]) / 2, box[5] + 0.02])))
           must(lit > 93.5, `no window shines at night (${lit.toFixed(1)})`)
         }
@@ -349,8 +350,8 @@ const checks = {
             if (!c.isPointInPath(area, x, y)) continue
             n++
             const o = ((height - 1 - y) * width + x) * 4
-            // Champagne, but darker than any shade on this roof.
-            if ((data[o] ?? 0) < 170 && (data[o] ?? 0) - (data[o + 2] ?? 0) > 12) dark++
+            // Copper, but darker than any shade on this roof.
+            if ((data[o] ?? 0) < 100 && (data[o] ?? 0) - (data[o + 2] ?? 0) > 12) dark++
           }
         if (dark > 0.004 * n) out.push(`${hotel}: ${((100 * dark) / n).toFixed(1)} % of the roof with the small houses is covered with dark marks`)
       }
@@ -673,8 +674,8 @@ const checks = {
             Object.assign(s.picture_, { remembered, exact })
             trail = Math.max(trail, changed(shown, pixels().data, 48))
           }
-          // In the building the rooms that were lower rise again. While they do, their edges are drawn once and not from many pictures.
-          const limit = name.startsWith('all rooms') && !onBoard ? 1.5 : 0.2
+          // In the building the rooms that were lower rise again. While they do, their edges are drawn once and not from many pictures. Polished edges are bright, so more of their dots count.
+          const limit = name.startsWith('all rooms') && !onBoard ? 1.8 : 0.2
           if (trail > limit) out.push(`${trail.toFixed(2)} % of the picture lag behind when ${name}`)
           if (name === 'a guest moves') {
             run(400)

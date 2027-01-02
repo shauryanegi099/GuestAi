@@ -86,6 +86,8 @@ Never bold a whole sentence. Numbers in columns end at the same edge. A headline
 
 **Rooms: the hotel is the page.** The building stands large in the middle, comes out of the ground without an edge, and the words stand beside and below it. Opening a booking or a room is a journey: the view travels into that room, the room is then large on the left, its light falls to the right, and the booking stands in it. What was a list becomes a short list at the bottom left, so the next guest is one press away. Closing travels back.
 
+**The hotel is a precious model, lit as in a photographer's studio:** white lacquer, roofs of polished copper with one long soft gleam, clear windows, rooms like polished blocks of coloured glass, slender trees of clear glass, and a floor that shows the house as polished stone does: clear at the foot of a wall, softer with every metre, gone before the picture ends. No lawn, no shingles, nothing that plays "real house". The gleams slide when somebody turns it. On the board and on slow computers the floor shows nothing. The four colours of the rooms stay the strongest thing in the picture.
+
 **Today is a dashboard** (since 2 January 2027, because the hotel's owner finds the order of Cloudbeds simpler). It has no 3D hotel. At the left the date and a ring with tonight's occupancy, beside them a card with one number for arrivals, departures, in-house, stayovers, bookings, cancellations and bookings without a room, and below the numbers the guests behind the chosen one: guest, room and whether it is clean, stay, and one button. Under it the one thing that Guest AI suggests, as a calm line, and then the next two weeks. The arrows at the top show another day. It is the one page with several white cards, thin outlines, and a blue (`--blue` in `today.module.css`) for what can be pressed and what is chosen. A filled button does it at once. An outlined one means that something is missing, and opens the booking that says what.
 
 **The chat (Ask AI) is a page of its own:** a column of 760 px in the middle, the box below it, what a person said at the right, what Guest AI says without a frame. Papers stand in it as white sheets with a button that prints them. Before the first sentence it shows sentences that work right now.
@@ -108,7 +110,7 @@ Movement answers: what changed, where did it go, where am I. Otherwise it is lef
 | A line or a menu opens | 320 ms | `--settle` `cubic-bezier(.2,.8,.2,1)` |
 | A panel opens | words out 160, in 320 after 120 | `--settle` |
 | A room lights | 800 ms | `--glide` `cubic-bezier(.45,0,.15,1)` |
-| Light falls, light moves on | 1300, 1100 ms | `--glide` |
+| Light falls, light moves on | 1100, 1000 ms | `--glide` |
 | A room fills or empties | 700 ms | in the engine |
 | The view travels | 1000 ms | in the engine |
 
@@ -118,6 +120,9 @@ Movement answers: what changed, where did it go, where am I. Otherwise it is lef
 - **The opening** is played once for each hotel in a tab: the roofs rise, the rooms fill one after another from 0.6 to 2.3 seconds, and the camera arrives after 4.2. Any press ends it.
 - **The ball in the box** is the only thing that moves without a reason. While it waits it is drawn about twenty times a second, and not at all when nobody sees the page.
 - Only `transform`, `opacity` and `clip-path` move, never `width`, `height`, `top` or `left` of things with many parts. A closing gap in a list is a `transform`.
+- **The hotel sets the pace.** Whatever moves together with it starts in the same frame and has its curve: `--with` and `--with-for` in `tokens.css`, made from the spring of its camera (`CAMERA` in `stage.ts`). Change one, change the other.
+- **Nothing leaves in one cut.** The old page or sheet stays as a picture and fades in 170 ms (`frame/leave.ts`). An open booking brings its white sheet first and its words after it, so no word ever stands on the moving hotel. The first page does the same.
+- After a page without the hotel it appears in its place and never flies in from where it was.
 - With "reduce motion" everything is at its end at once, fades of 160 ms are allowed.
 - **Never moves by itself:** the box, the line, the dark button, the head, text that is being read, the row under the pointer, the scroll position, the cursor.
 

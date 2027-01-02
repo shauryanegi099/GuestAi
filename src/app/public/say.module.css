@@ -111,4 +111,22 @@
     justify-content: center;
     padding: var(--head) var(--edge) 24px 48px;
   }
+  /* The sheet comes in with the hotel, then its words. They go first, and it follows. */
+  .words > [data-pool] {
+    transform: translateX(calc(100% + 90px));
+    transition: transform calc(var(--with-for) * 0.74) var(--with);
+  }
+  .stage,
+  .words > :not([data-pool]) {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  [data-scene][data-on='true'] > .words > [data-pool] {
+    transform: none;
+  }
+  [data-scene][data-on='true'] > .stage,
+  [data-scene][data-on='true'] > .words > :not([data-pool]) {
+    opacity: 1;
+    transition: opacity 0.45s 0.4s;
+  }
 }

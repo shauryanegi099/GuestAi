@@ -4,6 +4,7 @@ import { sayTime, type Day } from '../days'
 import { isOpen, Look, momentAt, nightsOf, standing } from '../look'
 import type { Cents } from '../money'
 import { selling } from '../place'
+import { homeName, readHome } from '../places'
 import { readEmail, readName, readPhone, readReason, readText, tidyLines } from '../read'
 import { an, count, list, people as sayPeople, sameName } from '../words'
 import { FORGOTTEN, REMOVED } from './forget'
@@ -268,12 +269,12 @@ function newDetails(old: Guest, a: { email: string; phone: string }): Partial<Gu
   return { ...(email.ok && email.value && email.value !== old.email && { email: email.value }), ...(phone.ok && phone.value && phone.value !== old.phone && { phone: phone.value }) }
 }
 /** The details of a guest with what somebody typed in their place. What was left out, or cannot be read, stays as it is. */
-function details(g: Guest, a: { name?: string; email?: string; phone?: string }) {
+function details(g: Guest, a: { name?: string; email?: string; phone?: string; home?: string }) {
   const value = (text: string | undefined, read: (t: string) => { ok: true; value: string } | { ok: false }, old: string) => {
     const r = text === undefined ? null : read(text)
     return r?.ok ? r.value : old
   }
-  return { name: value(a.name, readName, g.name), email: value(a.email, readEmail, g.email), phone: value(a.phone, readPhone, g.phone) }
+  return { name: value(a.name, readName, g.name), email: value(a.email, readEmail, g.email), phone: value(a.phone, readPhone, g.phone), home: value(a.home, readHome, g.home || '') }
 }
 /** A guest who has stayed before, or whose first booking was made a moment ago. */
 const known = (l: Look, id: Id | null) => l.h.get('guests', id) ?? l.h.get('guests', l.booking(id)?.guestId) ?? null
@@ -589,7 +590,7 @@ export const guestJobs = {
       const text = (r: { ok: boolean; value?: string }) => (r.ok ? r.value! : '')
       const old = known(l, a.guest)
       const guestId = old?.id ?? w.id()
-      if (!old) w.add('guests', { id: guestId, name: text(readName(a.name)), email: text(readEmail(a.email)), phone: text(readPhone(a.phone)), forgotten: false })
+      if (!old) w.add('guests', { id: guestId, name: text(readName(a.name)), email: text(readEmail(a.email)), phone: text(readPhone(a.phone)), home: '', forgotten: false })
       else {
         const fresh = newDetails(old, a)
         if (Object.keys(fresh).length) w.set('guests', old.id, fresh)
@@ -917,8 +918,8 @@ export const guestJobs = {
 
   editGuest: job({
     name: 'Change guest details', group: 'Guests', rule: 'do', who: DESK, needs: 'a guest and the new details',
-    help: "Corrects a guest's name, email or phone number.",
-    args: z.object({ guest: zId, name: zText.optional(), email: zText.optional(), phone: zText.optional() }),
+    help: "Corrects a guest's name, email or phone number, or writes down where they live. home: a state of the US or a country, such as Maine or Canada.",
+    args: z.object({ guest: zId, name: zText.optional(), email: zText.optional(), phone: zText.optional(), home: zText.optional() }),
     check(l, a) {
       const g = l.h.get('guests', a.guest)
       if (!g) return 'I cannot find that guest.'
@@ -926,16 +927,18 @@ export const guestJobs = {
       const name = a.name === undefined ? { ok: true as const, value: g.name } : guestName(a.name)
       const email = a.email === undefined ? { ok: true as const, value: g.email } : readEmail(a.email)
       const phone = a.phone === undefined ? { ok: true as const, value: g.phone } : readPhone(a.phone)
-      for (const r of [name, email, phone]) if (!r.ok) return r.error
-      return name.ok && email.ok && phone.ok && name.value === g.name && email.value === g.email && phone.value === g.phone ? 'Nothing changed.' : ''
+      const home = a.home === undefined ? { ok: true as const, value: g.home || '' } : readHome(a.home)
+      for (const r of [name, email, phone, home]) if (!r.ok) return r.error
+      return name.ok && email.ok && phone.ok && home.ok && home.value === (g.home || '') && name.value === g.name && email.value === g.email && phone.value === g.phone ? 'Nothing changed.' : ''
     },
     // Everybody sees what they agree to. The record only says what changed, so that an address stands in one place.
     say(l, a) {
       const g = l.h.get('guests', a.guest)!
       const n = details(g, a)
-      const [who, email, phone] = [l.whoIs(g), n.email !== g.email, n.phone !== g.phone]
-      const now = list([email ? (n.email ? `email ${n.email}` : 'no email address') : '', phone ? (n.phone ? `phone ${n.phone}` : 'no phone number') : ''].filter(Boolean))
-      const past = list([email ? 'email address' : '', phone ? 'phone number' : ''].filter(Boolean))
+      const [who, email, phone, home] = [l.whoIs(g), n.email !== g.email, n.phone !== g.phone, n.home !== (g.home || '')]
+      if (home && !email && !phone && n.name === g.name) return n.home ? [`Write down that ${who} lives in ${homeName(n.home)}`, `Wrote down that ${who} lives in ${homeName(n.home)}`] : [`Remove where ${who} lives`, `Removed where ${who} lives`]
+      const now = list([email ? (n.email ? `email ${n.email}` : 'no email address') : '', phone ? (n.phone ? `phone ${n.phone}` : 'no phone number') : '', home ? (n.home ? `home ${homeName(n.home)}` : 'no home') : ''].filter(Boolean))
+      const past = list([email ? 'email address' : '', phone ? 'phone number' : '', home ? 'home' : ''].filter(Boolean))
       if (n.name === g.name) return [`Change the contact details of ${who}: ${now}`, `Changed the ${past} of ${who}`]
       return [`Change ${who} to ${n.name}${now ? `, ${now}` : ''}`, `Changed ${who} to ${n.name}${past ? `, and the ${past}` : ''}`]
     },

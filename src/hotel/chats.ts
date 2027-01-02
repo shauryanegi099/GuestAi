@@ -21,7 +21,7 @@ export interface SavedTurn {
   /** Only the name. The file itself is not kept. */
   file: string
   state: 'answer' | 'done' | 'no' | 'failed' | 'stopped'
-  reply: Pick<Reply, 'say' | 'rows' | 'choose' | 'draft' | 'text' | 'show' | 'go' | 'context' | 'looked' | 'papers' | 'examples'> | null
+  reply: Pick<Reply, 'say' | 'rows' | 'choose' | 'draft' | 'text' | 'show' | 'go' | 'context' | 'looked' | 'papers' | 'map' | 'examples'> | null
   did: string[]
   error: string
   careful: boolean
@@ -57,8 +57,8 @@ export function saved(x: Exchange, id: Id): SavedTurn {
   if (x.state === 'line' || x.state === 'thinking') return failed(CLOSED)
   if (x.state === 'plan') return failed(WAITED)
   if (x.state === 'done' && !x.saved) return failed(UNSURE)
-  const { say = '', rows, choose, draft, text, show, go, context, looked, papers, examples } = x.reply ?? {}
-  const reply = x.reply && { say, ...(rows && { rows }), ...(choose && { choose }), ...(draft && { draft }), ...(text && { text }), ...(show && { show }), ...(go && { go }), ...(context && { context }), ...(looked && { looked }), ...(papers && { papers }), ...(examples && { examples }) }
+  const { say = '', rows, choose, draft, text, show, go, context, looked, papers, map, examples } = x.reply ?? {}
+  const reply = x.reply && { say, ...(rows && { rows }), ...(choose && { choose }), ...(draft && { draft }), ...(text && { text }), ...(show && { show }), ...(go && { go }), ...(context && { context }), ...(looked && { looked }), ...(papers && { papers }), ...(map && { map }), ...(examples && { examples }) }
   const turn: SavedTurn = { ...base, state: x.state, reply, did: x.did.slice(0, 2000), error: x.error }
   return JSON.stringify(turn).length > LARGE ? { ...turn, reply: reply && { say } } : turn
 }

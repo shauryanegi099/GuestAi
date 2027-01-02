@@ -147,7 +147,7 @@ const AFTER_FIRST: Record<string, string> = {
 }
 const WHAT = ['Now we get started with Guest AI.', 'I answer your guests, move bookings, plan the cleaning and watch your prices.', 'You say what you need, I do it, and nothing happens without your yes.']
 
-const MAY_I = turn('bring', 'Good. I can bring everything over from there: rooms, guests, bookings and prices.', 'Nothing changes in Cloudbeds.')
+const MAY_I = turn('bring', 'Good. I can bring everything over from there: rooms, guests, bookings, prices and taxes.', 'Nothing changes in Cloudbeds.')
 const KEY = turn('key', 'For that I need a key, which you make in Cloudbeds.', 'I only read with it, and I do not keep it.')
 const LATER = turn('first', 'No problem. You can do it at any time later, under Settings.')
 const WHERE = 'In Cloudbeds, open Account, then Apps and Marketplace, then API Credentials. Press New Credentials and save them. Then press Create in the column API Key, and tick everything that begins with "read".'

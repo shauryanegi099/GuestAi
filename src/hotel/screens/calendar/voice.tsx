@@ -80,7 +80,7 @@ export function Voice({ look, hand, night, onNight, nobody, onEverybody, past, b
     if (began !== null) return <Say live>{look.hotel.demo ? 'The demo hotel' : 'Your hotel'} began here on {look.day(began)}. There is nothing before that.</Say>
     if (card) return <Prepared key={card.id} card={card} className={s.says} more={s.more} />
     if (empty) return <Say>{finger ? 'Touch' : 'Press'} an empty night to book it.</Say>
-    return <p className={cx('soft', s.hint)}>{finger ? 'Hold a guest to move them to another room. Touch an empty night to book it.' : 'Drag a guest to another room. Press an empty night to book it.'}</p>
+    return <p className={cx('soft', s.hint)}>{finger ? 'Hold a guest to move them to another room or to other nights. Touch an empty night to book it.' : 'Drag a guest to another room or to other nights. Press an empty night to book it.'}</p>
   }
   return (
     // The rooms end above these words, so nothing of them is covered.

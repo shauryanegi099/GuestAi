@@ -7,7 +7,7 @@ import type { Id } from '@/core/types'
 import { count, list } from '@/core/words'
 import type { Hundred, Why } from '@/server/cloudbeds'
 import type { Differs, Left, Taken } from '@/server/move'
-import { isLast, type Closed, type Rated, type Theirs } from './cloudbeds'
+import { extrasFrom, isLast, type Behind, type Closed, type Item, type Levied, type Levies, type Rated, type Sold, type Theirs } from './cloudbeds'
 import { fitter, inTurn, learnt, likely, unknownIn, type Here, type Said } from './fit'
 
 type Answer<T> = ({ ok: true } & T) | { ok: false; error: string; why?: Why }
@@ -22,6 +22,10 @@ export interface Bag {
   closed: Closed[]
   rates: Rated[]
   dirty: string[]
+  /** What comes with every stay there, and what they sell besides rooms. behind: what cannot be charged here in the same way. */
+  taxes: Levied[]
+  extras: Sold[]
+  behind: Behind[]
   currency: string | null
   /** What the key may not read. */
   missing: string[]
@@ -44,14 +48,22 @@ export interface Result {
   differs: Differs[]
   closed: number
   nights: number
+  taxes: number
+  extras: number
+  /** Taxes and extras that somebody has to look at themselves. */
+  behind: Behind[]
 }
+/** "2 taxes and 5 extras" */
+export const costsText = (taxes: number, extras: number) => list([taxes ? count(taxes, 'tax', 'taxes') : '', extras ? count(extras, 'extra') : ''].filter(Boolean))
 /** How it went, in a sentence or two, for somebody who has just set up their hotel. */
-export function cameOver({ brought, known, left, nights }: Result, bag: Bag | null): string {
+export function cameOver({ brought, known, left, nights, taxes, extras, behind }: Result, bag: Bag | null): string {
   const [here, from] = [brought + known, bag?.from ?? 'there']
   const why = 'Under Settings, Hotel you can look again and see why.'
   return [
     here ? `${count(here, 'booking')} came over from ${from}.` : left.length ? '' : `There are no bookings in ${from} yet. When some have come, bring them over under Settings, Hotel.`,
     !here && !left.length && nights ? 'The prices of the coming year are in place.' : '',
+    taxes + extras ? `${costsText(taxes, extras)} from ${from} ${taxes + extras === 1 ? 'is' : 'are'} in place.` : '',
+    behind.length ? `${count(behind.length, 'tax or extra', 'taxes or extras')} could not come. Add ${behind.length === 1 ? 'it' : 'them'} under Settings: ${list([...behind.slice(0, 4).map(x => x.name), ...(behind.length > 4 ? [`${behind.length - 4} more`] : [])])}.` : '',
     bag ? gapsIn(bag) : '',
     !left.length ? '' : here ? `${left.length === 1 ? 'One' : left.length} could not come. ${why}` : `${left.length === 1 ? 'The only booking could not' : `None of the ${left.length} bookings could`} come over. ${why}`,
   ].filter(Boolean).join(' ')
@@ -74,7 +86,7 @@ export interface Moving {
   rest: boolean
   result: Result
 }
-const NOTHING: Result = { brought: 0, known: 0, left: [], differs: [], closed: 0, nights: 0 }
+const NOTHING: Result = { brought: 0, known: 0, left: [], differs: [], closed: 0, nights: 0, taxes: 0, extras: 0, behind: [] }
 const START: Moving = { stage: { is: 'start', error: null }, bag: null, said: {}, settle: false, rest: true, result: NOTHING }
 /** Everything that ended in the last year, and all that is still to come. */
 const [BACK, AHEAD] = [365, 1100]
@@ -199,8 +211,13 @@ export class Mover {
         // The last night of one month can be the first one of the next.
         for (const r of a?.rates ?? []) if (types!.has(r.type)) rates.set(`${r.type} ${r.day}`, { ...r, type: types!.get(r.type)! })
       }
+      const same = hotel.currency === currency
+      says('Taxes and extras', 0.97)
+      const levies = same ? (await also<{ levies: Levies }>('taxes', 'taxes', { hotel: hotel.id, currency, types: hotel.types.map(t => t.id), today }))?.levies : null
+      const items = same ? ((await also<{ items: Item[] }>('extras', 'items', { hotel: hotel.id, currency }))?.items ?? []) : []
+      const costs = extrasFrom(items, levies?.taxes ?? [])
       const dirty = (await also<{ dirty: string[] }>('which rooms are clean', 'dirty', { hotel: hotel.id }))?.dirty ?? []
-      await this.ready(run, { from: 'Cloudbeds', bookings: [...bookings.values()], closed, rates: [...rates.values()], dirty, currency: hotel.currency, missing: [...missing], failed: [...failed].filter(x => !missing.has(x)), unclear: [] }, now, said)
+      await this.ready(run, { from: 'Cloudbeds', bookings: [...bookings.values()], closed, rates: [...rates.values()], dirty, taxes: levies?.taxes ?? [], extras: costs.extras.slice(0, 500), behind: [...(levies?.behind ?? []), ...costs.behind], currency: hotel.currency, missing: [...missing], failed: [...failed].filter(x => !missing.has(x)), unclear: [] }, now, said)
       this.key = key
     })
   }
@@ -281,12 +298,15 @@ export class Mover {
         closed: bag.closed.flatMap(c => (r => (r ? [{ ...c, room: r.id }] : []))(fit.room(c.room))),
         rates: bag.rates.flatMap(r => (t => (t ? [{ ...r, type: t }] : []))(fit.type(r.type))),
         dirty: bag.dirty.flatMap(name => fit.room(name)?.id ?? []),
+        taxes: bag.taxes,
+        extras: bag.extras,
       }
-      if (rest && (rest.closed.length || rest.rates.length || rest.dirty.length)) {
-        this.set({ stage: { is: 'taking', says: 'Closed rooms and prices', part: 0.98 } })
-        const a = await this.must<{ closed: number; nights: number }>(run, '/api/move/rest', { seed: seed(), ...rest })
-        Object.assign(result, { closed: a.closed, nights: a.nights })
+      if (rest && (rest.closed.length || rest.rates.length || rest.dirty.length || rest.taxes.length || rest.extras.length)) {
+        this.set({ stage: { is: 'taking', says: 'Prices, taxes and closed rooms', part: 0.98 } })
+        const a = await this.must<Pick<Result, 'closed' | 'nights' | 'taxes' | 'extras' | 'behind'>>(run, '/api/move/rest', { seed: seed(), ...rest })
+        Object.assign(result, { closed: a.closed, nights: a.nights, taxes: a.taxes, extras: a.extras, behind: a.behind })
       }
+      if (rest) result.behind = [...bag.behind, ...result.behind]
       this.set({ stage: { is: 'done', error: null }, result: { ...result } })
       return true
     } catch (e) {

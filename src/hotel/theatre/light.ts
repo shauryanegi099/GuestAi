@@ -7,9 +7,11 @@ interface Lit {
   el: HTMLElement
   room: Id | null
 }
-const FIRST = 1300
-const NEXT = 1100
-const AWAY = 260
+const FIRST = 1100
+const NEXT = 1000
+/** From one thing to quite another one the hotel travels as well. The light goes out, and falls again when most of that way is done. */
+const WAITS = 420
+const AWAY = 180
 /** A surface higher than this is a whole panel, not a line or a card. */
 const HIGH = 400
 
@@ -25,6 +27,8 @@ export class Light {
   private from: Beam | null = null
   private since = 0
   private ms = 0
+  /** The old light goes out first. */
+  private goes = false
   private frame = 0
   private still = false
 
@@ -69,7 +73,7 @@ export class Light {
   put(el: HTMLElement, room: Id | null): { from(room: Id | null): void; take(): void } {
     const one: Lit = { el, room }
     this.lit.push(one)
-    this.move(this.shown ? NEXT : FIRST)
+    this.other()
     return {
       from: next => {
         if (next === one.room) return
@@ -78,17 +82,27 @@ export class Light {
       },
       take: () => {
         this.lit = this.lit.filter(x => x !== one)
-        this.move(this.lit.length ? NEXT : AWAY)
+        this.other()
       },
     }
   }
-  /** Something on the page has another size or place now. */
-  measure = () => this.move(0)
+  /** Something on the page has another size or place now. While the light is still on its way, it looks for itself. */
+  measure = () => {
+    if (this.goes || performance.now() < this.since + this.ms) this.ask()
+    else this.move(0)
+  }
+  /** It rests on something else from now on. */
+  private other() {
+    if (!this.shown) return this.move(FIRST, true)
+    this.move(AWAY)
+    this.goes = !this.still
+  }
 
   private move(ms: number, fresh = false) {
     this.from = fresh ? null : this.shown
     this.since = performance.now()
     this.ms = this.still ? 0 : ms
+    this.goes = false
     this.ask()
   }
   private ask() {
@@ -133,11 +147,17 @@ export class Light {
     this.frame = 0
     const { canvas, paper, points } = this
     if (!canvas || !paper || !points) return
-    const goal = this.goal()
-    const t = this.ms ? Math.min(1, (now - this.since) / this.ms) : 1
+    if (this.goes && now >= this.since + this.ms) {
+      this.move(FIRST, true)
+      this.since += WAITS
+    }
+    const goal = this.goes ? null : this.goal()
+    const t = this.ms ? Math.min(1, Math.max(0, (now - this.since) / this.ms)) : 1
     const p = glide(t)
+    // It goes with the page it lay on, and that fades at once.
+    const gone = t * (2 - t)
     if (goal) this.shown = !this.from ? { ...goal, reach: p } : t < 1 ? mixBeam(this.from, goal, p) : goal
-    else this.shown = this.from && t < 1 ? { ...this.from, k: this.from.k * (1 - p) } : null
+    else this.shown = this.from && t < 1 ? { ...this.from, k: this.from.k * (1 - gone) } : null
     const what = JSON.stringify(this.shown)
     if (what !== this.painted) {
       if (this.shown) paint(points.data, canvas.width, canvas.height, this.step, this.shown)

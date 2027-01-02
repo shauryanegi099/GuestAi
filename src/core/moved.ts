@@ -28,6 +28,8 @@ export const zMoved = z.strictObject({
   name: zText,
   email: zText,
   phone: zText,
+  /** Where they live, as in places.ts. */
+  home: zText.default(''),
   source: zText,
   /** When it was booked. */
   made: z.number().int().min(0).max(1e14),

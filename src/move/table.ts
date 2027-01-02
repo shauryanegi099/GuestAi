@@ -2,11 +2,12 @@
 import { dayOf, iso, type Day } from '@/core/days'
 import { currencyOf, unitOf, type Cents } from '@/core/money'
 import type { Moved, MovedRoom } from '@/core/moved'
+import { homeFrom } from '@/core/places'
 import { nameKey } from '@/core/words'
 
 export type Rows = readonly (readonly string[])[]
 type Column =
-  | 'id' | 'third' | 'first' | 'last' | 'name' | 'email' | 'mobile' | 'phone' | 'adults' | 'children' | 'people' | 'type' | 'room' | 'from' | 'to' | 'nights' | 'made' | 'source' | 'status'
+  | 'id' | 'third' | 'first' | 'last' | 'name' | 'email' | 'mobile' | 'phone' | 'state' | 'country' | 'adults' | 'children' | 'people' | 'type' | 'room' | 'from' | 'to' | 'nights' | 'made' | 'source' | 'status'
   | 'nightsTotal' | 'rate' | 'total' | 'paid' | 'balance' | 'eta' | 'note'
 /** In the order in which they choose. Whatever comes first takes the column. */
 const COLUMNS: readonly [Column, RegExp][] = [
@@ -18,6 +19,8 @@ const COLUMNS: readonly [Column, RegExp][] = [
   ['email', /e ?mail/],
   ['mobile', /mobile|cell/],
   ['phone', /phone|\btel\b/],
+  ['state', /^(guest )?(state|province|region|state province|state or province)$/],
+  ['country', /^(guest )?country( name| code| of residence)?$/],
   ['adults', /^(no of |number of |total )?adults?$/],
   ['children', /^(no of |number of |total )?(children|child|kids)$/],
   ['people', /^(no of |number of |total )?(guests|people|persons|pax|occupancy|occupants)$/],
@@ -180,7 +183,7 @@ export function readTable(rows: Rows, { currency, today, usual, dayIn }: { curre
     const eta = readTime(cell(row, 'eta'))
     const third = cell(row, 'third')
     found.set(id, {
-      id, name, email: cell(row, 'email'), phone: cell(row, 'mobile') || cell(row, 'phone'), source: cell(row, 'source'),
+      id, name, email: cell(row, 'email'), phone: cell(row, 'mobile') || cell(row, 'phone'), home: homeFrom(cell(row, 'state'), cell(row, 'country')), source: cell(row, 'source'),
       made: Math.max(0, (readDate(cell(row, 'made'), madeAmerican) ?? Math.min(from, today)) * 86_400_000), ended: null, eta, rooms: own, total, paid,
       notes: [third && `Number at ${cell(row, 'source') || 'the travel site'}: ${third}`, cell(row, 'note'), /^(not|un)|pending|tentative/i.test(cell(row, 'status')) && 'Not confirmed yet.'].filter((x): x is string => !!x),
       totals: [total], paids: [paid],

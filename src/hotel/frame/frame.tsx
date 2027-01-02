@@ -9,6 +9,7 @@ import { Dock } from './dock'
 import { Head } from './head'
 import { Keys } from './help'
 import { useKeys } from './keys'
+import { useComing, useLeaving } from './leave'
 import { Open } from './open'
 import s from './frame.module.css'
 
@@ -55,12 +56,15 @@ export function Frame() {
   const me = useMe()
   const loads = useLoads()
   const main = useRef<HTMLElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const [help, setHelp] = useState(false)
   const toured = useTour(t => t.at !== null)
   useEffect(() => useTour.getState().wake(), [])
   // Which booking it is does not matter here: from one to the next the frame stays as it is.
   const open = 'b' in params ? 'booking' : 'room' in params ? 'room' : 'new' in params ? 'new' : null
+  useLeaving(frame, main, places)
   useArrive(main, open)
+  useComing(main, page)
   const back = useCallback(() => {
     if (talk.state.getState().open !== null) return talk.show(null)
     if ('line' in places.get().params) return places.set({ line: null })
@@ -85,7 +89,7 @@ export function Frame() {
         To the box
       </button>
       <Hall opens={me.hotelId} />
-      <div className={s.frame} data-kind={page === 'rooms' ? 'hotel' : 'work'} data-page={page ?? undefined} data-open={open ?? undefined}>
+      <div ref={frame} className={s.frame} data-kind={page === 'rooms' ? 'hotel' : 'work'} data-page={page ?? undefined} data-open={open ?? undefined}>
         <Head />
         <main ref={main} className={s.main} tabIndex={-1} aria-label={page ? NAMES[page] : undefined}>
           {Screen && <Screen key={`${page} ${loads}`} />}

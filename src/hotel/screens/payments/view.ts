@@ -105,7 +105,7 @@ export interface Owing {
   now: Owes[]
   /** The hotel has to give something back. */
   back: Owes[]
-  /** Everybody else in the hotel. They pay when they leave. */
+  /** Everybody else in the hotel. They pay when they leave: whoever leaves first stands first, and those of one day by their rooms. */
   later: Owes[]
 }
 export function owingOf(l: Look): Owing {
@@ -115,11 +115,12 @@ export function owingOf(l: Look): Owing {
     return { b, due: l.bill(b).due, why: `${room ? `${room.number}, ` : ''}${b.to < l.today ? `should have left ${dayWord(l, b.to)}` : b.to === l.today ? 'leaves today' : `until ${l.day(b.to)}`}` }
   })
   const large = (a: Owes, b: Owes) => Math.abs(b.due) - Math.abs(a.due) || a.b.ref - b.b.ref
+  const byNumber = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true })
   const leaves = (x: Owes) => x.b.to <= l.today
   return {
     now: [...over.filter(x => x.due > 0), ...here.filter(x => x.due > 0 && leaves(x)).sort(large)],
     back: [...over, ...here].filter(x => x.due < 0).sort(large),
-    later: here.filter(x => x.due > 0 && !leaves(x)).sort((a, b) => a.b.to - b.b.to || large(a, b)),
+    later: here.filter(x => x.due > 0 && !leaves(x)).sort((a, b) => a.b.to - b.b.to || byNumber(l.roomOf(a.b)?.number ?? '', l.roomOf(b.b)?.number ?? '') || a.b.ref - b.b.ref),
   }
 }
 const dayWord = (l: Look, day: Day) => (day === l.today ? 'today' : day === l.today - 1 ? 'yesterday' : `on ${l.day(day)}`)

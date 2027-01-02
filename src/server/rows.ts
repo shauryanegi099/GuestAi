@@ -17,7 +17,7 @@ export const FIELDS: FieldsOf = {
   types: ['name', 'beds', 'sleeps', 'price', 'position', 'cleanMinutes'],
   rooms: ['number', 'wing', 'side', 'clean', 'floor', 'slot', 'typeId', 'cleanSince', 'cleanedBy', 'cleanerId', 'cleanOrder', 'dnd', 'retired', 'dndSince', 'since', 'until', 'earlier'],
   staff: ['name', 'role', 'email', 'active', 'awayOn'],
-  guests: ['name', 'email', 'phone', 'forgotten'],
+  guests: ['name', 'email', 'phone', 'home', 'forgotten'],
   bookings: ['ref', 'people', 'eta', 'guestId', 'status', 'source', 'typeId', 'from', 'to', 'prices', 'idSeen', 'madeAt', 'inAt', 'outAt', 'endedAt', 'bookedTo', 'letOff', 'waitingSince', 'leaveBy', 'outside', 'leadId', 'taxedNights', 'taxFree'],
   stays: ['roomId', 'bookingId', 'from', 'to', 'reason'],
   lines: ['bookingId', 'kind', 'text', 'by', 'voids', 'of', 'cents', 'at', 'taxed'],
@@ -43,7 +43,12 @@ const written = (t: Table, row: Tables[Table]): Document => ({
   ...(EXTRA[t] as ((row: Tables[Table]) => Record<string, unknown>) | undefined)?.(row),
 })
 
-const read = <T extends Table>(db: Db, t: T, where: Document): Promise<Tables[T][]> => of(db, t).find<Tables[T]>(where, { fields: only(t) })
+/** What stands in a document that was written before there was this field. */
+const BEFORE: { [T in Table]?: Partial<Tables[T]> } = { guests: { home: '' } }
+const read = async <T extends Table>(db: Db, t: T, where: Document): Promise<Tables[T][]> => {
+  const all = await of(db, t).find<Tables[T]>(where, { fields: only(t) })
+  return BEFORE[t] ? all.map(x => ({ ...BEFORE[t], ...x })) : all
+}
 const keys = (hotelId: Id, ids: Iterable<Id>) => ({ $in: [...ids].map(id => key(hotelId, id)) })
 
 /** How many days back a hotel is kept in memory. Older stays are read when somebody asks for them. */

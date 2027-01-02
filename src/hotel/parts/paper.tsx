@@ -14,15 +14,23 @@ import s from './paper.module.css'
 function printIt(name: string, onDone?: () => void) {
   const was = document.title
   document.title = name
-  addEventListener(
-    'afterprint',
-    () => {
-      document.title = was
-      onDone?.()
-    },
-    { once: true },
-  )
+  // Some browsers never say that they are done. Whoever moves the mouse or types is back on the page, which stands still while the window of the printer is open.
+  const back = ['pointermove', 'pointerdown', 'keydown'] as const
+  let over = false
+  const done = () => {
+    over = true
+    removeEventListener('afterprint', done)
+    for (const e of back) removeEventListener(e, done, true)
+    // Meanwhile the page can have got another name.
+    if (document.title === name) document.title = was
+    onDone?.()
+  }
+  addEventListener('afterprint', done)
   print()
+  // Where print() does not wait, the window is only about to open.
+  setTimeout(() => {
+    if (!over) for (const e of back) addEventListener(e, done, true)
+  }, 1500)
 }
 
 export function OnPaper({ sheet: { title, name, under, hotel, facts, table, none, sums, text, write } }: { sheet: Sheet }) {

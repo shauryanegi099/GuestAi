@@ -12,6 +12,7 @@ import { Daylight, hourAt, ROUNDS, type Bounds, type Hour } from './light'
 import { Model, PACE, type Levels } from './model'
 import { Numbers, surfaceOf } from './numbers'
 import { hitBox, hitRoof, hitRoom } from './pick'
+import { Mirror } from './mirror'
 import { border, Picture } from './picture'
 import { boardOf, faultOf, frontOf, levelY, planOf, sameHouse, SLAB, slotOf, type Board, type Plan, type Slot } from './plan'
 import { firstTier, Pace, pixelRatio, type Tier } from './quality'
@@ -36,7 +37,8 @@ export interface ExtraOptions {
 
 /** Pictures in the average of a still one, and in how many frames it takes the place of what was there before. */
 const [FINE, MELT] = [16, 8]
-const CAMERA = 4.1
+/** How quickly the camera gets to its next place. What moves with it on the page has the same curve: --with in tokens.css. */
+const CAMERA = 5.6
 /** Rounds of light that are kept around a room that changes where it stands. */
 const KEEP = 16
 /** The rooms are dealt onto the board at an even speed: the whole of it takes so many seconds, its start is soft (as a pace), and so is its end. */
@@ -99,6 +101,7 @@ export class Stage implements StageApi {
   private readonly numbers: Numbers
   private readonly arc: Arc
   private readonly picture_: Picture
+  private readonly mirror: Mirror
   private readonly world = new Scene()
   private readonly lens = new Lens()
   private readonly spare = new Lens()
@@ -119,6 +122,8 @@ export class Stage implements StageApi {
   private boardFor = ''
   /** The board as it is drawn, on its way to `board`. */
   private laid = new LiveBoard()
+  /** The pace of the way it is on. A long way with a large turn takes a little longer. */
+  private way = CAMERA
   private states: Record<string, RoomState> = {}
 
   private readonly pose = new Springs(new Array(POSE).fill(0))
@@ -232,6 +237,7 @@ export class Stage implements StageApi {
       uSunDir: { value: new Vector3(0.4, 0.8, 0.4) }, uSunE: { value: new Color() }, uSkyE: { value: new Color() }, uGroundE: { value: new Color() },
       uPlaster: { value: linear('#F1ECE8') }, uChampagne: { value: linear('#CFBCAE') }, uBack: { value: linear(background) }, uBackShown: { value: this.page },
       uLamp: { value: 0 }, uWings: { value: Array.from({ length: WINGS }, () => new Vector4()) }, uWingLit: { value: new Array<number>(WINGS).fill(0) }, uQuiet: { value: 1 }, uTime: { value: 0 }, uStir: { value: 0 }, uGrain: { value: 0 }, uScreen: { value: new Vector2(1, 1) },
+      uMirror: { value: none }, uMirrorPart: { value: new Vector2(1, 1) }, uMirrored: { value: 0 },
       uView: { value: this.lens.matrix }, uEye: { value: this.lens.eye },
       uGround: { value: new Vector4(-1, -1, 1, 1) }, uGroundTile: { value: new Vector4(0, 0, 2, 2) }, uFar: { value: 4000 },
     }
@@ -241,6 +247,7 @@ export class Stage implements StageApi {
     this.rooms = new Rooms(this.gl, this.common, this.light, soft)
     this.numbers = new Numbers(this.common, font, () => (this.cut(), this.wake()))
     this.arc = new Arc(this.common)
+    this.mirror = new Mirror(this.gl, this.common)
     this.picture_ = new Picture(this.gl, Math.min(this.tier.samples, this.gl.capabilities.maxSamples), soft)
     // One scene, drawn in this order. What fades comes after all that does not, so that it never hides what is still there behind it.
     const { model, rooms, numbers } = this
@@ -791,6 +798,18 @@ export class Stage implements StageApi {
     this.wake()
   }
 
+  /** Nobody sees it at the moment. */
+  get unseen(): boolean {
+    return this.visible.at < 0.03
+  }
+  /** It has just been put somewhere else while nobody saw it: it comes the last step nearer while it appears. */
+  approach() {
+    if (this.still || this.gone || this.opening || this.leader !== 'shot' || this.pose.at[9]! > 0) return
+    this.pose.at[5]! += 0.075
+    this.pose.speed[5] = 0
+    this.wake()
+  }
+
   async picture(shot: Shot, width: number, height: number): Promise<Blob> {
     // During the opening half of the rooms are empty.
     if (this.opening) await new Promise<void>(resolve => this.arrived.push({ resolve }))
@@ -836,6 +855,7 @@ export class Stage implements StageApi {
     this.arc.dispose()
     this.light.dispose()
     this.picture_.dispose()
+    this.mirror.dispose()
     for (const scene of [this.world, this.arc.scene, this.light.casters, this.light.takers])
       scene.traverse(o => {
         if (o instanceof Mesh) (o.material as Material).dispose()
@@ -952,6 +972,7 @@ export class Stage implements StageApi {
     const next = toNumbers(p)
     next[3] = turnTo(next[3], this.pose.at[3]!)
     this.pose.to.set(next)
+    this.way = CAMERA * mix(1, 0.8, ease(0.6, 2.6, Math.abs(next[3] - this.pose.at[3]!)))
     const o = this.opening
     if (o) {
       // Another shape of the picture: it goes on from where it is, to the new place.
@@ -1268,15 +1289,15 @@ export class Stage implements StageApi {
         }
         moving = true
       } else {
-        if (pose.step(dt, this.hurry ? 9 : CAMERA, near)) moving = true
+        if (pose.step(dt, this.hurry ? 9 : this.way, near)) moving = true
         if (this.deal(...board, dt)) moving = true
       }
       if (this.arrived.length && this.close(far)) this.release()
     }
     // Compared with what was drawn last and not with the last step: setPose moves the pose between two frames.
     if (this.built.some((v, i) => v !== pose.at[7 + i])) scene = travels = true
-    if (this.rect.step(dt, CAMERA + 0.3, 0.02)) moving = true
-    if (this.visible.step(dt, 7, 2e-3)) moving = true
+    if (this.rect.step(dt, this.way, 0.02)) moving = true
+    if (this.visible.step(dt, this.visible.to ? 8 : 16, 2e-3)) moving = true
 
     // The hand: follows at once, then rolls out softly.
     const { spin, hand } = this
@@ -1582,6 +1603,7 @@ export class Stage implements StageApi {
       const s = kind === 'moving' ? this.pace.scale : 1
       const { to } = this.rect
       this.picture_.fit(Math.max(8, Math.round(area.pw * s)), Math.max(8, Math.round(area.ph * s)), [Math.max(area.pw, Math.round(to[2]! * area.scale)), Math.max(area.ph, Math.round(to[3]! * area.scale))], kind !== 'moving')
+      this.reflect(this.picture_)
       this.picture_.draw(this.world, this.page)
       if (averaged) {
         if (kind === 'calm') this.picture_.remember()
@@ -1593,6 +1615,13 @@ export class Stage implements StageApi {
     this.picture_.show([area.px, this.canvas.height - area.py - area.ph, area.pw, area.ph], this.canvas.width, this.canvas.height, this.page, this.plan && kind !== 'nothing' ? ease(0, 1, this.visible.at) : 0, border(this.close_.at), this.arc)
     gl.info.reset()
     if (kind !== 'fine' && kind !== 'melt') this.emit('move', undefined)
+  }
+  /** What the polished floor shows in the picture that comes next. Rooms on the board lie on their trays, and a slow computer has better things to do. */
+  private reflect(picture: Picture) {
+    const { model, numbers, rooms } = this
+    const mirrored = this.tier.name === 'low' ? 0 : model.here
+    this.common.uMirrored!.value = mirrored
+    if (mirrored > 0.004) this.mirror.draw(this.world, [model.ground, numbers.scene, numbers.fades, rooms.lines, rooms.marks], this.page, picture.width, picture.height)
   }
   /** The room the camera is close to. */
   private get near(): string | null {
@@ -1841,6 +1870,7 @@ export class Stage implements StageApi {
         this.writeArc([this.lens.eye.x, this.lens.eye.y, this.lens.eye.z])
         this.rooms.fades.visible = this.rooms.fadingGlass.visible = this.rooms.fading
         picture.fit(area.pw, area.ph)
+        this.reflect(picture)
         picture.draw(this.world, this.page)
         picture.average()
       }

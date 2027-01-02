@@ -3,7 +3,7 @@ import { deflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { fromIso } from '@/core/days'
 import type { Moved } from '@/core/moved'
-import { bookingFrom, closedFrom, dirtyFrom, hotelFrom, isLast, ratesFrom, usualPrices } from '@/move/cloudbeds'
+import { bookingFrom, closedFrom, dirtyFrom, extrasFrom, hotelFrom, isLast, itemsFrom, ratesFrom, taxesFrom, usualPrices } from '@/move/cloudbeds'
 import { cameOver, type Bag } from '@/move/mover'
 import { fitter, inTurn, kindFrom, learnt, likely, numberFrom, tellOf, unknownIn } from '@/move/fit'
 import { readLines, readDocument, readSheet } from '@/move/sheet'
@@ -29,7 +29,7 @@ Cy Oh,,,,1,0,,0,0,01/05/2027,01/06/2027,1,King,0,,0,12/21/2026,Phone,Canceled,US
     expect(unclear).toEqual([])
     expect(bookings.map(b => b.id)).toEqual(['8837261512', '8837261513', '8837261514'])
     expect(bookings[0]).toEqual({
-      id: '8837261512', name: 'Lee, Ann', email: 'ann@example.com', phone: '+1 906 555 0101', source: 'Booking.com (Hotel Collect)', made: day('2026-12-01') * 86_400_000, ended: null, eta: 1290, total: 440_00, paid: 100_00, notes: ['Number at Booking.com (Hotel Collect): BK77'],
+      id: '8837261512', name: 'Lee, Ann', email: 'ann@example.com', phone: '+1 906 555 0101', home: 'US', source: 'Booking.com (Hotel Collect)', made: day('2026-12-01') * 86_400_000, ended: null, eta: 1290, total: 440_00, paid: 100_00, notes: ['Number at Booking.com (Hotel Collect): BK77'],
       rooms: [
         { id: '8837261512', type: 'King', room: '101', from: day('2026-12-28'), to: day('2026-12-30'), status: 'booked', people: 2, prices: [100_00, 100_00], guest: '' },
         { id: '8837261512/2', type: 'Two queens', room: '102', from: day('2026-12-28'), to: day('2026-12-30'), status: 'booked', people: 1, prices: [100_00, 100_00], guest: '' },
@@ -129,7 +129,7 @@ describe('names that differ', () => {
   })
   const h = tiny()
   const here = { rooms: h.all('rooms'), types: h.all('types') }
-  const m = (x: Partial<Moved['rooms'][number]>, id = '1'): Moved => ({ id, name: 'Ann Lee', email: '', phone: '', source: '', made: 0, ended: null, eta: null, total: 100, paid: 0, notes: [], rooms: [{ id, type: 'Small', room: '1', from: today + 1, to: today + 2, status: 'booked', people: 1, prices: [], guest: '', ...x }] })
+  const m = (x: Partial<Moved['rooms'][number]>, id = '1'): Moved => ({ id, name: 'Ann Lee', email: '', phone: '', home: '', source: '', made: 0, ended: null, eta: null, total: 100, paid: 0, notes: [], rooms: [{ id, type: 'Small', room: '1', from: today + 1, to: today + 2, status: 'booked', people: 1, prices: [], guest: '', ...x }] })
   it('a type is known by its name, by its room, or by what a person says', () => {
     const fit = fitter(here)
     expect(fit.booking(m({}))!.rooms[0]).toMatchObject({ type: 'a', room: 'r1' })
@@ -163,7 +163,7 @@ describe('names that differ', () => {
 })
 
 it('says in a sentence how it went', () => {
-  const none = { brought: 0, known: 0, left: [], differs: [], closed: 0, nights: 0 }
+  const none = { brought: 0, known: 0, left: [], differs: [], closed: 0, nights: 0, taxes: 0, extras: 0, behind: [] }
   const left = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i), name: 'Ann Lee', why: 'x' }))
   const bag = { from: 'Cloudbeds', missing: [], failed: [] } as unknown as Bag
   const why = 'Under Settings, Hotel you can look again and see why.'
@@ -172,6 +172,8 @@ it('says in a sentence how it went', () => {
     cameOver({ ...none, brought: 1200, known: 34, left: left(2) }, { ...bag, missing: ['notes'], failed: ['prices', 'closed rooms'] }),
     cameOver({ ...none, nights: 213 }, bag),
     cameOver(none, { ...bag, missing: ['prices'] }),
+    cameOver({ ...none, brought: 2, taxes: 1, extras: 3, behind: [{ name: 'Beach fee', why: 'x' }] }, bag),
+    cameOver({ ...none, brought: 2, extras: 1 }, bag),
     cameOver({ ...none, left: left(1) }, bag),
     cameOver({ ...none, left: left(3) }, bag),
   ]).toEqual([
@@ -179,6 +181,8 @@ it('says in a sentence how it went', () => {
     `1,234 bookings came over from Cloudbeds. This key may not read notes. Cloudbeds did not tell us everything about prices and closed rooms. 2 could not come. ${why}`,
     'There are no bookings in Cloudbeds yet. When some have come, bring them over under Settings, Hotel. The prices of the coming year are in place.',
     'There are no bookings in Cloudbeds yet. When some have come, bring them over under Settings, Hotel. This key may not read prices.',
+    '2 bookings came over from Cloudbeds. 1 tax and 3 extras from Cloudbeds are in place. 1 tax or extra could not come. Add it under Settings: Beach fee.',
+    '2 bookings came over from Cloudbeds. 1 extra from Cloudbeds is in place.',
     `The only booking could not come over. ${why}`,
     `None of the 3 bookings could come over. ${why}`,
   ])
@@ -218,5 +222,54 @@ describe('what Cloudbeds answers', () => {
     expect(ratesFrom([rate({ ratePlanNamePublic: 'Half board', isDerived: true }, 150), rate({ ratePlanNamePublic: null, isDerived: false }, 98.5), rate({ ratePlanNamePublic: 'Early', isDerived: false }, 80), rate({ promoCode: 'FRIENDS', isDerived: false }, 10)], 'USD')).toEqual([{ type: '9', day: day('2026-12-28'), cents: 98_50, least: 2 }])
     expect(closedFrom({ roomBlocks: [{ startDate: '2026-12-28', endDate: '2026-12-28', roomBlockReason: 'Paint', rooms: [{ roomID: '1-9' }, {}] }] })).toEqual([{ room: '1-9', from: day('2026-12-28'), to: day('2026-12-29'), why: 'Paint' }])
     expect(dirtyFrom([{ roomName: '101', roomCondition: 'dirty' }, { roomName: '102', roomCondition: 'clean' }])).toEqual(['101'])
+  })
+})
+
+describe('taxes and extras of Cloudbeds', () => {
+  const tax = (more: object) => ({ type: 'tax', taxID: 't', name: 'Sales tax', amount: '6', amountType: 'percentage', availableFor: ['rate'], feesCharged: [], taxesCharged: [], inclusiveOrExclusive: 'exclusive', exclusiveBase: 'gross', isDeleted: false, expiredAt: null, roomTypes: null, dateRanges: null, lengthOfStaySettings: [], ...more })
+  const fee = (more: object) => tax({ type: 'fee', taxID: undefined, feeID: 'f', name: 'Resort fee', amountType: 'fixed', amount: 15, ...more })
+  const read = (...all: object[]) => taxesFrom(all, 'USD', ['1', '2'], today)
+  const why = (...all: object[]) => read(...all).behind.map(b => `${b.name}: ${b.why}`)
+  const plain = { name: 'Sales tax', per: 'percent', amount: 6000, included: false, fee: false, rooms: true, extras: false, most: null }
+
+  it('come as they are charged there', () => {
+    expect(read(tax({}))).toEqual({ taxes: [plain], behind: [] })
+    expect(read(tax({ amount: 8.875, availableFor: ['rate', 'product', 'custom_item'], inclusiveOrExclusive: 'inclusive', name: 'Food &amp; rooms' })).taxes).toEqual([{ ...plain, name: 'Food & rooms', amount: 8875, included: true, extras: true }])
+    expect(read(tax({ availableFor: ['product'] })).taxes).toEqual([{ ...plain, rooms: false, extras: true }])
+    expect(read(tax({ amountType: 'fixed', amount: '2.50' }), tax({ name: 'City', amountType: 'fixed_per_person', amount: null, amountAdult: '3', amountChild: 3 }), fee({ amountType: 'fixed_per_accomodation' })).taxes.map(t => [t.per, t.amount, t.fee])).toEqual([['night', 2_50, false], ['person', 3_00, false], ['stay', 15_00, true]])
+    // Only the first nights of a stay, and days that have begun long ago and never end.
+    expect(read(tax({ lengthOfStaySettings: { applicationType: 'progressive_application', ranges: [{ minimumNights: 1, maximumNights: 30, amount: 6 }] } })).taxes[0]!.most).toBe(30)
+    expect(read(tax({ dateRanges: [{ range: '2020-01-01/', amount: '6' }] }))).toEqual({ taxes: [plain], behind: [] })
+    expect(read(tax({ roomTypes: [{ roomTypeID: '1' }, { roomTypeID: 2 }] })).taxes).toEqual([plain])
+    // What is over, or only for single things written by hand, is nobody's business.
+    expect(read(tax({ isDeleted: true }), tax({ expiredAt: '2020-01-01 00:00:00' }), tax({ availableFor: ['custom_item'] }), tax({ name: '' }))).toEqual({ taxes: [], behind: [] })
+    expect([taxesFrom(null, 'USD', [], today), taxesFrom({ a: 5 }, 'USD', [], today)]).toEqual([{ taxes: [], behind: [] }, { taxes: [], behind: [] }])
+    expect(taxesFrom([tax({ amountType: 'fixed', amount: 200 })], 'JPY', [], today).taxes[0]!.amount).toBe(200)
+  })
+  it('stay behind with a reason when a bill here would say another sum', () => {
+    expect([
+      why(tax({ amountType: 'percentage_rate_based' })), why(tax({ dateRanges: [{ range: '--06-01/--08-31' }] })), why(tax({ dateRanges: [{ range: '2020-01-01/', amount: 7 }] })), why(tax({ expiredAt: '2099-01-01' })),
+      why(tax({ roomTypes: [{ roomTypeID: '1' }] })), why(tax({ amountType: 'fixed_per_person', amountAdult: 3, amountChild: 0 })), why(tax({ amountType: 'fixed_per_person', amountAdult: 3, amountChild: null })), why(tax({ amountType: 'fixed_per_reservation' })),
+      why(tax({ amount: null })), why(tax({ amount: 6.12345 })), why(tax({ amount: 120 })), why(tax({ amount: 0 })), why(tax({ taxesCharged: ['9'] })), why(tax({ amountType: 'fixed', availableFor: ['product'] })),
+      why(tax({ lengthOfStaySettings: { applicationType: 'retroactive_adjustment', ranges: [{ minimumNights: 1, maximumNights: 30 }] } })), why(tax({ lengthOfStaySettings: { applicationType: 'progressive_application', ranges: [{ minimumNights: 3, maximumNights: 30 }] } })),
+    ].map(x => x.length)).toEqual(Array.from({ length: 16 }, () => 1))
+    expect(why(tax({ exclusiveBase: 'net' }), tax({ name: 'VAT', inclusiveOrExclusive: 'inclusive' }))).toEqual(['Sales tax: It is charged on the price without the taxes in it.'])
+  })
+  it('a tax on a fee comes only when it is on every fee beside it, as here', () => {
+    expect(read(tax({ feesCharged: ['f'] }), fee({})).taxes.map(t => t.name)).toEqual(['Sales tax', 'Resort fee'])
+    expect(why(tax({}), fee({}))).toEqual(['Sales tax: Here it would also be charged on Resort fee.'])
+    // Of two fees only the one that is not charged is named.
+    expect(why(tax({ feesCharged: ['f'] }), fee({}), fee({ feeID: 'g', name: 'Pool fee' }))).toEqual(['Sales tax: Here it would also be charged on Pool fee.'])
+    expect(why(tax({ feesCharged: ['f'] }), fee({ dateRanges: [{ range: '--06-01/--08-31' }] }))).toEqual(['Resort fee: It is only charged on some days of the year, or changes with them.', 'Sales tax: It is also charged on Resort fee, which stays behind.'])
+    expect(why(tax({ feesCharged: ['f'], inclusiveOrExclusive: 'inclusive' }), fee({}))).toEqual(['Sales tax: Here it would not be charged on Resort fee.'])
+    // A fixed sum is charged on nothing.
+    expect(why(tax({ amountType: 'fixed' }), fee({}))).toEqual([])
+  })
+  it('an extra has all taxes on extras, or none', () => {
+    const items = itemsFrom([{ name: 'Breakfast', price: 14, taxes: [{ taxName: 'Sales tax' }] }, { name: 'Parking', price: '8.50' }, { name: 'Wine', price: 30, taxes: [{ taxName: 'Sales tax' }, { taxName: 'Wine tax' }] }, { name: 'Late checkout', price: 0 }, { name: 'Voucher', price: -5 }, { price: 5 }], 'USD')
+    expect(items.map(x => [x.name, x.cents])).toEqual([['Breakfast', 14_00], ['Parking', 8_50], ['Wine', 30_00]])
+    const { taxes } = read(tax({ availableFor: ['rate', 'product'] }))
+    expect(extrasFrom(items, taxes)).toEqual({ extras: [{ name: 'Breakfast', price: 14_00, taxed: true }, { name: 'Parking', price: 8_50, taxed: false }], behind: [{ name: 'Wine', why: 'Its taxes are not the same as those on the other extras.' }] })
+    expect(extrasFrom(items, []).extras.map(x => x.name)).toEqual(['Parking'])
   })
 })

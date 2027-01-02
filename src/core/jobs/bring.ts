@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { epochAt, type Day } from '../days'
 import type { Look } from '../look'
 import { bookingsIn, outsideOf, sourceOf, statusOf, zMoved, type Moved, type MovedRoom } from '../moved'
+import { isHome } from '../places'
 import { hideCards, readEmail, readName, readPhone, readReason, tidy, tidyLines } from '../read'
 import { HORIZON, type BookingStatus, type Id, type Line } from '../types'
 import { count, nameKey } from '../words'
@@ -94,9 +95,11 @@ export const bringJobs = {
       /** Money from before counts for the day it belongs to, and never for today. */
       const before = at(l.today, 0) - 60_000
       let ref = l.hotel.nextRef
+      /** The first night that somebody slept in each room, as far as it is known now. */
+      const slept = new Map<Id, Day>()
       // Whoever booked first has the lower number, as if they had booked here.
       for (const m of freshOf(l, a).sort((x, y) => x.made - y.made)) {
-        const main = guestFor(w, m.name, m.email, m.phone)
+        const main = guestFor(w, m.name, m.email, m.phone, m.home)
         const parts = bookingsIn(m).map(rows => {
           const [from, last] = [rows[0]!.from, rows.at(-1)!.to]
           const prices = rows.flatMap(r => Array.from({ length: r.to - r.from }, (_, i) => r.prices[i] ?? r.prices.at(-1) ?? 0))
@@ -116,7 +119,10 @@ export const bringJobs = {
             bookedTo: left && to < last ? last : null, letOff: false, waitingSince: null, leaveBy: null,
             outside: outsideOf(program, p === lead ? m.id : rows[0]!.id !== m.id && rows[0]!.id.startsWith(m.id) ? rows[0]!.id : `${m.id}/${parts.indexOf(p) + 1}`), leadId: parts.length > 1 ? lead.id : null, taxedNights: prices.length, taxFree: '',
           })
-          for (const s of roomsFor(l, rows, status, from, to)) w.add('stays', { id: w.id(), roomId: s.room, bookingId: id, from: s.from, to: s.to, reason: '' })
+          for (const s of roomsFor(l, rows, status, from, to)) {
+            w.add('stays', { id: w.id(), roomId: s.room, bookingId: id, from: s.from, to: s.to, reason: '' })
+            slept.set(s.room, Math.min(slept.get(s.room) ?? s.from, s.from))
+          }
         }
 
         // Together their bills say what the one bill said over there. Whatever is still open stands on the bill of whoever booked.
@@ -151,8 +157,24 @@ export const bringJobs = {
         for (const text of notesFrom([...m.notes, ...unread(m)])) w.add('notes', { id: w.id(), bookingId: lead.id, text, at: Math.min(m.made, w.now), by: program })
       }
       w.set('hotel', l.hotel.id, { nextRef: ref })
+      stoodBefore(w, l, slept)
     },
   }),
+}
+
+/** The bookings of a year come over, not more. */
+const YEAR = 365
+/** The house is older than its first day here. Without this the calendar and the reports would not go back to the nights that came over. */
+function stoodBefore(w: Work, l: Look, slept: ReadonlyMap<Id, Day>) {
+  const rooms = l.h.all('rooms')
+  const first = rooms.reduce((day, r) => Math.min(day, r.since), l.today)
+  const back = (day: Day) => Math.max(l.today - YEAR, day)
+  const start = back(Math.min(...slept.values(), first))
+  for (const r of rooms) {
+    // A room that was built later stood empty until somebody slept in it.
+    const since = Math.min(r.since, r.since === first ? start : back(slept.get(r.id) ?? r.since))
+    if (since < r.since) w.set('rooms', r.id, { since })
+  }
 }
 
 /** Contacts that cannot be read are not lost. They stand in a note. */
@@ -162,16 +184,17 @@ const unread = (m: Moved) => [
 ]
 const digits = (phone: string) => phone.replace(/\D/g, '').slice(-9)
 /** The same name with the same address or number is the same person, also in an older booking. A name alone says nothing. */
-function guestFor(w: Work, name: string, email: string, phone: string): Id {
+function guestFor(w: Work, name: string, email: string, phone: string, place = ''): Id {
+  const home = isHome(place) ? place : ''
   const [n, e, p] = [nameFrom(name), readEmail(email), readPhone(phone)]
   const [mail, number] = [e.ok ? e.value : '', p.ok ? p.value : '']
   const old = (mail || number) && w.state.by('guests', 'name', nameKey(n)).find(g => !g.forgotten && ((mail && g.email.toLowerCase() === mail.toLowerCase()) || (number && g.phone && digits(g.phone) === digits(number))))
   if (old) {
-    const more = { ...(!old.email && mail && { email: mail }), ...(!old.phone && number && { phone: number }) }
+    const more = { ...(!old.email && mail && { email: mail }), ...(!old.phone && number && { phone: number }), ...(!old.home && home && { home }) }
     if (Object.keys(more).length) w.set('guests', old.id, more)
     return old.id
   }
   const id = w.id()
-  w.add('guests', { id, name: n, email: mail, phone: number, forgotten: false })
+  w.add('guests', { id, name: n, email: mail, phone: number, home, forgotten: false })
   return id
 }

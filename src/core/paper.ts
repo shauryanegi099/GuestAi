@@ -1,10 +1,10 @@
 // A bill as it goes to the guest: everything that counts, in the order of a paper. What was taken back is not on it. Pure, so that the browser, the server and the tests all have the same one.
-import { fullDay, type Day } from './days'
+import type { Day } from './days'
 import { isOpen, type Look } from './look'
 import type { Cents } from './money'
 import { taxRate } from './tax'
 import type { Booking } from './types'
-import { count, people } from './words'
+import { count } from './words'
 
 export interface PaperRow {
   key: string
@@ -17,7 +17,6 @@ export interface Paper {
   hotel: { name: string; address: string[]; reach: string; taxNumber: string }
   number: number
   day: Day
-  stay: string
   /** Nights, extras, and what was taken off. */
   rows: PaperRow[]
   sum: Cents
@@ -60,13 +59,10 @@ export function paperOf(l: Look, b: Booking): Paper {
     ...nightsOn(l, b).map(n => row(`n${n.from}`, `${count(n.to - n.from, 'night')}${n.used ? '' : ' not used'}`, n.to - n.from > 1 ? `${l.span(n.from, n.to - 1)}, ${l.money(n.cents)} each` : l.day(n.from), n.cents * (n.to - n.from))),
     ...rows.filter(x => !isPaid(x.kind)).map(x => row(x.id, x.text, '', x.cents)),
   ]
-  const room = l.roomOf(b)
-  const slept = b.status === 'cancelled' || b.status === 'noshow' ? 'cancelled' : `${count(b.to - b.from, 'night')}, ${room ? `room ${room.number}, ` : ''}${l.type(room?.typeId ?? b.typeId).name}, ${people(b.people)}`
   return {
     hotel: { name: hotel.name, address: address.split('\n').filter(Boolean), reach: [phone, email].filter(Boolean).join(', '), taxNumber },
     number: b.ref,
     day: isOpen(b) || b.outAt === null ? l.today : l.clock(b.outAt).day,
-    stay: `${fullDay(b.from)} to ${fullDay(b.to)}, ${slept}`,
     rows: what,
     sum: what.reduce((n, r) => n + r.cents, 0),
     onTop: [

@@ -258,7 +258,19 @@ void main() {
   float f = fresnel(n, see, 5.0);
   vec3 r = around(reflect(-see, n));
   /* A full lantern shines more than it reflects: seen from the side it must not get pale. */
-  c = mix(c, r, lamp ? 0.012 + 0.09 * f : 0.02 + 0.42 * f);
+  c = mix(c, r, lamp ? 0.02 + 0.16 * f : 0.03 + 0.46 * f);
+  /* Polished like a gem: the lights of the studio on its lid, a bright round edge all along it, and the small light of the sun on a corner. */
+  float shine = studio(vP, reflect(-see, n)) * mix(0.4, 1.0, l.x);
+  vec3 own = body * (lamp ? 1.22 : 1.5) + vec3(0.07);
+  if (top) {
+    /* On every lid the light runs out from one corner, so that it is a polished block and not a sheet of colour. */
+    float run = (vLocal.x / max(vHalf.x, 0.01) - vLocal.z / max(vHalf.z, 0.01)) * 0.25 + 0.5;
+    c *= mix(1.0, 0.86 + 0.20 * run, 1.0 - 0.5 * vState.z);
+    c = mix(c, own + vec3(0.10), 0.34 * shine * smoothstep(0.42, 1.0, run));
+  } else c = mix(c, own, 0.10 * shine);
+  float bend = 1.0 - smoothstep(0.86, 0.995, max(abs(normalize(vN).x), max(abs(normalize(vN).y), abs(normalize(vN).z))));
+  c = mix(c, own + vec3(0.12), 0.55 * bend * mix(0.35, 1.0, l.x));
+  c += uSunE * l.y * 0.8 * glint(n, see, 70.0);
 
   /* Rooms that are not meant turn white, like thin porcelain: light goes through it as well, so it is never grey in the shade. */
   vec3 pale = uPlaster * mix(light, max(light, vec3(0.97, 0.935, 0.91)), 0.55) * uQuiet;

@@ -102,6 +102,7 @@ export const houseQuestions: Rule[] = [
     how many (guests|people|) (are here|are staying|are in house|are in hotel) [now|tonight|(DAY|STAY)]
     how many (guests|people) (do we have|stay|stayed|have we) [now|tonight|(DAY|STAY)]
     ${SHOW} [all] (guests|guest list|people) [in house|in hotel] [(DAY|STAY)]
+    (show|show me|list|give me|tell me) (everyone|everybody) [who is] (here|in house|in hotel|staying here) [(DAY|STAY)]
   `, (f, t) => staying(t, inThePast(t, f))),
   question(`
     ${WHO} (stays|stay|is staying|is here|has been here) [the] longest

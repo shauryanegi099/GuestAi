@@ -8,7 +8,7 @@ const HIDDEN: ReadonlySet<Table> = new Set<Table>(['lines', 'notes', 'threads', 
 function forCleaner<T extends Table>(t: T, row: Tables[T]): Tables[T] | null {
   if (HIDDEN.has(t)) return null
   const less: { [K in Table]?: (r: Tables[K]) => Tables[K] } = {
-    guests: g => ({ ...g, name: 'Guest', email: '', phone: '' }),
+    guests: g => ({ ...g, name: 'Guest', email: '', phone: '', home: '' }),
     // As many zeros as there are nights: nothing is learned from them, and the rules can still count the nights.
     bookings: b => ({ ...b, prices: b.prices.map(() => 0), source: '' }),
     types: r => ({ ...r, price: 0 }),

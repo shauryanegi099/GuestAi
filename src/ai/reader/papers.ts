@@ -70,6 +70,8 @@ export const paperRules: Rule[] = [
   question(`
     ${MAKE} [DAY] (guest list|guests list|list of guests|list of all guests|house list|in house list|rooming list)
     ${MAKE} (guest list|guests list|list of guests|list of all guests|house list|in house list|rooming list) (for|of) DAY
+    ${GIVE} (list|list with|list of|list of names of) (everyone|everybody|all guests|all people|guests|people|all) [who (is|are)] (here|in hotel|in house|staying here|staying in hotel|inside) [now|today|tonight]
+    ${GIVE} [DAY] list of (everyone|everybody)
   `, list('guests')),
   question(`
     ${MAKE} [DAY] (cleaning list|cleaning lists|cleaning plan|housekeeping list|housekeeping lists|housekeeping report)

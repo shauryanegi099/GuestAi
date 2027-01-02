@@ -123,7 +123,7 @@ describe('whatever they refuse', () => {
   beforeEach(() => void (theirs.says = {}))
   afterAll(() => void (theirs.says = {}))
   /** Everything that somebody can live without. */
-  const EXTRAS = ['getRoomTypes', 'getRooms', 'getRatePlans', 'getReservationNotes', 'getRoomBlocks', 'getHousekeepingStatus']
+  const EXTRAS = ['getRoomTypes', 'getRooms', 'getRatePlans', 'getReservationNotes', 'getRoomBlocks', 'getHousekeepingStatus', 'getTaxesAndFees', 'getItems']
 
   it('the hotel opens for the set-up as long as they know the key', async () => {
     const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -163,7 +163,7 @@ describe('whatever they refuse', () => {
       expect(await mover.read(KEY, l.today, 'USD', l), how).toBe(true)
       const bag = mover.state.getState().bag!
       expect(bag.bookings, how).toHaveLength(600)
-      const all = ['notes', 'closed rooms', 'prices', 'which rooms are clean']
+      const all = ['notes', 'closed rooms', 'prices', 'taxes', 'extras', 'which rooms are clean']
       const denied = ['unknown at the door', 'not for this key', 'without the scope'].includes(how)
       expect([bag.missing, bag.failed], how).toEqual(denied ? [all, []] : how === 'empty' ? [[], []] : [[], all])
       // Nobody asks a hundred times for something that does not come. A server that is only tired is asked four times each.
@@ -319,7 +319,7 @@ describe('the whole hotel', () => {
     expect(await mover.take(here)).toBe(true)
     const { result, stage } = mover.state.getState()
     expect(stage).toEqual({ is: 'done', error: null })
-    expect({ ...result, nights: 0 }).toEqual({ brought: 600, known: 0, left: [], differs: [], closed: 1, nights: 0 })
+    expect({ ...result, nights: 0 }).toEqual({ brought: 600, known: 0, left: [], differs: [], closed: 1, nights: 0, taxes: 2, extras: 3, behind: [{ name: 'Beach fee', why: 'It is only charged on some days of the year, or changes with them.' }] })
     expect(result.nights).toBe(PRICED - (SHUT[1] - SHUT[0]))
 
     const l = await all()
@@ -333,6 +333,9 @@ describe('the whole hotel', () => {
       const rooms = raw['rooms'] as { roomName: string | null }[]
       if (b.status !== 'cancelled' && b.status !== 'noshow') expect(party.map(x => l.roomOf(x)?.number ?? null)).toEqual(rooms.map(r => r.roomName))
     }
+    // Taxes count from tonight on, for whoever books now. Those that came over keep their sum, as counted above.
+    expect(l.hotel.taxes.map(t => [t.name, t.per, t.amount, t.rooms, t.extras, t.from])).toEqual([['State tax', 'percent', 6000, true, true, today], ['City assessment', 'percent', 4000, true, false, today]])
+    expect(l.hotel.extras.map(x => [x.name, x.price, x.per, x.taxed, x.online])).toEqual([['Breakfast', 12_00, 'once', true, false], ['Parking', 8_50, 'once', false, false], ['Pet fee', 20_00, 'once', false, false]])
     // The prices of the coming nights, a closed room, and the one that waits for somebody to clean it.
     const king = l.types.find(t => t.name === 'King Room')!
     expect([0, 1, 2, 3, 4, 5, 6].map(i => l.price(king.id, today + i)).sort((a, b) => a - b)).toEqual([98_00, 98_00, 98_00, 98_00, 98_00, 118_00, 118_00])
@@ -340,7 +343,7 @@ describe('the whole hotel', () => {
     expect(l.rooms.find(r => r.number === '102')!.clean).toBe('dirty')
     // In the record it is one line, and whoever does not want the prices takes them back with one press.
     const line = (await kept('log', me.hotelId)).filter(e => e.lines[0]!.startsWith('Took over')).map(({ lines, undo }) => ({ lines, undo }))
-    expect(line).toEqual([{ lines: [expect.stringMatching(/^Took over from Cloudbeds: 1 closed room, the prices of \d+ nights and 1 room to clean$/)], undo: 'yes' }])
+    expect(line).toEqual([{ lines: [expect.stringMatching(/^Took over from Cloudbeds: 2 taxes, 3 extras, 1 closed room, the prices of \d+ nights and 1 room to clean$/)], undo: 'yes' }])
     // Guests who came more than once are one person.
     expect(l.h.all('guests').length).toBeLessThan(600)
 
@@ -360,7 +363,7 @@ describe('the whole hotel', () => {
     expect([mover.state.getState().bag!.known.size, freshIn(mover.state.getState().bag!).map(m => m.id), mover.state.getState().rest]).toEqual([600, ['999'], false])
     expect(await mover.take(l)).toBe(true)
     const again = mover.state.getState().result
-    expect([again.brought, again.known, again.left, again.nights]).toEqual([1, 600, [], 0])
+    expect([again.brought, again.known, again.left, again.nights, again.taxes, again.extras, again.behind]).toEqual([1, 600, [], 0, 0, 0, []])
     expect((await all()).price(king.id, today + 9)).toBe(143_00)
     expect(again.differs.map(d => d.what).sort()).toEqual(['cancelled', expect.stringMatching(/^now .+ to 30 Nov/)])
     expect(inspect((await all()).h)).toBe('')
@@ -401,7 +404,7 @@ describe('the whole hotel', () => {
     expect(await act(me.hotelId, by, { seed: 'abcdefghijkl', expect: sentences(o.done), via: 'hand', steps })).toMatchObject({ ok: true })
 
     await mover.read(SMALL_KEY, l.today, 'USD', l)
-    expect(mover.state.getState().bag).toMatchObject({ missing: ['closed rooms', 'prices'], failed: [] })
+    expect(mover.state.getState().bag).toMatchObject({ missing: ['closed rooms', 'prices', 'taxes', 'extras'], failed: [] })
     await mover.take(l)
     const { result } = mover.state.getState()
     const after = await all()
@@ -416,6 +419,23 @@ describe('the whole hotel', () => {
     else expect(result.left.map(x => x.id)).toContain(theirsNext.id)
   })
 
+  it('taxes are never charged twice, and what the hotel sells already stays as it is', async () => {
+    const { v, all, by, me } = await ours()
+    const at = await all()
+    const steps = [step('setTax', { tax: null, name: 'Room tax', per: 'percent', amount: 11_000, included: false, fee: false, rooms: true, extras: false, most: null, from: at.today }), step('setExtra', { extra: null, name: 'breakfast', price: 15_00, per: 'both', taxed: false, online: true })]
+    const o = run(at.h, steps, { now: Date.now(), by, seed: 'owntaxes0001', via: 'hand' })
+    if (!o.ok) throw new Error(o.error)
+    expect(await act(me.hotelId, by, { seed: 'owntaxes0001', expect: sentences(o.done), via: 'hand', steps })).toMatchObject({ ok: true })
+    const tax = { name: 'State tax', per: 'percent', amount: 6000, included: false, fee: false, rooms: true, extras: true, most: null }
+    const extra = (name: string) => ({ name, price: 5_00, taxed: true })
+    const order = { seed: 'mtaxes00000001', from: 'Cloudbeds', closed: [], rates: [], dirty: [], taxes: [tax], extras: [extra('Breakfast'), extra('Parking'), extra('Parking'), extra('1234')] }
+    expect(await v.post(rest, order)).toMatchObject({ ok: true, taxes: 0, extras: 1, behind: [{ name: 'Parking', why: 'There is already an extra called Parking.' }, { name: '1234', why: 'The name of the extra needs letters.' }] })
+    const l = await all()
+    expect([l.hotel.taxes.map(t => t.name), l.hotel.extras.map(x => [x.name, x.price])]).toEqual([['Room tax'], [['breakfast', 15_00], ['Parking', 5_00]]])
+    // A page that is open since yesterday does not say them at all.
+    const { taxes: _, extras: __, ...old } = order
+    expect(await v.post(rest, { ...old, seed: 'mtaxes00000002', dirty: [l.rooms[0]!.id] })).toMatchObject({ ok: true, taxes: 0, extras: 0, behind: [] })
+  })
   it('an order whose answer got lost is not done twice', async () => {
     const { v, all } = await ours()
     const l = await all()

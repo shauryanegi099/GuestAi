@@ -32,6 +32,8 @@ interface Index {
 }
 export interface Shape {
   fields: Record<string, Rule>
+  /** Fields that came later. Older documents do not have them. */
+  later?: string[]
   /** What must be true between the fields of one document. */
   fit?: Document[]
   indexes?: Index[]
@@ -62,7 +64,7 @@ export const SHAPES: Record<string, Shape> = {
     },
     fit: [{ $eq: ['$retired', { $ne: ['$until', null] }] }],
   },
-  guests: { fields: { ...mine, name: filled, email: text, phone: text, forgotten: yesNo, search: text, mail: text } },
+  guests: { fields: { ...mine, name: filled, email: text, phone: text, home: text, forgotten: yesNo, search: text, mail: text }, later: ['home'] },
   bookings: {
     fields: {
       ...mine, ref: whole(), guestId: filled, status: one('booked', 'in', 'out', 'cancelled', 'noshow'), typeId: filled, from: whole(), to: whole(), people: whole(1, 99), eta: orNull(whole(0, 1679)), source: text,
@@ -115,8 +117,8 @@ export const SHAPES: Record<string, Shape> = {
   news: { fields: { hotel: filled, at: whole() }, indexes: [by('news_version', 'version')] },
 }
 
-const validator = ({ fields, fit }: Shape): Document => ({
-  $jsonSchema: { bsonType: 'object', required: ['_id', ...Object.keys(fields)], properties: { _id: filled, ...fields } },
+const validator = ({ fields, fit, later = [] }: Shape): Document => ({
+  $jsonSchema: { bsonType: 'object', required: ['_id', ...Object.keys(fields).filter(f => !later.includes(f))], properties: { _id: filled, ...fields } },
   ...(fit && { $expr: { $and: fit } }),
 })
 /** One number for everything above. As long as the database has the same one, there is nothing to do. */

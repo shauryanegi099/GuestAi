@@ -93,6 +93,8 @@ export interface Reply {
   looked?: string[]
   /** Papers to look at, print or save. The browser writes them from the hotel, so every number on them is right. */
   papers?: SheetAsk[]
+  /** How many bookings come from where, drawn as a map of the US. The keys are as in core/places.ts. */
+  map?: Record<string, number>
   /** The entry of the record to take back. */
   undo?: Id
   /** Not understood, or only half. A cleverer reader may try. Without one, say explains it and examples help. */

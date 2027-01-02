@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { fromIso } from '@/core/days'
 import { Look } from '@/core/look'
 import { bookingsIn, sourceOf, type Moved, type MovedRoom } from '@/core/moved'
+import { report, totals } from '@/core/report'
 import { doOne, inspect, must, NOW, refusal, tiny } from './kit'
 
 const day = (text: string) => fromIso(text)!
@@ -15,7 +16,7 @@ const room = (x: Partial<MovedRoom> = {}): MovedRoom => {
 }
 const moved = (x: Partial<Moved> = {}): Moved => {
   const rooms = x.rooms ?? [room()]
-  return { id: '7001', name: 'Ann Lee', email: 'ann@example.com', phone: '+1 906 555 0101', source: 'Booking.com', made: NOW - 20 * DAY, ended: null, eta: 960, rooms, total: rooms.reduce((n, r) => n + r.prices.reduce((a, b) => a + b, 0), 0), paid: 0, notes: [], ...x }
+  return { id: '7001', name: 'Ann Lee', email: 'ann@example.com', phone: '+1 906 555 0101', home: '', source: 'Booking.com', made: NOW - 20 * DAY, ended: null, eta: 960, rooms, total: rooms.reduce((n, r) => n + r.prices.reduce((a, b) => a + b, 0), 0), paid: 0, notes: [], ...x }
 }
 const bring = (bookings: Moved[], h = tiny(), settle = false) => doOne(h, 'bring', { from: 'Cloudbeds', bookings, settle })
 /** The hotel afterwards, and it is correct. */
@@ -95,6 +96,22 @@ describe('what the booking is today', () => {
       const { l } = after([moved({ rooms: [room({ from: today - 9, to: today - 7, status })] })])
       expect(of(l, '7001'), status).toMatchObject({ status: 'out', to: today - 7, bookedTo: null })
     }
+  })
+  it('nights from before the first day here are nights like any other, in the calendar and in the reports', () => {
+    const over = (id: string, r: string, from: number, to: number) => moved({ id, rooms: [room({ id, room: r, type: r < 'r3' ? 'a' : 'b', from, to, status: 'out' })], paid: (to - from) * 100_00 })
+    // It was set up here today.
+    const young = tiny().with(tiny().all('rooms').map(r => ({ t: 'rooms' as const, id: r.id, was: r, now: { ...r, since: today } })))
+    const { l, h } = after([over('1', 'r1', today - 40, today - 37), over('2', 'r3', today - 20, today - 18)], young)
+    // The whole house stood there on the first of these nights.
+    expect(new Set(l.h.all('rooms').map(r => r.since))).toEqual(new Set([today - 40]))
+    const sum = totals(report(l, today - 40, today).days)
+    expect([sum.sold, sum.room, sum.unused, sum.rooms]).toEqual([5, 500_00, 0, 4 * 40])
+    // A later part of them can go back further, but never more than the year that comes over. Newer ones change nothing.
+    const later = after([over('3', 'r2', today - 400, today - 360)], h)
+    expect(new Set(later.l.h.all('rooms').map(r => r.since))).toEqual(new Set([today - 365]))
+    expect(new Set(after([over('4', 'r2', today - 9, today - 8)], later.h).l.h.all('rooms').map(r => r.since))).toEqual(new Set([today - 365]))
+    // Whoever only comes later says nothing about it.
+    expect(after([moved()], young).l.h.all('rooms').map(r => r.since)).toEqual([today, today, today, today])
   })
   it('somebody who left early pays for all nights, as before', () => {
     const { l } = after([moved({ rooms: [room({ from: today - 2, to: today + 2, status: 'out' })], paid: 400_00 })])

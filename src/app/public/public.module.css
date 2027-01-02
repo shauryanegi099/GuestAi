@@ -181,12 +181,18 @@
     min-height: 0;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.16s;
+    transition: opacity 0.18s;
   }
   .scene[data-on='true'] {
     opacity: 1;
     pointer-events: auto;
-    transition: opacity 0.32s 0.12s;
+    /* The words wait until the hotel has left their place. */
+    transition: opacity 0.5s 0.3s;
+  }
+  /* The second scene brings its white sheet along, as an open booking does: see frame/panel.module.css and say.module.css. */
+  .scene.say {
+    opacity: 1;
+    transition: none;
   }
   .first .stage,
   .last .stage {

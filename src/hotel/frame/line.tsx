@@ -12,6 +12,8 @@ import s from './line.module.css'
 
 /** Saving takes a moment. Nobody has to hear about it before this. */
 const SLOW = 1000
+/** So long, in milliseconds, a guest who was put on other nights is only a slip of the hand. */
+const SLIP = 3 * 60_000
 
 function useLate(on: boolean, ms: number): boolean {
   const [late, setLate] = useState(false)
@@ -44,8 +46,9 @@ export function Line() {
 
   const takeBack = async (sure: boolean) => {
     if (!last || last.next !== 'undo' || last.state === 'refused') return
-    // The guest may already have the money or the confirmation.
-    if (!sure && last.jobs.some(j => ruleOf(hotel, j as JobName) !== 'do')) return setAsk(last.seed)
+    // The guest may already have the money or the confirmation. But whoever has just dropped a guest on the wrong nights takes that back with one press.
+    const slip = store.look.now - last.at < SLIP && last.jobs.every(j => j === 'changeDates' || j === 'moveGuest')
+    if (!sure && !slip && last.jobs.some(j => ruleOf(hotel, j as JobName) !== 'do')) return setAsk(last.seed)
     setAsk(null)
     const r = await store.undo(last.seed)
     if (!r.ok && !r.late) setError({ seed: last.seed, text: r.error })

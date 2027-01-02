@@ -1,5 +1,5 @@
 'use client'
-// All rooms and all nights. A guest is a bar that can be opened, or carried to another room; an empty night is where a booking begins.
+// All rooms and all nights. A guest is a bar that can be opened, or carried to another room and to other nights; an empty night is where a booking begins.
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from 'react'
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -441,7 +441,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
   const type = useMemo(() => (on?.kind === 'type' ? { type: on.type, shut: on.shut } : null), [on])
   const widest = useWidest(look, days)
   const taking = held && is === 'held' ? held : null
-  /** The room that somebody is flying to. Their new bar waits until they are there. */
+  /** The room that somebody is flying to. Their new bar waits until they are there. undefined: they still have none. */
   const lands = held && is === 'lands' && done ? look.roomOf(look.booking(done.b)!)?.id : null
   const now = look.today + look.time / 1440
   /** The column at the left is as wide as the longest number of a room. */
@@ -471,7 +471,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
     >
       <div role="grid" aria-label="Rooms and nights" aria-rowcount={rows.length + 1} aria-colcount={sight.end - origin + 1} className={s.sheet} style={{ '--origin': origin, '--many': sight.end - origin, '--now': now, '--price': widest } as CSSProperties} onKeyDown={onKeyDown} onFocus={onFocus}>
         <Heads look={look} days={days} since={since} origin={origin} at={cursor.row === DAYS ? cursor.day : null} night={night} hangs={type} />
-        <div data-rooms="" className={s.rooms} role="presentation" style={{ '--rooms': total.rooms, '--heads': total.heads, '--loose': total.loose, ...(taking && { '--hf': taking.from, '--ht': taking.to }), ...(over !== null && taking && { '--over': over }) } as CSSProperties}>
+        <div data-rooms="" className={s.rooms} role="presentation" style={{ '--rooms': total.rooms, '--heads': total.heads, '--loose': total.loose, ...(taking && { '--hf': taking.goes.from, '--ht': taking.goes.to }), ...(over !== null && taking && { '--over': over }) } as CSSProperties}>
           {drawn.map(i => {
             const row = rows[i]!
             const a = above[i]!
@@ -509,7 +509,7 @@ export function Board({ look: live, sight, hand, view, only, night, onNight, sin
                 over={taking !== null && over === i}
                 gone={held && is !== 'lands' && held.row === i ? held.bar.key : null}
                 pulls={pull && room?.id === pull.room ? (pull.ok ? 'yes' : 'no') : null}
-                comes={room && lands === room.id ? done!.b : null}
+                comes={(room ? lands === room.id : lands === undefined && bars.some(b => b.booking?.id === done?.b)) ? done!.b : null}
               />
             )
           })}

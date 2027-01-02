@@ -55,6 +55,7 @@
   display: grid;
   gap: 8px;
   max-width: 520px;
+  margin-bottom: 12px;
 }
 .names li {
   display: grid;

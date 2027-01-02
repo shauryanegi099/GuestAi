@@ -4,10 +4,12 @@ import { isLive, type Look } from '@/core/look'
 import { report, shifted, taxesTogether, totals, type Report, type Slice } from '@/core/report'
 import type { Booking, RoomType } from '@/core/types'
 import { count, list, percent, upperFirst, whole } from '@/core/words'
+import { homesOf } from '@/core/places'
 import type { Reply } from '../types'
 import { kinds } from './about-rooms'
 import { forDesk, tooMany } from './ask-free'
 import { EMPTY } from './booking'
+import { homes } from './ask-home'
 import type { Fit } from './grammar'
 import { onlyDesk, roomIn, rows, say } from './help'
 import { BACK, hasNights, inWords, named, NIGHT, nights, onScreen, PAST, tooOld, type Period } from './period'
@@ -281,6 +283,11 @@ function sources(t: Talk, f: Fit): Reply {
   const p = asked(t, f, false, before(t, 30))
   const old = tooOld(t, p)
   if (old) return old
+  // Guests come from a state or a country. Bookings come from a website.
+  if (f.said(t, 'where') && f.said(t, 'guests')) {
+    const there = l.h.all('bookings').filter(b => (b.status === 'in' || b.status === 'out') && b.from < p.to && b.to > p.from)
+    if (homesOf(l, there).known) return { ...homes(t, there, p.dates), ...inReports(p, 'Guests') }
+  }
   const all = [...counted(l, p).sources].sort((a, b) => b.nights - a.nights)
   const look = inReports(p, 'Bookings')
   const one = f.get('SOURCE')
@@ -455,6 +462,7 @@ export const numberQuestions: Rule[] = [
   question('(PASTDAY|PASTNIGHTS)', (f, t) => (isPeriod(t) ? earned(t, f) : null)),
   question(`
     where (do|did) [most|most of] [the|our] (bookings|guests|reservations) come from ${PAST}
+    where are [most|most of] [the|our] (bookings|guests|reservations) (from|coming from) ${PAST}
     (which|what) (source|website|site|channel|portal) (is|brings|sends|gives us) [the] (best|most|most guests|most bookings) ${PAST}
     how many (bookings|nights|guests) [come|came|did we get|do we get|have we got] (from|through|via) SOURCE ${PAST}
     how (much|many bookings|many guests|many nights) (does|did) SOURCE (bring|bring us|send|send us) ${PAST}

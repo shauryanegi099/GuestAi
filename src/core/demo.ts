@@ -46,6 +46,9 @@ const TYPES: RoomType[] = [
 ]
 const typeOf = (place: number) => (place <= 2 || place >= 27 ? 'corner' : (place >= 5 && place <= 12) || (place >= 21 && place <= 26) ? 'king' : 'queens')
 
+/** Where the guests of the demo live. The numbers are how many of a hundred and one. */
+const HOMES = Object.entries({ 'US-ME': 31, 'US-MA': 12, 'CA': 11, 'US-NH': 7, 'US-NY': 7, 'US-CT': 5, 'US-VT': 4, 'US-PA': 4, 'US-NJ': 3, 'US-RI': 3, 'US-FL': 2, 'US-MD': 2, 'US-VA': 2, 'US-OH': 1, 'US-TX': 1, 'US-CA': 1, 'US-IL': 1, 'US-NC': 1, 'US-MI': 1, 'GB': 1, 'DE': 1 }).flatMap(([home, n]) => Array.from({ length: n }, () => home))
+
 export function demoHotel(id: Id, now: number): HotelData {
   const today = clockIn(ZONE, now).day
   const clockShift = epochAt(ZONE, today, OPENS) - now
@@ -108,7 +111,7 @@ export function demoHotel(id: Id, now: number): HotelData {
     while (!n || (!fixed && taken.has(n))) n = `${one(FIRST)} ${one(LAST)}`
     taken.add(n)
     const gid = `g${d.guests.length + 1}`
-    d.guests.push({ id: gid, name: n, email: `${n.toLowerCase().replace(/\s+/g, '.')}@example.com`, phone: `+1 555 01${String(d.guests.length % 100).padStart(2, '0')}`, forgotten: false })
+    d.guests.push({ id: gid, name: n, email: `${n.toLowerCase().replace(/\s+/g, '.')}@example.com`, phone: `+1 555 01${String(d.guests.length % 100).padStart(2, '0')}`, home: HOMES[(d.guests.length * 37) % HOMES.length]!, forgotten: false })
     return gid
   }
 

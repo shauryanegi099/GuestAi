@@ -14,7 +14,7 @@ export async function bagFrom(file: File, o: { from: string; currency: string; t
   // The bookings can stand on any sheet of it.
   const all = r.sheets.map(rows => readTable(rows, o))
   const best = all.reduce<Extract<(typeof all)[number], { ok: true }> | null>((a, b) => (b.ok && b.bookings.length > (a?.bookings.length ?? 0) ? b : a), null)
-  if (best) return { ok: true, bag: { from: o.from, bookings: best.bookings, closed: [], rates: [], dirty: [], currency: null, missing: [], failed: [], unclear: best.unclear } }
+  if (best) return { ok: true, bag: { from: o.from, bookings: best.bookings, closed: [], rates: [], dirty: [], taxes: [], extras: [], behind: [], currency: null, missing: [], failed: [], unclear: best.unclear } }
   const no = all.find(x => !x.ok)
   return { ok: false, error: no && !no.ok ? no.error : 'There are no bookings in this file.' }
 }

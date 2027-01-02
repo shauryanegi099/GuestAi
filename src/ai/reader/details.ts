@@ -2,6 +2,7 @@
 import { step, type Step } from '@/core/jobs'
 import { sayTime, type Day, type Minutes } from '@/core/days'
 import type { Booking } from '@/core/types'
+import { homeName } from '@/core/places'
 import { count, list, people as sayPeople, sameName, upperFirst } from '@/core/words'
 import type { Reply } from '../types'
 import type { Fit } from './grammar'
@@ -60,7 +61,7 @@ function company(t: Talk, f: Fit): Reply {
   const all = [...new Set([n, 1 + n, b.people + n])].filter(m => m > 1 && m !== b.people)
   return say(`${l.person(b)} is booked for ${sayPeople(b.people)}. How many are they together?`, { choose: all.map(m => ({ text: sayPeople(m), ask: `change booking ${b.ref} to ${sayPeople(m)}` })), ...showing(t, b, 'stay') })
 }
-function setDetail(t: Talk, who: Who, detail: { name?: string; email?: string; phone?: string }): Reply {
+function setDetail(t: Talk, who: Who, detail: { name?: string; email?: string; phone?: string; home?: string }): Reply {
   const b = bookingOf(t, who)
   return plan(t, [step('editGuest', { guest: b.guestId, ...detail })], showing(t, b))
 }
@@ -189,6 +190,17 @@ export const detailRules: Rule[] = [
     const b = bookingOf(t, whose(f), isLiveNow)
     const source = f.the('SOURCE')
     return b.source === source ? already(`That booking is already marked as ${source}.`, now(t, b)) : plan(t, [step('editBooking', { booking: b.id, source })], showing(t, b))
+  }),
+  order(`
+    GUEST (is|comes|are|come) from HOME
+    GUEST (lives|live) in HOME
+    (set|change) OWNER (home|home state|state|country|home country) to HOME
+    (set|change) (home|home state|state|country) of GUEST to HOME
+    OWNER (home|home state|state|country) is HOME
+  `, (f, t) => {
+    const b = bookingOf(t, whose(f))
+    const home = f.the('HOME')
+    return t.look.guest(b).home === home ? already(`${t.look.person(b)} lives in ${homeName(home)}. That is written down already.`, now(t, b)) : setDetail(t, whose(f), { home: homeName(home) })
   }),
   order(`
     (change|correct|fix|set) OWNER [full|first|last|family] (name|surname) to NAME

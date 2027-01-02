@@ -28,6 +28,9 @@
 
   --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
   --glide: cubic-bezier(0.45, 0, 0.15, 1);
+  /* The way of the 3D hotel to its next place, for whatever moves together with it. It is the spring of its camera, see CAMERA in stage.ts: 7.5 / 5.6 seconds. */
+  --with: linear(0, 0.0219 3%, 0.0758 6%, 0.1742 10%, 0.284 14%, 0.3926 18%, 0.5169 23%, 0.6233 28%, 0.7262 34%, 0.8156 41%, 0.8925 50%, 0.9433 60%, 0.9757 72%, 0.9929 86%, 1);
+  --with-for: 1.34s;
 
   --edge: 40px;
   --gap: 40px;

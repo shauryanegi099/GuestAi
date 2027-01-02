@@ -312,7 +312,7 @@ describe('personal details', () => {
     // Guest AI may plan it, and somebody always says yes first.
     expect(act(left, 'forget', { guest: who }, { ...on(1), via: 'ai' }).done[0]).toMatchObject({ asks: true })
     expect(o.done[0]).toMatchObject({ now: 'Remove the name, contact details, notes and messages of Ann Lee', past: 'Removed the personal details of a guest', final: 'Personal details that were removed cannot be brought back.' })
-    expect([o.state.get('guests', who), o.state.all('notes')]).toEqual([{ id: who, name: 'Former guest', email: '', phone: '', forgotten: true }, []])
+    expect([o.state.get('guests', who), o.state.all('notes')]).toEqual([{ id: who, name: 'Former guest', email: '', phone: '', home: '', forgotten: true }, []])
     expect(bill(o.state, id)).toEqual([100, 100, 0])
     expect(no(o.state, 'forget', { guest: who }, on(1))).toBe('Their details are removed already.')
     expect(no(o.state, 'bringBack', { booking: id }, on(1))).toBe('The personal details of this guest were removed. Make a new booking instead.')

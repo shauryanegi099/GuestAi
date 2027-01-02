@@ -9,6 +9,7 @@ import type { StageEvents } from '@/stage/types'
 import { Button, buttonClass } from '@/ui/button'
 import { cx } from '@/ui/cx'
 import { Glass } from '@/ui/glass'
+import { useAfter, useGlides } from '@/ui/glides'
 import { usePhone } from '@/ui/phone'
 import { Empty, Say } from '@/ui/say'
 import { Tabs } from '@/ui/tabs'
@@ -234,6 +235,10 @@ function Hotel() {
   }
   const closed = kind === 'building' && floor === null && !off
   const title = titleOf(look, view)
+  const lead = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  useGlides(lead, title)
+  useAfter(panel, kind === 'list', 420)
   return (
     <div className={cx(s.rooms, fillsTheCorner(look.hotel.building) && s.fills)} data-kind={kind} data-floor={floor ?? undefined} data-spoken={spoken ? '' : undefined}>
       <div ref={place} className={cx(s.place, held && s.holds)}>
@@ -244,7 +249,7 @@ function Hotel() {
       {!held && <Over says={id => (closed ? floorSays(look, look.room(id)!.floor, night) : brief(look, look.room(id)!, me, night))} />}
       {held && <Hand carry={carry} text={over ? says : ''} yes={yes || !over} name={look.name(held.b)} />}
 
-      <section className={s.lead}>
+      <section ref={lead} data-rise="" className={s.lead}>
         <h1 className="answer large">{title}</h1>
         <p className={s.under}>
           <span role="status">{none || underOf(look, off && kind === 'building' ? { ...view, kind: 'all' } : view, moves)}</span>
@@ -287,11 +292,11 @@ function Hotel() {
         </div>
       )}
 
-      <div id="rooms-panel" role="tabpanel" aria-labelledby={`rooms-${kind}`} className={cx(s.panel, kind !== 'list' && s.sight)}>
+      <div ref={panel} id="rooms-panel" data-leaves={kind === 'list' ? '' : undefined} role="tabpanel" aria-labelledby={`rooms-${kind}`} className={cx(s.panel, kind !== 'list' && s.sight)}>
         {kind === 'list' ? <List look={look} view={view} onRoom={ways} /> : <p className="sr">{panelSays(title, counts)} The same rooms stand in the list.</p>}
       </div>
 
-      <div className={s.foot}>
+      <div data-rise="" className={s.foot}>
         <Nights look={look} night={night} onSlide={slide} onRest={() => setRests(n => n + 1)} hidden={spoken} />
         {spoken && (
           <div className={s.voice} data-voice="">

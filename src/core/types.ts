@@ -140,6 +140,8 @@ export interface Guest {
   name: string
   email: string
   phone: string
+  /** Where they live, a state of the US or a country, see places.ts: "US-ME", "CA". Empty: nobody has said. */
+  home: string
   /** Their personal details were removed for good. */
   forgotten: boolean
 }

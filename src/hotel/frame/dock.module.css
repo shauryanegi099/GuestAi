@@ -8,6 +8,7 @@
   flex-direction: column;
   gap: 8px;
   pointer-events: none;
+  transition: width var(--with-for) var(--with);
   --under: var(--ground);
   --box: rgb(255 255 255 / 0.42);
 }

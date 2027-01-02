@@ -118,6 +118,10 @@ Somebody can drop a file on the page, choose one with the clip in the box, or pa
 - `src/ai/list/plan.ts` gives the rooms, one guest after the other on a copy of the hotel. Rooms that the list names stay free for whoever they are for. The same list once more books nobody twice. Up to 200 guests at once.
 - `src/ai/list/index.ts` understands wishes about floor, type, people, nights, rooms close together and "without rooms yet". Everything else in the sentence is marked as `lost` and goes to Claude. Without Claude the plan says which words were left aside.
 
+## Where guests come from
+
+A booking can say where its guest lives (`home`: a state such as `US-ME`, or a country). `src/core/places.ts` reads it from what people type, the guest lists and the Cloudbeds import carry it over, and the answer to "which part of America do our guests come from" shows a map (`src/hotel/parts/homes.tsx`). The reader and Claude (`guest_kinds`) use the same numbers. A booking without a home is never guessed, the answer says how many are unknown.
+
 ## Claude
 
 The reader in the browser answers at once and works without any service. Only what it marks as `lost` can go further, to Claude, and only when whoever runs the server has set `CLAUDE=on` in `.env.local`. Otherwise nothing leaves the server and nothing costs money.
@@ -187,7 +191,11 @@ A hotel that worked with Cloudbeds, or with anything that can write a list, brin
 
 A booking remembers its number over there (`outside`), so nothing comes twice: the move can stop anywhere, begin again, and be repeated until the last day of the old program. Bookings that are here already stay as they are, and what has changed over there is only told. The bill says the same sum as over there; nights keep their prices, and everything else on it is one line. Times that the other program does not tell are not shown.
 
-**What they refuse is missing, and stops nothing.** Only the hotel itself and its bookings have to answer. Kinds of rooms, rooms, prices, notes, closed rooms, contact details and which rooms are clean are each asked on their own, and somebody is told afterwards what the key may not read (`missing`) and what they did not tell (`failed`). A question that is refused is asked again in other words where there are some: without the length of a page, for one guest, from tomorrow on. Bookings are asked for all at once, and when that is refused in periods of 365, 90 and 31 days, first those who are here or still come.
+**Taxes and extras.** Bookings that come over keep the sum they had, so a tax that comes along is only for bookings made here. A tax comes only when a bill here would charge it to the cent: percent, a night, a person and night, or a stay, all year, for every room. Whatever they work out in another way (seasons, some types only, a tax on a tax) stays behind, and `Behind` in `cloudbeds.ts` says why, so that somebody can add it by hand. A hotel that has taxes of its own keeps them, and an extra with a name that is here already stays as it is.
+
+**The nights before the first day.** The rooms are as old as the first night that came over (`stoodBefore` in `jobs/bring.ts`), a year at most. Without this the reports would count money of nights in which there was no hotel.
+
+**What they refuse is missing, and stops nothing.** Only the hotel itself and its bookings have to answer. Kinds of rooms, rooms, prices, notes, closed rooms, contact details, which rooms are clean, taxes and extras are each asked on their own, and somebody is told afterwards what the key may not read (`missing`) and what they did not tell (`failed`). A question that is refused is asked again in other words where there are some: without the length of a page, for one guest, from tomorrow on. Bookings are asked for all at once, and when that is refused in periods of 365, 90 and 31 days, first those who are here or still come.
 
 When something does not come over, the log of the server says which question it was: `Cloudbeds, getRoomTypes(startDate, endDate): 200 Invalid rate parameters`. It holds the names of what was asked and their own words, never the key, a date or a guest. When an answer came that nobody here understands, it holds the names of its fields.
 

@@ -67,6 +67,18 @@ describe('a hotel in the database', () => {
     expect(saved!.entries[0]).toMatchObject({ byId: 'lena', about: expect.arrayContaining([find(h, 'Priya Nair')]) })
   })
 
+  it('opens guests who were saved before anybody could say where they live', async () => {
+    const { id } = await demo()
+    await raw('guests').updateMany({ hotel: id } as never, { $unset: { home: '' } } as never)
+    const h = await truth(id)
+    const elena = h.get('bookings', find(h, 'Elena Ruiz'))!.guestId
+    expect([...new Set(h.all('guests').map(g => g.home))]).toEqual([''])
+    // Both kinds of changes reach the old document.
+    good(await send(id, [step('editGuest', { guest: elena, phone: '+1 207 555 0188' })]))
+    good(await send(id, [step('editGuest', { guest: elena, home: 'Vermont' })]))
+    expect((await truth(id)).get('guests', elena)).toMatchObject({ home: 'US-VT', phone: '+1 207 555 0188' })
+  })
+
   it('does the same request only once', async () => {
     const { id } = await demo()
     const h = (await readHotel(id))!

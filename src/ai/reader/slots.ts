@@ -1,6 +1,7 @@
 // What the CAPITALS in a shape can catch: a guest, a room, a day, an amount. Each catcher gives every way to read the words from one place on, the longest first.
 import { readEmail, readPhone } from '@/core/read'
 import type { Booking, Guest, Room } from '@/core/types'
+import { homeFrom, placeCalled } from '@/core/places'
 import { SOURCES } from '@/core/types'
 import { amountAt, childrenAt, peopleAt, percentAt, type Amount, type Share } from './amounts'
 import { familyAt, firstName, guestsAt, isRoomWord, roomAt, staffAt, threadsAt, TITLES, typesAt, type Hit } from './names'
@@ -56,6 +57,8 @@ export interface Slots {
   PHONE: string
   FACT: FactName
   SOURCE: string
+  /** A state or a country, as in core/places.ts. */
+  HOME: string
   /** A new name. */
   NAME: string
   /** Any words, exactly as they were typed. */
@@ -382,6 +385,15 @@ const source: Catcher<string> = (t, i, end) => {
   }
   return []
 }
+const home: Catcher<string> = (t, i, end) => {
+  for (const n of [4, 3, 2, 1]) {
+    const said = i + n <= end ? t.words.slice(i, i + n) : []
+    // Two capital letters are a state: "from ME". In small letters they are other words.
+    const value = said.length ? placeCalled(said.map(x => x.w).join(' ')) || (n === 1 && /^[A-Z]{2}$/.test(said[0]!.raw) ? homeFrom(said[0]!.raw, '') : '') : ''
+    if (value) return [{ to: i + n, value }]
+  }
+  return []
+}
 const phone: Catcher<string> = (t, i, end) => {
   let to = i
   while (to < end && /^[+\d()./-]+$/.test(t.words[to]!.raw.replace(/^\(|\)$/g, '')) && to < i + 8 && !(to > i && /[,;]/.test(t.words[to - 1]!.after))) to++
@@ -487,7 +499,7 @@ export const catchers: { [K in keyof Slots]: Catcher<Slots[K]> } = {
     const n = numberAt(t.words.slice(0, end), i)
     return n ? [{ to: n.to, value: n.n }] : []
   },
-  EMAIL: email, PHONE: phone, FACT: fact, SOURCE: source, NAME: name, TEXT: text,
+  EMAIL: email, PHONE: phone, FACT: fact, SOURCE: source, HOME: home, NAME: name, TEXT: text,
 }
 /** "109", and not "the guest in 109". */
 export const onlyRoom = (t: Talk, who: Who) => who.kind === 'room' && !t.words.slice(who.from, who.to).some(x => SOMEBODY.includes(x.w))

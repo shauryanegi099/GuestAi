@@ -95,7 +95,23 @@ const KNOWS: Record<string, readonly string[]> = {
   getRoomBlocks: ['startDate', 'endDate', ...PAGES],
   getRatePlans: ['propertyIDs', 'roomTypeID', 'rateIDs', 'startDate', 'endDate', 'adults', 'children', 'ages', 'detailedRates', 'includePromoCode', 'includeSharedRooms', 'promoCode'],
   getHousekeepingStatus: PAGES,
+  getTaxesAndFees: ['propertyID', 'includeDeleted', 'includeExpired', 'includeCustomItemTaxes', 'availableFor', 'sourceId', 'isRootSource', 'isHotelCollectBooking', 'productId', 'addonId'],
+  getItems: ['propertyID', 'itemCategoryID'],
 }
+const tax = (more: object) => ({ type: 'tax', name: '', code: '', kind: null, amount: null, amountAdult: null, amountChild: null, amountRateBased: null, amountType: 'percentage', availableFor: ['rate'], feesCharged: [], taxesCharged: [], inclusiveOrExclusive: 'exclusive', exclusiveBase: 'gross', isDeleted: false, childId: null, expiredAt: null, roomTypes: null, dateRanges: null, lengthOfStaySettings: [], ...more })
+/** The last one is only charged in summer, which a bill here does not know. */
+const TAXES = [
+  tax({ taxID: '61', name: 'State tax', amount: '6.0000', availableFor: ['rate', 'product'] }),
+  tax({ taxID: '62', name: 'City assessment', amount: 4 }),
+  tax({ taxID: '63', name: 'Beach fee', type: 'fee', feeID: '63', amountType: 'fixed', amount: '3.00', dateRanges: [{ range: '--06-01/--08-31', amount: '3.00' }] }),
+]
+const stateTax = (price: number) => ({ taxes: [{ taxName: 'State tax', taxValue: two(price * 0.06) }], totalTaxes: two(price * 0.06), fees: [], totalFees: 0, priceWithoutFeesAndTaxes: price, grandTotal: two(price * 1.06) })
+const ITEMS = [
+  { itemID: '81', itemType: 'mealplan', name: 'Breakfast', categoryName: 'Food', price: 12, stockInventory: false, ...stateTax(12) },
+  { itemID: '82', itemType: 'service', name: 'Parking', categoryName: '', price: 8.5, stockInventory: false },
+  { itemID: '83', itemType: 'service', name: 'Pet fee', categoryName: '', price: 20, stockInventory: false },
+  { itemID: '84', itemType: 'service', name: 'Late checkout', categoryName: '', price: 0, stockInventory: false },
+]
 /** So many nights from today on have a price. In between the hotel is closed for a few weeks and has none. */
 export const [PRICED, SHUT] = [250, [60, 97] as const]
 /** They are as strict as the documentation of the real ones. small: a key that may read neither prices nor closed rooms. */
@@ -155,6 +171,10 @@ export function answerOf(h: TheirHotel, name: string, q: URLSearchParams, small:
     case 'getHousekeepingStatus':
       if (Number(q.get('pageSize') ?? 0) > 5000) return refusal('The pageSize may not be more than 5000')
       return good(paged(h.rooms.map((r, i) => ({ ...r, roomCondition: i === 1 ? 'dirty' : 'clean', doNotDisturb: false })), q, 100, Math.max(h.most, 100)))
+    case 'getTaxesAndFees':
+      return small ? atTheDoor(403) : good({ success: true, data: TAXES, total: TAXES.length })
+    case 'getItems':
+      return small ? atTheDoor(403) : good({ success: true, data: ITEMS })
     default:
       return { status: 404, body: { type: 'unknown', status: 404, detail: '404 NOT_FOUND' } }
   }

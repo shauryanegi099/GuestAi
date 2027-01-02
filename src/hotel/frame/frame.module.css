@@ -24,11 +24,24 @@
   }
 }
 
+.ghost {
+  position: fixed;
+  z-index: auto;
+  inset: 0;
+  min-height: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.ghost * {
+  animation: none !important;
+  transition: none !important;
+}
+
 .main {
   position: relative;
   z-index: 2;
   outline: none;
-  transition: opacity 0.24s 0.06s;
+  transition: opacity 0.45s 0.12s;
 }
 /* The hotel is the page: the view travels into the room, and the words make way. */
 .frame[data-open][data-kind='hotel'] .main {

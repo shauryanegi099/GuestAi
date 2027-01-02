@@ -92,6 +92,16 @@ vec3 around(vec3 d) {
   float w = max(dot(d, uSunDir), 0.0);
   return c * uQuiet + uSunE * (0.55 * pow(w, 5.0) + 2.2 * smoothstep(0.90, 0.985, w));
 }
+/* Large soft lights hang high above the hotel, as in the studio of a photographer. Metal, glass and lacquer show them as broad gleams, which slide over a surface when somebody turns the hotel. from: the point that shines, d: where its reflection looks. Returns 0 between the lights and 1 in them. */
+float studio(vec3 from, vec3 d) {
+  if (d.y < 0.06) return 0.0;
+  vec2 q = from.xz + d.xz * (64.0 - from.y) / d.y;
+  float s = dot(q, vec2(0.83, 0.56)) / 74.0 + 0.12, a = abs(fract(s) - 0.5) * 2.0;
+  /* One broad light with very soft sides. */
+  return smoothstep(0.95, 0.15, a) * smoothstep(0.06, 0.34, d.y);
+}
+/* The small sharp light of the sun on an edge or a round corner. */
+float glint(vec3 n, vec3 v, float power) { return pow(max(dot(reflect(-v, n), uSunDir), 0.0), power); }
 float fresnel(vec3 n, vec3 v, float power) { return pow(1.0 - clamp(dot(n, v), 0.0, 1.0), power); }
 
 float hash(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }

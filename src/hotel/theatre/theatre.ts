@@ -146,8 +146,11 @@ export class Theatre {
     const home: Home = { el, scene, bind }
     this.homes.push(home)
     if (this.stage) this.listen(home)
-    this.measure()
-    this.play()
+    // From a page without a hotel nobody knows where it was. It appears in its place, and does not fly in from somewhere else.
+    const fresh = !!this.stage?.unseen && !this.opens && !this.state.getState().opening
+    this.measure(false, fresh)
+    this.play(false, fresh)
+    if (fresh) this.stage?.approach()
     return {
       show: next => {
         home.scene = next
@@ -169,8 +172,8 @@ export class Theatre {
   private get home(): Home | undefined {
     return this.homes[this.homes.length - 1]
   }
-  /** Asks the page again where the hotel belongs. now: without gliding there, because the window itself changed. */
-  measure(now = false) {
+  /** Asks the page again where the hotel belongs. now: without gliding there, because the window itself changed. there: without gliding, because nobody saw where it was. */
+  measure(now = false, there = now) {
     const { stage, canvas, home } = this
     if (!stage || !canvas) return
     const c = canvas.getBoundingClientRect()
@@ -184,14 +187,14 @@ export class Theatre {
     }
     if (flat) return
     const rect = { x: r.x - c.x, y: r.y - c.y, width: r.width, height: r.height }
-    if (sameRect(this.rect, rect) && !now) return
-    stage.setRect(rect, { instant: now || !this.rect })
+    if (sameRect(this.rect, rect) && !there) return
+    stage.setRect(rect, { instant: there || !this.rect })
     this.rect = rect
-    if (this.shot && !sameShot(this.shot, inPlace(home.scene.shot, rect))) this.play(now)
+    if (this.shot && !sameShot(this.shot, inPlace(home.scene.shot, rect))) this.play(now, there)
   }
 
   // ---- what it shows
-  private play(instant = false) {
+  private play(instant = false, there = instant) {
     const { stage, home } = this
     if (!stage || !this.model) return
     this.build()
@@ -207,7 +210,7 @@ export class Theatre {
         const end = () => this.stage === stage && this.state.setState({ opening: false })
         this.state.setState({ opening: true })
         stage.begin(shot).then(end, end)
-      } else void stage.setShot(shot, { instant })
+      } else void stage.setShot(shot, { instant: there })
       this.opens = false
     }
     const words = JSON.stringify([lamp, only, move])
@@ -217,7 +220,7 @@ export class Theatre {
       stage.highlight(only ? [...only] : null)
       stage.propose(move)
     }
-    this.fill(instant)
+    this.fill(there)
   }
   private fill(instant = false) {
     const states = this.home?.scene.rooms ?? this.shown?.states ?? {}

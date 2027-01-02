@@ -139,18 +139,18 @@ export function Panel({ room, scene, title, sub, id, children, foot, beside }: P
     if (!document.activeElement?.closest('#box, [data-keep]')) to?.focus({ preventScroll: true })
   }, [id, el])
   return (
-    <div ref={el} className={cx(s.open, scrolled && s.scrolled)} {...bind}>
+    <div ref={el} data-open-sheet="" className={cx(s.open, scrolled && s.scrolled)} {...bind}>
       <Home className={s.near} scene={scene ?? (room ? { shot: { kind: 'room', id: room }, lamp: room } : { shot: { kind: 'building' } })} />
-      {beside && <div className={s.beside}>{beside}</div>}
+      {beside && <div data-words="" className={s.beside}>{beside}</div>}
       <section ref={lit} className={s.panel} aria-labelledby="open-title">
         <span className={s.pool} data-pool="" aria-hidden="true" />
-        <div className={s.bar} aria-hidden="true">
+        <div data-words="" className={s.bar} aria-hidden="true">
           <b className="one-line">{title}</b>
         </div>
-        <Button kind="bare" round className={s.close} aria-label="Close" keys="Escape" onClick={() => places.close()}>
+        <Button kind="bare" round className={s.close} data-words="" aria-label="Close" keys="Escape" onClick={() => places.close()}>
           <Icon name="close" />
         </Button>
-        <div ref={words} className={s.scroll}>
+        <div ref={words} data-words="" className={s.scroll}>
           <header className={s.head}>
             <h1 id="open-title" tabIndex={-1} className={cx('answer', s.title)} style={sizeOf(title)}>
               {title}
@@ -160,7 +160,7 @@ export function Panel({ room, scene, title, sub, id, children, foot, beside }: P
           {children}
         </div>
         {foot && (
-          <div data-foot="" className={s.foot}>
+          <div data-foot="" data-words="" className={s.foot}>
             {foot}
           </div>
         )}

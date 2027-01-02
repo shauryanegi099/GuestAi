@@ -1,8 +1,12 @@
 // Arriving and leaving: the key, guests who wait, mistakes at the desk, and bookings that do not happen.
+import type { Day } from '@/core/days'
 import { step, type Step } from '@/core/jobs'
+import { leaving } from '@/core/jobs/guests'
+import { sentences } from '@/core/jobs/kit'
 import type { Booking } from '@/core/types'
-import { list } from '@/core/words'
+import { count, list } from '@/core/words'
 import type { Reply } from '../types'
+import { daysOf } from './ask-people'
 import type { Fit } from './grammar'
 import { about, adding, already, bookingOf, bookingRow, isHere, isLiveNow, noted, now, orWho, plan, refusal, roomIn, say, showing, stop, unique } from './help'
 import { WANTS } from './moves'
@@ -126,6 +130,30 @@ function everyoneOut(t: Talk, words: string): Reply {
   if (!paid.length) return say(debts, { rows: owing.slice(0, 8).map(b => bookingRow(t, b, `${about(t, b)}, ${l.money(l.bill(b).due)}`)) })
   return plan(t, paid.map(b => step('checkOut', { booking: b.id })), { say: `${words} ${debts}`.trim(), show: { rooms: paid.flatMap(b => l.roomOf(b)?.id ?? []) } })
 }
+
+/** Everybody who is here leaves now, everything that is booked is cancelled, or both. A person always says yes first, and one press takes all of it back. */
+function emptied(t: Talk, f: Fit, what: { here?: boolean; coming?: { from: Day; to: Day; words: string } | 'all' }): Reply {
+  const l = t.look
+  const off = f.said(t, 'off')
+  const inside = what.here ? l.h.by('bookings', 'status', 'in') : []
+  const days = what.coming === 'all' ? null : what.coming
+  const booked = what.coming ? l.h.by('bookings', 'status', 'booked').filter(b => !days || (b.from >= days.from && b.from < days.to)) : []
+  if (!inside.length && !booked.length) return say(what.coming ? `Nothing is booked${days ? ` ${days.words}` : ''}.` : 'Nobody is here now.', { looked: ['Bookings'] })
+  if (booked.length > 1500) return say('That is too much at once. Say from which day to which day.')
+  const debts = inside.map(b => leaving(l, b, off ? 'off' : 'keep').due)
+  const owed = debts.filter(d => d > 0)
+  const words = sentences(
+    inside.length ? `${count(inside.reduce((n, b) => n + b.people, 0), 'person', 'people')} leave ${count(inside.length, 'room')} now.` : '',
+    booked.length ? `${count(booked.length, 'booking')}${days ? ` that ${booked.length === 1 ? 'begins' : 'begin'} ${days.words}` : ''} ${booked.length === 1 ? 'is' : 'are'} cancelled. What was paid is kept.` : '',
+    owed.length ? `${count(owed.length, 'guest')} still ${owed.length === 1 ? 'owes' : 'owe'} ${l.money(owed.reduce((n, d) => n + d, 0))}, and that stays open.` : '',
+    !off && inside.some(b => b.to > l.leaveDay) ? 'Nights they do not use stay on their bills.' : '',
+  )
+  return plan(t, [
+    ...inside.map((b, i) => step('checkOut', { booking: b.id, ...(off && { unused: 'off' as const }), ...(debts[i]! > 0 && { owes: 'The hotel was emptied' }) })),
+    ...booked.map(b => step('cancel', { booking: b.id })),
+  ], { say: words, unsure: true, show: { rooms: inside.flatMap(b => l.roomOf(b)?.id ?? []) } })
+}
+const EVERYBODY = '(everyone|everybody|all guests|all people|all of guests|guests)'
 
 // ---- bookings that do not happen
 const FEE = `(with (AMOUNT|PERCENT) fee|(with|for) fee of (AMOUNT|PERCENT|(one|first) night|half)|(and|but|) (keep|charge|retain|take) [${HER}] [for] (AMOUNT|PERCENT|(one|first) night|half|everything|full price|full amount|all nights) [as fee]|(and|but|) [${SHE}] (pays|pay|has to pay|have to pay) (AMOUNT|PERCENT|(one|first) night|half))`
@@ -335,6 +363,24 @@ export const arrivalRules: Rule[] = [
     if (due > 0 && !f.said(t, 'cash', 'card', 'transfer')) t.guessed = true
     if (due <= 0 && !f.said(t, 'paid', 'settled')) return adding(checkOut(t, [f.the('GUEST')]), nothingLeft(t, [b]), { unsure: true })
     return plan(t, [...(due > 0 ? [step('pay', { booking: b.id, cents: due, how })] : []), step('checkOut', { booking: b.id })], showing(t, b, 'bill'))
+  }),
+  wish(`
+    (remove|clear out|send away|kick out|throw out|send home|get) ${EVERYBODY} (out of|from) (hotel|house|all rooms|every room) [now|today]
+    (remove|clear out|send home|kick out|throw out) ${EVERYBODY} [now|today]
+    (empty|clear|clear out|evacuate) (hotel|house|whole hotel|entire hotel|all rooms|every room) [now|today] [and take [unused] nights off [bills|their bills]]
+    check out (everyone|everybody|all (guests|people)) (who (is|are) (here|in hotel|in house)|in hotel|in house|also those who stay longer|even those who stay longer)
+    check out whole (hotel|house)
+  `, (f, t) => {
+    const r = emptied(t, f, { here: true })
+    return r.steps && !f.said(t, 'off') ? { ...r, choose: [{ text: 'Take the unused nights off their bills', ask: 'empty the hotel and take the unused nights off their bills' }] } : r
+  }),
+  wish('(remove|delete|clear) (everything|all data|all of it|all guests and bookings) (from|in|out of) (hotel|house)', (f, t) =>
+    f.said(t, 'guests') ? emptied(t, f, { here: true, coming: 'all' }) : say('What should go? The rooms, the prices and the bills of the past stay in any case.', { choose: [
+      { text: 'Everybody who is here now', ask: 'empty the hotel' }, { text: 'All bookings still to come', ask: 'cancel all bookings' }, { text: 'Both', ask: 'remove all guests and bookings from the hotel' },
+    ] })),
+  order('(cancel|remove|delete) all [coming|future] (bookings|reservations|arrivals) [(for|of|on|from)] [(DAY|STAY)]', (f, t) => {
+    const [day, stay] = [f.get('DAY'), f.get('STAY')]
+    return { ...emptied(t, f, { coming: day || stay ? daysOf(t, day, stay) : 'all' }), unsure: true }
   }),
   wish(`
     check out (everyone|everybody|all (guests|people|departures)) [who (leaves|leave|is leaving|are leaving|checks out|check out) today] [[and] [who] (has|have) paid]

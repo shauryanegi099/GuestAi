@@ -263,12 +263,21 @@ export function saysOf(l: Look, bar: Bar, room: Room | null, money = false): str
 }
 
 // ---- a guest in the hand
-/** Why this one stays where it is. '': it can be carried to another room. */
+/** Why this one stays where it is. '': it can be carried to another room, or to other nights. */
 export function stays(l: Look, bar: Bar): string {
   const { booking: b } = bar
   if (!b) return 'A closed room stays closed where it is. Press it to change that.'
   if (bar.kind === 'past') return b.status === 'in' ? `${l.person(b)} has another room now.` : `${l.person(b)} has left.`
   return noNight(l, b)
+}
+
+/** The first night holds on for so many pixels at least. */
+const HOLDS = 44
+/** So many nights somebody was pulled to the side. days: how far the hand went. col: the width of a night. was: what it was until now.
+ *  The first night holds on, so that nobody gets other nights by accident on the way to another room. After that it goes from night to night, and does not tremble between two. */
+export function pulledBy(days: number, col: number, was: number): number {
+  if (!was) return Math.abs(days) * col < Math.max(col * 0.75, HOLDS) ? 0 : Math.sign(days) * Math.max(1, Math.round(Math.abs(days)))
+  return Math.abs(days - was) < 0.6 ? was : Math.round(days) || 0
 }
 
 // ---- what is proposed, before it is done
